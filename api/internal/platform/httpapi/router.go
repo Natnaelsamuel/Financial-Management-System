@@ -14,6 +14,7 @@ import (
 func New(logger *slog.Logger, pingDatabase func(context.Context) error) http.Handler {
 	router := chi.NewRouter()
 	router.Use(observeRequests(logger))
+	registerSwagger(router)
 	router.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, statusResponse{Status: "ok"})
 	})

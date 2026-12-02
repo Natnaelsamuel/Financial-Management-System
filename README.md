@@ -8,10 +8,15 @@ Install Docker with the Compose v2 plugin and GNU Make. From the repository root
 
 - Web app at http://localhost:3000
 - API health at http://localhost:8080/healthz and database readiness at http://localhost:8080/readyz
+- Swagger UI at http://localhost:8080/swagger/
 - Mailpit at http://localhost:8025 with SMTP on port `1025`
 - PostgreSQL on port `5433`
 
 `make up` applies pending migrations before starting the API. `make migrate` applies pending migrations separately. PostgreSQL initializes its role credentials only when it creates the data volume.
+
+## Test the API in Swagger
+
+Open Swagger UI while the API is running. Expand `GET /healthz` or `GET /readyz`, click **Try it out**, then click **Execute** to see the response status, body, and headers. Swagger UI reads the [OpenAPI specification](api/openapi.yaml) from the running API at `/openapi.yaml`.
 
 ## Run checks
 
