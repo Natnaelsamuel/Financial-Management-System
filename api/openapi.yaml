@@ -1,0 +1,68 @@
+openapi: 3.1.0
+info:
+  title: Financial Management System API
+  version: 0.1.0
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      summary: Check whether the HTTP server is running
+      responses:
+        "200":
+          $ref: "#/components/responses/OK"
+  /readyz:
+    get:
+      operationId: getReadiness
+      summary: Check whether the API can reach PostgreSQL
+      responses:
+        "200":
+          $ref: "#/components/responses/OK"
+        "503":
+          description: PostgreSQL is unavailable
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+components:
+  headers:
+    RequestID:
+      description: Server-generated identifier for the request
+      required: true
+      schema:
+        type: string
+  responses:
+    OK:
+      description: The check passed
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [status]
+            properties:
+              status:
+                const: ok
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, details, request_id]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+            request_id:
+              type: string

@@ -1,0 +1,12 @@
+# Phase 1 plan
+
+A company can sign up, set itself up, invite its team, and use a chart of accounts. Phase 1 is done when two companies can use the app side by side with strict tenant isolation, every change is audited, and the cross-tenant tests pass for all endpoints that access tenant data.
+
+## Step 0. Repository and tooling
+
+- Lay out the Go API, Next.js app, deployment files, and project docs.
+- Run PostgreSQL 16, Mailpit, the API, and the web app through Docker Compose. Document environment variables and provide the Make targets.
+- Configure golangci-lint, ESLint, Prettier, and a GitHub Actions workflow that lints, tests, and builds both apps.
+- Expose `GET /healthz` for process liveness and `GET /readyz` for database readiness. Generate request IDs and write structured API request logs.
+
+Step 0 is done when `make up` starts the stack, `make test` runs the suite, and GitHub Actions is green.

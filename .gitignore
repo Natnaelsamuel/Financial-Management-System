@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+*.log
+*.tsbuildinfo
+api/server
+api/server.exe
+node_modules/
+.next/
+next-env.d.ts
+playwright-report/
+test-results/

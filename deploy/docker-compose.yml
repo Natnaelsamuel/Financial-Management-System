@@ -1,0 +1,67 @@
+name: financial-management
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-financial_management}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-postgres}
+      FIN_OWNER_PASSWORD: ${FIN_OWNER_PASSWORD:-local-owner}
+      FIN_APP_PASSWORD: ${FIN_APP_PASSWORD:-local-app}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/10-create-roles.sh:/docker-entrypoint-initdb.d/10-create-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d \"$$POSTGRES_DB\""]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    image: migrate/migrate:v4.20.1
+    command:
+      - -source=file:///migrations
+      - -database=postgres://fin_owner:${FIN_OWNER_PASSWORD:-local-owner}@db:5432/${POSTGRES_DB:-financial_management}?sslmode=disable
+      - up
+    volumes:
+      - ./api/migrations:/migrations:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    build: ./api
+    environment:
+      HTTP_ADDR: ":8080"
+      DATABASE_URL: postgres://fin_app:${FIN_APP_PASSWORD:-local-app}@db:5432/${POSTGRES_DB:-financial_management}?sslmode=disable
+    ports:
+      - "127.0.0.1:${API_PORT:-8080}:8080"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/readyz"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  web:
+    build: ./web
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 3s
+      timeout: 3s
+      retries: 15
+
+  mailpit:
+    image: axllent/mailpit:v1.29.2
+    ports:
+      - "127.0.0.1:${MAILPIT_SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_WEB_PORT:-8025}:8025"
+
+volumes:
+  postgres_data:
