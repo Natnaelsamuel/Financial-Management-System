@@ -1,4 +1,5 @@
 #!/bin/sh
+# PostgreSQL runs this before golang-migrate connects as fin_owner.
 set -eu
 
 psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \

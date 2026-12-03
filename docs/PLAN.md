@@ -10,3 +10,9 @@ A company can sign up, set itself up, invite its team, and use a chart of accoun
 - Expose `GET /healthz` for process liveness and `GET /readyz` for database readiness. Generate request IDs and write structured API request logs.
 
 Step 0 is done when `make up` starts the stack, `make test` runs the suite, and GitHub Actions is green.
+
+## Step 1. Database foundation
+
+- Bootstrap the PostgreSQL roles and run the module schema and extension migrations as `fin_owner`.
+- Use `platform/db.WithTx` to scope the company and user IDs to a transaction and commit or roll back the callback's work.
+- Verify the role grants, rollback behavior, and connection isolation against PostgreSQL 16 with Testcontainers.

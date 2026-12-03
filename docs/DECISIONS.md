@@ -2,11 +2,15 @@
 
 ## Local database roles
 
-The PostgreSQL container initializes `fin_owner` and `fin_app` with separate credentials. The migration service connects as `fin_owner` and finishes before the API starts. The API connects as `fin_app`. This initializes the role boundary before tenant tables are added.
+PostgreSQL initializes `fin_owner` and `fin_app` with separate credentials before golang-migrate connects. Role creation requires bootstrap privileges. Numbered migrations run as `fin_owner`, which owns the module schemas. The API connects as `fin_app` with schema `USAGE`. Future migrations grant the specific table privileges each module needs.
 
 ## Forward-only migrations
 
 Use numbered `*.up.sql` files under `api/migrations/`. Apply pending migrations locally with `make migrate`. Apply corrections through a new migration.
+
+## Transaction scope
+
+Pass request IDs through `platform/db.Pool.WithTx`. PostgreSQL may return an empty string for a previously set custom variable after the transaction ends. Access policies that cast these settings to UUID should use `NULLIF(current_setting('app.company_id', true), '')::uuid` and the equivalent expression for `app.user_id`.
 
 ## Frontend lint compatibility
 

@@ -1,6 +1,6 @@
 COMPOSE = docker compose --project-directory . -f deploy/docker-compose.yml
 
-.PHONY: up down migrate test lint seed build
+.PHONY: up down migrate migrate-version test lint seed build
 
 up:
 	$(COMPOSE) up --build --wait --wait-timeout 120
@@ -12,8 +12,11 @@ migrate:
 	$(COMPOSE) up --wait db
 	$(COMPOSE) run --rm migrate
 
+migrate-version:
+	@$(COMPOSE) exec -T db sh -s < deploy/postgres/migration-version.sh
+
 test:
-	cd api && go test ./...
+	cd api && go test -count=1 ./...
 	npm --prefix web test
 
 lint:

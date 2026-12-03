@@ -12,7 +12,7 @@ Install Docker with the Compose v2 plugin and GNU Make. From the repository root
 - Mailpit at http://localhost:8025 with SMTP on port `1025`
 - PostgreSQL on port `5433`
 
-`make up` applies pending migrations before starting the API. `make migrate` applies pending migrations separately. PostgreSQL initializes its role credentials only when it creates the data volume.
+`make up` applies pending migrations before starting the API. `make migrate` applies pending migrations separately. Run `make migrate-version` to check the current version while PostgreSQL is running. PostgreSQL initializes its role credentials only when it creates the data volume.
 
 ## Test the API in Swagger
 
@@ -32,4 +32,6 @@ make test
 make build
 ```
 
-`make test` runs the Go tests and the web smoke test. Playwright starts its own Next.js server on port `3100`. Set `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` in your environment to use an installed Google Chrome. `make seed` is available for future development fixtures.
+`make test` runs the Go tests and the web smoke test. Keep Docker running so Testcontainers can start and clean up a disposable PostgreSQL 16 database. Playwright starts its own Next.js server on port `3100`. Set `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` in your environment to use an installed Google Chrome. `make seed` is available for future development fixtures.
+
+For Go unit tests when Docker is stopped, run `(cd api && go test -short ./...)` from Bash.
