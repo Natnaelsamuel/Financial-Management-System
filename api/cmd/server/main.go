@@ -10,8 +10,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/config"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/email"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
 )
 
@@ -38,9 +40,12 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	}
 	defer pool.Close()
 
+	router := httpapi.New(logger, pool.Ping)
+	mailer := email.SMTP{Addr: cfg.SMTPAddr, From: cfg.SMTPFrom}
+	auth.NewHandler(auth.NewService(pool, cfg.AuthJWTKey, cfg.SelfSignupEnabled, mailer, nil), logger).Register(router)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           httpapi.New(logger, pool.Ping),
+		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

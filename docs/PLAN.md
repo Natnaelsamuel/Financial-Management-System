@@ -16,3 +16,9 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Bootstrap the PostgreSQL roles and run the module schema and extension migrations as `fin_owner`.
 - Use `platform/db.WithTx` to scope the company and user IDs to a transaction and commit or roll back the callback's work.
 - Verify the role grants, rollback behavior, and connection isolation against PostgreSQL 16 with Testcontainers.
+
+## Step 2. Authentication
+
+- Store global users, hashed refresh tokens, and hashed email tokens in the `auth` schema.
+- Provide signup, email verification, login, logout, refresh, current user, and password reset routes under `/api/v1/auth`.
+- Use secure session cookies, CSRF headers, IP limits, and account lockout. Deliver development mail through Mailpit and connect audit events when the audit module is implemented in Step 5.

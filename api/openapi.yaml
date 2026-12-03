@@ -5,6 +5,176 @@ info:
 servers:
   - url: /
 paths:
+  /api/v1/auth/signup:
+    post:
+      tags: [Auth]
+      operationId: signup
+      summary: Create a user and send an email verification token
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Signup"
+      responses:
+        "201":
+          $ref: "#/components/responses/AuthUserCreated"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
+        "409":
+          $ref: "#/components/responses/AuthConflict"
+        "429":
+          $ref: "#/components/responses/AuthRateLimited"
+        "503":
+          $ref: "#/components/responses/AuthMailUnavailable"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Sign in and set session cookies
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Login"
+      responses:
+        "200":
+          $ref: "#/components/responses/AuthSession"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
+        "423":
+          $ref: "#/components/responses/AuthLocked"
+        "429":
+          $ref: "#/components/responses/AuthRateLimited"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Revoke the current session and clear its cookies
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          $ref: "#/components/responses/AuthSessionCleared"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refresh
+      summary: Rotate the refresh token and set new session cookies
+      security:
+        - RefreshCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          $ref: "#/components/responses/AuthSession"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/auth/forgot-password:
+    post:
+      tags: [Auth]
+      operationId: forgotPassword
+      summary: Request a password reset email
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailAddress"
+      responses:
+        "202":
+          $ref: "#/components/responses/AuthResetAccepted"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
+        "429":
+          $ref: "#/components/responses/AuthRateLimited"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/auth/reset-password:
+    post:
+      tags: [Auth]
+      operationId: resetPassword
+      summary: Set a new password using an email token
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordReset"
+      responses:
+        "204":
+          $ref: "#/components/responses/AuthSessionCleared"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/auth/verify-email:
+    post:
+      tags: [Auth]
+      operationId: verifyEmail
+      summary: Verify an email address using its token
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailToken"
+      responses:
+        "204":
+          $ref: "#/components/responses/AuthVerified"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/auth/me:
+    get:
+      tags: [Auth]
+      operationId: me
+      summary: Get the current user
+      security:
+        - AccessCookie: []
+      responses:
+        "200":
+          $ref: "#/components/responses/AuthUser"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
   /healthz:
     get:
       operationId: getHealth
@@ -29,6 +199,27 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
+  parameters:
+    CSRF:
+      name: X-CSRF-Protection
+      in: header
+      required: true
+      description: Required for every auth POST
+      schema:
+        type: string
+        const: "1"
+        default: "1"
+  securitySchemes:
+    AccessCookie:
+      type: apiKey
+      in: cookie
+      name: access_token
+      description: Browser cookie set by login or refresh
+    RefreshCookie:
+      type: apiKey
+      in: cookie
+      name: refresh_token
+      description: Browser cookie set by login or refresh
   headers:
     RequestID:
       description: Server-generated identifier for the request
@@ -49,7 +240,232 @@ components:
             properties:
               status:
                 const: ok
+    AuthUserCreated:
+      description: User created and verification email sent
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/User"
+    AuthUser:
+      description: Current user
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/User"
+    AuthSession:
+      description: Session started or refreshed
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+        Set-Cookie:
+          description: Session cookie headers
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/User"
+    AuthSessionCleared:
+      description: Completed and session cookies cleared
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+        Set-Cookie:
+          description: Session cookie headers
+          schema:
+            type: string
+    AuthVerified:
+      description: Email verified
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+    AuthResetAccepted:
+      description: Reset request accepted
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ResetAccepted"
+    AuthBadRequest:
+      description: Request fields or email token are invalid
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AuthUnauthorized:
+      description: Credentials or session are invalid
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AuthForbidden:
+      description: CSRF header is missing or the operation is unavailable for this account
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AuthConflict:
+      description: Email address is already in use
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AuthLocked:
+      description: Account temporarily locked
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AuthRateLimited:
+      description: IP request limit reached
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+        Retry-After:
+          description: Seconds until the request window resets
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AuthMailUnavailable:
+      description: Email delivery unavailable
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    AuthUnexpected:
+      description: Unexpected server error
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    EmailAddress:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+    Signup:
+      type: object
+      additionalProperties: false
+      required: [email, password, name]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          minLength: 10
+          maxLength: 128
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+    Login:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 128
+    EmailToken:
+      type: object
+      additionalProperties: false
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 43
+          maxLength: 43
+    PasswordReset:
+      type: object
+      additionalProperties: false
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          minLength: 43
+          maxLength: 43
+        password:
+          type: string
+          format: password
+          minLength: 10
+          maxLength: 128
+    ResetAccepted:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+    User:
+      type: object
+      required: [id, email, name, is_active, is_platform_admin, email_verified_at, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        is_active:
+          type: boolean
+        is_platform_admin:
+          type: boolean
+        email_verified_at:
+          type: [string, "null"]
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
     ErrorResponse:
       type: object
       required: [error]
