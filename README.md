@@ -38,6 +38,12 @@ Edit `api/internal/auth/queries.sql` and run `sqlc generate` from `api/` with sq
 
 New companies start as `pending_approval` by default. For a local trial workflow, set `COMPANY_APPROVAL_REQUIRED=false` before running `make up`. This applies to new registrations. If your browser has cookies from Step 2, log in again or refresh the session to update the refresh cookie path before switching companies.
 
+### Read the company audit log
+
+Select an approved or trial company in Swagger, then call `GET /api/v1/audit-logs`. Company admins see all entries for that company. Finance members see their own entries unless the company enables `finance_can_view_all_activity`.
+
+Try `action=company_updated` to see settings changes. Use `user_id`, `entity_type`, `entity_id`, `from`, and `to` to narrow the results. Date filters accept UTC dates and RFC3339 timestamps. Results are newest first and support `page` and `page_size`.
+
 ## Run checks
 
 Install Go 1.27.1, Node.js 24 with npm, and golangci-lint 2.15.0. Install the frontend dependencies and Playwright Chromium once per checkout.

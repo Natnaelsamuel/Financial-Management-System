@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db/dbtest"
@@ -167,12 +168,14 @@ func (m captureMail) Send(_ context.Context, message email.Message) error {
 func testRouter(pool *db.Pool, approvalRequired bool) (http.Handler, *auth.Service, captureMail) {
 	mail := make(captureMail, 4)
 	logger := slog.New(slog.DiscardHandler)
-	companies := NewService(pool, approvalRequired, nil)
-	service := auth.NewService(pool, []byte("test-signing-key-for-company-endpoints"), true, mail, nil, companies)
+	companies := NewService(pool, approvalRequired)
+	service := auth.NewService(pool, []byte("test-signing-key-for-company-endpoints"), true, mail, companies)
 	sessions := auth.NewHandler(service, logger)
 	router := httpapi.New(logger, pool.Ping)
 	sessions.Register(router)
-	NewHandler(companies, sessions, logger).Register(router)
+	handler := NewHandler(companies, sessions, logger)
+	handler.Register(router)
+	handler.RegisterAudit(router, audit.NewHandler(pool, logger))
 	return router, service, mail
 }
 
@@ -206,6 +209,8 @@ func (c *testClient) request(t *testing.T, method, path string, body any, status
 	require.NoError(t, err)
 	req := httptest.NewRequestWithContext(t.Context(), method, "https://example.test"+path, bytes.NewReader(payload))
 	req.Header.Set("X-CSRF-Protection", "1")
+	req.Header.Set("User-Agent", "company-test-client")
+	req.RemoteAddr = "192.0.2.42:4321"
 	for _, cookie := range c.jar.Cookies(req.URL) {
 		req.AddCookie(cookie)
 	}

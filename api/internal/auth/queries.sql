@@ -40,14 +40,15 @@ SELECT id, family_id, expires_at, revoked_at, replaced_by, active_company_id FRO
 -- name: ReplaceRefreshToken :exec
 UPDATE auth.refresh_tokens SET revoked_at = $2, replaced_by = $3 WHERE id = $1;
 
--- name: RevokeFamily :exec
+-- name: RevokeFamily :execrows
 UPDATE auth.refresh_tokens SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL;
 
 -- name: RevokeUserSessions :exec
 UPDATE auth.refresh_tokens SET revoked_at = $2 WHERE user_id = $1 AND revoked_at IS NULL;
 
--- name: CreateEmailToken :exec
-INSERT INTO auth.email_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, $2, $3, $4);
+-- name: CreateEmailToken :one
+INSERT INTO auth.email_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, $2, $3, $4)
+RETURNING id;
 
 -- name: FindEmailTokenUser :one
 SELECT user_id FROM auth.email_tokens

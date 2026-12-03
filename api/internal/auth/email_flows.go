@@ -6,7 +6,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth/authsql"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/email"
@@ -38,9 +40,12 @@ func (s *Service) Signup(ctx context.Context, address, password, name string) (U
 			return err
 		}
 		token := newToken()
-		if err := q.CreateEmailToken(ctx, authsql.CreateEmailTokenParams{
+		if _, err := q.CreateEmailToken(ctx, authsql.CreateEmailTokenParams{
 			UserID: row.ID, Purpose: verifyPurpose, TokenHash: tokenHash(token), ExpiresAt: timestamp(s.now().Add(verifyTTL)),
 		}); err != nil {
+			return err
+		}
+		if err := recordUser(ctx, tx, "signup", row, nil, userSnapshot(row)); err != nil {
 			return err
 		}
 		// A delivery failure rolls back signup so the same address can retry.
@@ -70,8 +75,16 @@ func (s *Service) PreparePasswordReset(ctx context.Context, address string) (*em
 			return nil
 		}
 		token := newToken()
-		if err := q.CreateEmailToken(ctx, authsql.CreateEmailTokenParams{
-			UserID: user.ID, Purpose: resetPurpose, TokenHash: tokenHash(token), ExpiresAt: timestamp(s.now().Add(resetTTL)),
+		expires := timestamp(s.now().Add(resetTTL))
+		id, err := q.CreateEmailToken(ctx, authsql.CreateEmailTokenParams{
+			UserID: user.ID, Purpose: resetPurpose, TokenHash: tokenHash(token), ExpiresAt: expires,
+		})
+		if err != nil {
+			return err
+		}
+		if err := audit.Record(userActor(ctx, user), tx, audit.Entry{
+			Action: "password_reset_requested", EntityType: "email_token", EntityID: id,
+			After: audit.Snapshot{"purpose": resetPurpose, "expires_at": expires.Time},
 		}); err != nil {
 			return err
 		}
@@ -85,8 +98,13 @@ func (s *Service) PreparePasswordReset(ctx context.Context, address string) (*em
 }
 
 func (s *Service) VerifyEmail(ctx context.Context, raw string) error {
-	return s.consumeEmailToken(ctx, raw, verifyPurpose, func(_ pgx.Tx, q *authsql.Queries, user authsql.AuthUser, now time.Time) error {
-		return q.VerifyUserEmail(ctx, authsql.VerifyUserEmailParams{ID: user.ID, EmailVerifiedAt: timestamp(now)})
+	return s.consumeEmailToken(ctx, raw, verifyPurpose, func(tx pgx.Tx, q *authsql.Queries, user authsql.AuthUser, now time.Time) error {
+		before := userSnapshot(user)
+		if err := q.VerifyUserEmail(ctx, authsql.VerifyUserEmailParams{ID: user.ID, EmailVerifiedAt: timestamp(now)}); err != nil {
+			return err
+		}
+		user.EmailVerifiedAt, user.UpdatedAt = timestamp(now), timestamp(now)
+		return recordUser(ctx, tx, "email_verified", user, before, userSnapshot(user))
 	})
 }
 
@@ -95,6 +113,7 @@ func (s *Service) ResetPassword(ctx context.Context, raw, password string) error
 		return ErrInvalidPassword
 	}
 	return s.consumeEmailToken(ctx, raw, resetPurpose, func(tx pgx.Tx, q *authsql.Queries, user authsql.AuthUser, now time.Time) error {
+		before := userSnapshot(user)
 		if err := q.SetPassword(ctx, authsql.SetPasswordParams{
 			ID: user.ID, PasswordHash: hashPassword(password), UpdatedAt: timestamp(now),
 		}); err != nil {
@@ -108,7 +127,10 @@ func (s *Service) ResetPassword(ctx context.Context, raw, password string) error
 		}); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, "password_reset", user.ID, now)
+		user.FailedLoginCount, user.LockedUntil, user.UpdatedAt = 0, pgtype.Timestamptz{}, timestamp(now)
+		after := userSnapshot(user)
+		before["password_changed"], after["password_changed"] = false, true
+		return recordUser(ctx, tx, "password_reset", user, before, after)
 	})
 }
 

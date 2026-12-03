@@ -6,6 +6,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
 )
@@ -35,14 +36,16 @@ func IdentityFrom(ctx context.Context) (Identity, bool) {
 func (h *Handler) Authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		identity, err := h.service.readIdentity(readCookie(r, accessCookie))
+		var user User
 		if err == nil {
-			_, err = h.service.activeUser(r.Context(), identity.UserID)
+			user, err = h.service.activeUser(r.Context(), identity.UserID)
 		}
 		if err != nil {
 			h.fail(w, r, err)
 			return
 		}
 		ctx := context.WithValue(r.Context(), identityKey{}, identity)
+		ctx = audit.WithActor(ctx, audit.Actor{UserID: user.ID, Email: user.Email, Role: identity.Role, IsPlatform: user.IsPlatformAdmin})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }

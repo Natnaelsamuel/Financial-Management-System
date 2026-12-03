@@ -1,0 +1,94 @@
+package audit
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit/auditsql"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
+)
+
+type Actor struct {
+	UserID     uuid.UUID
+	Email      string
+	Role       string
+	IsPlatform bool
+}
+
+type actorKey struct{}
+
+func WithActor(ctx context.Context, actor Actor) context.Context {
+	return context.WithValue(ctx, actorKey{}, actor)
+}
+
+func ActorFrom(ctx context.Context) Actor {
+	actor, _ := ctx.Value(actorKey{}).(Actor)
+	return actor
+}
+
+type Snapshot map[string]any
+
+type Entry struct {
+	CompanyID  uuid.UUID
+	Action     string
+	EntityType string
+	EntityID   uuid.UUID
+	Before     Snapshot
+	After      Snapshot
+}
+
+// Record appends an entry using the transaction of the audited operation.
+func Record(ctx context.Context, tx pgx.Tx, entry Entry) error {
+	before, err := redact(entry.EntityType, entry.Before)
+	if err != nil {
+		return err
+	}
+	after, err := redact(entry.EntityType, entry.After)
+	if err != nil {
+		return err
+	}
+	actor := ActorFrom(ctx)
+	request := httpapi.RequestMetadata(ctx)
+	return auditsql.New(tx).InsertLog(ctx, auditsql.InsertLogParams{
+		CompanyID: nullableUUID(entry.CompanyID), ActorUserID: nullableUUID(actor.UserID),
+		ActorEmail: actor.Email, ActorRole: actor.Role, ActorIsPlatform: actor.IsPlatform,
+		Action: entry.Action, EntityType: entry.EntityType, EntityID: nullableUUID(entry.EntityID),
+		Before: before, After: after, IpAddress: request.IP, UserAgent: request.UserAgent, RequestID: request.ID,
+	})
+}
+
+func nullableUUID(id uuid.UUID) pgtype.UUID {
+	return pgtype.UUID{Bytes: id, Valid: id != uuid.Nil}
+}
+
+var allowedFields = map[string][]string{
+	"user": {"id", "email", "name", "is_active", "is_platform_admin", "email_verified_at", "failed_login_count", "locked_until", "created_at", "updated_at", "password_changed"},
+	"company": {"id", "name", "tin", "address", "contact_phone", "registration_notes", "base_currency", "fiscal_year_start_month", "calendar_type",
+		"accounting_method", "language", "finance_can_view_all_activity", "status", "reviewed_by", "reviewed_at", "rejection_reason", "plan_id", "created_at", "updated_at"},
+	"session":     {"active_company_id", "expires_at", "revoked"},
+	"email_token": {"purpose", "expires_at"},
+}
+
+func redact(entity string, state Snapshot) ([]byte, error) {
+	if state == nil {
+		return nil, nil
+	}
+	safe := make(map[string]any)
+	for _, key := range allowedFields[entity] {
+		value, present := state[key]
+		if !present {
+			continue
+		}
+		// Map and slice values are excluded, even under an allowed field name.
+		switch value.(type) {
+		case nil, string, *string, bool, int, int32, uuid.UUID, *uuid.UUID, time.Time, *time.Time:
+			safe[key] = value
+		}
+	}
+	return json.Marshal(safe)
+}

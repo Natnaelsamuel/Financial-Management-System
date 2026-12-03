@@ -31,8 +31,9 @@ func (q *Queries) ConsumeEmailToken(ctx context.Context, arg ConsumeEmailTokenPa
 	return result.RowsAffected(), nil
 }
 
-const createEmailToken = `-- name: CreateEmailToken :exec
+const createEmailToken = `-- name: CreateEmailToken :one
 INSERT INTO auth.email_tokens (user_id, purpose, token_hash, expires_at) VALUES ($1, $2, $3, $4)
+RETURNING id
 `
 
 type CreateEmailTokenParams struct {
@@ -42,14 +43,16 @@ type CreateEmailTokenParams struct {
 	ExpiresAt pgtype.Timestamptz
 }
 
-func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenParams) error {
-	_, err := q.db.Exec(ctx, createEmailToken,
+func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createEmailToken,
 		arg.UserID,
 		arg.Purpose,
 		arg.TokenHash,
 		arg.ExpiresAt,
 	)
-	return err
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const createRefreshToken = `-- name: CreateRefreshToken :one
@@ -272,7 +275,7 @@ func (q *Queries) ReplaceRefreshToken(ctx context.Context, arg ReplaceRefreshTok
 	return err
 }
 
-const revokeFamily = `-- name: RevokeFamily :exec
+const revokeFamily = `-- name: RevokeFamily :execrows
 UPDATE auth.refresh_tokens SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL
 `
 
@@ -281,9 +284,12 @@ type RevokeFamilyParams struct {
 	RevokedAt pgtype.Timestamptz
 }
 
-func (q *Queries) RevokeFamily(ctx context.Context, arg RevokeFamilyParams) error {
-	_, err := q.db.Exec(ctx, revokeFamily, arg.FamilyID, arg.RevokedAt)
-	return err
+func (q *Queries) RevokeFamily(ctx context.Context, arg RevokeFamilyParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeFamily, arg.FamilyID, arg.RevokedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeUserSessions = `-- name: RevokeUserSessions :exec

@@ -28,3 +28,9 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Register companies with an initial admin membership, and let users list and switch between their memberships.
 - Scope company requests to the active company in the access JWT. Check live membership, company status, and role before protected operations.
 - Allow status reads for pending, rejected, and suspended companies. Start registrations in trial when approval is disabled.
+
+## Step 5. Audit log
+
+- Append audit entries in the same transaction as auth and company changes. Store snapshots using an entity-specific field allowlist.
+- Apply forced RLS to company audit rows and reject updates and deletes. Record account-level auth actions with a null company ID.
+- Expose filtered, paginated company history to admins and finance members according to company settings.

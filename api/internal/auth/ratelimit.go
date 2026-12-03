@@ -22,7 +22,7 @@ func (h *Handler) rateLimit(maxRequests int) func(http.Handler) http.Handler {
 	windows := make(map[string]ipWindow)
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ip := clientIP(r)
+			ip := httpapi.RequestMetadata(r.Context()).IP
 			now := h.service.now()
 			mu.Lock()
 			if !now.Before(nextCleanup) {

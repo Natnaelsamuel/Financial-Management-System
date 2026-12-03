@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company/companysql"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
@@ -27,26 +28,13 @@ const (
 	ErrSuspended       Error = "company_suspended"
 )
 
-type AuditEvent struct {
-	Action    string
-	UserID    uuid.UUID
-	CompanyID uuid.UUID
-	Before    *Company
-	After     Company
-}
-
-type Auditor interface {
-	Record(context.Context, pgx.Tx, AuditEvent) error
-}
-
 type Service struct {
 	db               *db.Pool
 	approvalRequired bool
-	audit            Auditor
 }
 
-func NewService(pool *db.Pool, approvalRequired bool, auditor Auditor) *Service {
-	return &Service{db: pool, approvalRequired: approvalRequired, audit: auditor}
+func NewService(pool *db.Pool, approvalRequired bool) *Service {
+	return &Service{db: pool, approvalRequired: approvalRequired}
 }
 
 func (s *Service) Register(ctx context.Context, userID uuid.UUID, fields Fields) (Company, error) {
@@ -71,7 +59,12 @@ func (s *Service) Register(ctx context.Context, userID uuid.UUID, fields Fields)
 			return err
 		}
 		company = companyFrom(row)
-		return s.record(ctx, tx, AuditEvent{Action: "company_registered", UserID: userID, CompanyID: company.ID, After: company})
+		actor := audit.ActorFrom(ctx)
+		actor.UserID, actor.Role = userID, Admin
+		return audit.Record(audit.WithActor(ctx, actor), tx, audit.Entry{
+			Action: "company_registered", CompanyID: company.ID, EntityType: "company", EntityID: company.ID,
+			After: companySnapshot(company),
+		})
 	})
 	return company, err
 }
@@ -153,19 +146,25 @@ func (s *Service) Update(ctx context.Context, identity auth.Identity, fields Fie
 			return err
 		}
 		result = companyFrom(row)
-		before := companyFrom(old.CompanyCompany)
-		return s.record(ctx, tx, AuditEvent{
-			Action: "company_updated", UserID: identity.UserID, CompanyID: result.ID, Before: &before, After: result,
+		actor := audit.ActorFrom(ctx)
+		actor.UserID, actor.Role = identity.UserID, old.Role
+		return audit.Record(audit.WithActor(ctx, actor), tx, audit.Entry{
+			Action: "company_updated", CompanyID: result.ID, EntityType: "company", EntityID: result.ID,
+			Before: companySnapshot(companyFrom(old.CompanyCompany)), After: companySnapshot(result),
 		})
 	})
 	return result, err
 }
 
-func (s *Service) record(ctx context.Context, tx pgx.Tx, event AuditEvent) error {
-	if s.audit == nil {
-		return nil
+func companySnapshot(c Company) audit.Snapshot {
+	return audit.Snapshot{
+		"id": c.ID, "name": c.Name, "tin": c.TIN, "address": c.Address, "contact_phone": c.ContactPhone,
+		"registration_notes": c.RegistrationNotes, "base_currency": c.BaseCurrency, "fiscal_year_start_month": c.FiscalYearStartMonth,
+		"calendar_type": c.CalendarType, "accounting_method": c.AccountingMethod, "language": c.Language,
+		"finance_can_view_all_activity": c.FinanceCanViewAllActivity, "status": c.Status, "reviewed_by": c.ReviewedBy,
+		"reviewed_at": c.ReviewedAt, "rejection_reason": c.RejectionReason, "plan_id": c.PlanID,
+		"created_at": c.CreatedAt, "updated_at": c.UpdatedAt,
 	}
-	return s.audit.Record(ctx, tx, event)
 }
 
 func usableCompany(status string) error {

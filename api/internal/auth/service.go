@@ -30,17 +30,6 @@ const (
 	ErrMembershipInactive Error = "membership_inactive"
 )
 
-// AuditEvent carries the fields needed by the future audit module.
-type AuditEvent struct {
-	Action string
-	UserID uuid.UUID
-	At     time.Time
-}
-
-type Auditor interface {
-	Record(context.Context, pgx.Tx, AuditEvent) error
-}
-
 // CompanyMemberships resolves an active role for the transaction's authenticated user.
 type CompanyMemberships interface {
 	ResolveCompanyRole(context.Context, pgx.Tx, uuid.UUID) (string, error)
@@ -51,15 +40,14 @@ type Service struct {
 	key               []byte
 	selfSignup        bool
 	mail              email.Sender
-	audit             Auditor
 	companies         CompanyMemberships
 	now               func() time.Time
 	dummyPasswordHash string
 }
 
-func NewService(pool *db.Pool, key []byte, selfSignup bool, mail email.Sender, audit Auditor, companies CompanyMemberships) *Service {
+func NewService(pool *db.Pool, key []byte, selfSignup bool, mail email.Sender, companies CompanyMemberships) *Service {
 	return &Service{
-		db: pool, key: key, selfSignup: selfSignup, mail: mail, audit: audit, companies: companies, now: time.Now,
+		db: pool, key: key, selfSignup: selfSignup, mail: mail, companies: companies, now: time.Now,
 		dummyPasswordHash: hashPassword(newToken()),
 	}
 }
@@ -88,7 +76,7 @@ func publicUser(row authsql.AuthUser) User {
 }
 
 func timestamp(t time.Time) pgtype.Timestamptz {
-	return pgtype.Timestamptz{Time: t.UTC(), Valid: true}
+	return pgtype.Timestamptz{Time: t.UTC().Truncate(time.Microsecond), Valid: true}
 }
 
 func (s *Service) Me(ctx context.Context, accessToken string) (User, error) {
@@ -115,11 +103,4 @@ func (s *Service) activeUser(ctx context.Context, id uuid.UUID) (User, error) {
 		return nil
 	})
 	return user, err
-}
-
-func (s *Service) record(ctx context.Context, tx pgx.Tx, action string, userID uuid.UUID, at time.Time) error {
-	if s.audit == nil {
-		return nil
-	}
-	return s.audit.Record(ctx, tx, AuditEvent{Action: action, UserID: userID, At: at})
 }

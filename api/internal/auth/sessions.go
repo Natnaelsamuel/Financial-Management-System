@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth/authsql"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
 )
@@ -42,11 +43,14 @@ func (s *Service) Login(ctx context.Context, email, password string, client Clie
 		if errors.Is(err, pgx.ErrNoRows) {
 			passwordMatches(s.dummyPasswordHash, password)
 			rejected = ErrUnauthorized
-			return s.record(ctx, tx, "login_failure", uuid.Nil, now)
+			return audit.Record(audit.WithActor(ctx, audit.Actor{Email: email}), tx, audit.Entry{
+				Action: "login_failure", EntityType: "user",
+			})
 		}
 		if err != nil {
 			return err
 		}
+		before := userSnapshot(user)
 		switch {
 		case !user.IsActive:
 			passwordMatches(s.dummyPasswordHash, password)
@@ -68,24 +72,26 @@ func (s *Service) Login(ctx context.Context, email, password string, client Clie
 			}); err != nil {
 				return err
 			}
+			user.FailedLoginCount, user.LockedUntil, user.UpdatedAt = failures, lockedUntil, timestamp(now)
 		case !user.EmailVerifiedAt.Valid:
 			rejected = ErrUnverified
 		}
 		if rejected != nil {
 			// Commit failure counters and audit records before returning the rejection.
-			return s.record(ctx, tx, "login_failure", user.ID, now)
+			return recordUser(ctx, tx, "login_failure", user, before, userSnapshot(user))
 		}
 		if user.FailedLoginCount != 0 || user.LockedUntil.Valid {
 			if err := q.SetLoginState(ctx, authsql.SetLoginStateParams{ID: user.ID, UpdatedAt: timestamp(now)}); err != nil {
 				return err
 			}
 			user.UpdatedAt = timestamp(now)
+			user.FailedLoginCount, user.LockedUntil = 0, pgtype.Timestamptz{}
 		}
 		session, _, err = s.issueSession(ctx, q, user, Identity{UserID: user.ID}, uuid.New(), client, now)
 		if err != nil {
 			return err
 		}
-		return s.record(ctx, tx, "login_success", user.ID, now)
+		return recordUser(ctx, tx, "login_success", user, before, userSnapshot(user))
 	})
 	if err != nil {
 		return Session{}, err
@@ -127,7 +133,7 @@ func (s *Service) rotate(ctx context.Context, raw string, client Client, selecti
 		if previous.ReplacedBy.Valid {
 			rejected = true
 			// Returning nil here commits revocation before reporting the replay.
-			return q.RevokeFamily(ctx, authsql.RevokeFamilyParams{FamilyID: previous.FamilyID, RevokedAt: timestamp(now)})
+			return revokeSession(ctx, tx, q, user, previous, now, "refresh_reused")
 		}
 		if !user.IsActive || !user.EmailVerifiedAt.Valid || previous.RevokedAt.Valid || !now.Before(previous.ExpiresAt.Time) {
 			return ErrUnauthorized
@@ -153,9 +159,19 @@ func (s *Service) rotate(ctx context.Context, raw string, client Client, selecti
 		if err != nil {
 			return err
 		}
-		return q.ReplaceRefreshToken(ctx, authsql.ReplaceRefreshTokenParams{
+		if err := q.ReplaceRefreshToken(ctx, authsql.ReplaceRefreshTokenParams{
 			ID: previous.ID, RevokedAt: timestamp(now), ReplacedBy: pgtype.UUID{Bytes: replacement, Valid: true},
-		})
+		}); err != nil {
+			return err
+		}
+		action := "session_refreshed"
+		if selection.CompanyID != uuid.Nil {
+			action = "company_switched"
+		}
+		actor := audit.Actor{UserID: user.ID, Email: user.Email, Role: identity.Role, IsPlatform: user.IsPlatformAdmin}
+		return recordSession(audit.WithActor(ctx, actor), tx, action, user, previous.FamilyID,
+			sessionSnapshot(previous.ActiveCompanyID, previous.ExpiresAt.Time, false),
+			sessionSnapshot(pgtype.UUID{Bytes: identity.CompanyID, Valid: identity.CompanyID != uuid.Nil}, session.RefreshExpires, false))
 	})
 	if err != nil {
 		return Session{}, err
@@ -179,12 +195,18 @@ func (s *Service) Logout(ctx context.Context, raw string) error {
 		if err != nil {
 			return err
 		}
-		now := s.now().UTC()
-		if err := q.RevokeFamily(ctx, authsql.RevokeFamilyParams{FamilyID: token.FamilyID, RevokedAt: timestamp(now)}); err != nil {
-			return err
-		}
-		return s.record(ctx, tx, "logout", user.ID, now)
+		return revokeSession(ctx, tx, q, user, token, s.now().UTC(), "logout")
 	})
+}
+
+func revokeSession(ctx context.Context, tx pgx.Tx, q *authsql.Queries, user authsql.AuthUser, token authsql.GetRefreshTokenRow, now time.Time, action string) error {
+	revoked, err := q.RevokeFamily(ctx, authsql.RevokeFamilyParams{FamilyID: token.FamilyID, RevokedAt: timestamp(now)})
+	if err != nil {
+		return err
+	}
+	return recordSession(ctx, tx, action, user, token.FamilyID,
+		sessionSnapshot(token.ActiveCompanyID, token.ExpiresAt.Time, revoked == 0),
+		sessionSnapshot(token.ActiveCompanyID, token.ExpiresAt.Time, true))
 }
 
 // All changes to a user's refresh tokens acquire the user row lock first.
@@ -210,9 +232,9 @@ func (s *Service) issueSession(ctx context.Context, q *authsql.Queries, user aut
 		return Session{}, uuid.Nil, err
 	}
 	refresh := newToken()
-	expires := now.Add(refreshTTL)
+	expires := timestamp(now.Add(refreshTTL))
 	id, err := q.CreateRefreshToken(ctx, authsql.CreateRefreshTokenParams{
-		UserID: user.ID, FamilyID: family, TokenHash: tokenHash(refresh), ExpiresAt: timestamp(expires),
+		UserID: user.ID, FamilyID: family, TokenHash: tokenHash(refresh), ExpiresAt: expires,
 		UserAgent: client.UserAgent, IpAddress: client.IP, CreatedAt: timestamp(now),
 		ActiveCompanyID: pgtype.UUID{Bytes: identity.CompanyID, Valid: identity.CompanyID != uuid.Nil},
 	})
@@ -221,6 +243,6 @@ func (s *Service) issueSession(ctx context.Context, q *authsql.Queries, user aut
 	}
 	return Session{
 		User: publicUser(user), Identity: identity, AccessToken: access, RefreshToken: refresh,
-		AccessExpires: now.Add(accessTTL), RefreshExpires: expires,
+		AccessExpires: now.Add(accessTTL), RefreshExpires: expires.Time,
 	}, id, nil
 }

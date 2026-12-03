@@ -4,12 +4,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
 	"github.com/google/uuid"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
 )
@@ -41,6 +41,18 @@ func (h *Handler) Register(router chi.Router) {
 	})
 }
 
+func (h *Handler) RegisterAudit(router chi.Router, logs *audit.Handler) {
+	router.With(h.sessions.Authenticate, h.LoadMembership, h.RequireUsableCompany, h.RequireRole(Admin, Finance)).
+		Get("/api/v1/audit-logs", func(w http.ResponseWriter, r *http.Request) {
+			identity, _ := auth.IdentityFrom(r.Context())
+			membership, _ := MembershipFrom(r.Context())
+			logs.List(w, r, audit.Access{
+				CompanyID: identity.CompanyID, UserID: identity.UserID,
+				OwnOnly: membership.Role == Finance && !membership.Company.FinanceCanViewAllActivity,
+			})
+		})
+}
+
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 	var fields Fields
 	if !h.decode(w, r, &fields) {
@@ -56,10 +68,8 @@ func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-	page, pageErr := positiveInt(query.Get("page"), 1)
-	size, sizeErr := positiveInt(query.Get("page_size"), 25)
-	if pageErr != nil || sizeErr != nil || size > 100 {
+	page, size, err := httpapi.Pagination(r.URL.Query())
+	if err != nil {
 		h.fail(w, r, ErrValidation)
 		return
 	}
@@ -70,17 +80,6 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpapi.WriteJSON(w, http.StatusOK, result)
-}
-
-func positiveInt(value string, fallback int32) (int32, error) {
-	if value == "" {
-		return fallback, nil
-	}
-	number, err := strconv.ParseInt(value, 10, 32)
-	if err != nil || number < 1 {
-		return 0, ErrValidation
-	}
-	return int32(number), nil
 }
 
 func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {

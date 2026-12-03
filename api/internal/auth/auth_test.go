@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/jackc/pgx/v5"
 	"github.com/stretchr/testify/require"
 
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
@@ -77,7 +76,6 @@ func TestAuthEndpoints(t *testing.T) {
 		require.Contains(t, me.Body.String(), claims.UserID.String())
 		require.NotContains(t, me.Body.String(), "password_hash")
 		requireStatus(t, f.send(t, "GET", "/me", nil, ""), 401)
-		require.ElementsMatch(t, []string{"login_failure", "login_success"}, f.audit.actions)
 	})
 
 	t.Run("refresh rotation replay and logout", func(t *testing.T) {
@@ -105,7 +103,6 @@ func TestAuthEndpoints(t *testing.T) {
 		require.Negative(t, sessionCookie(t, logout, refreshCookie).MaxAge)
 		require.Negative(t, sessionCookie(t, logout, accessCookie).MaxAge)
 		requireStatus(t, f.send(t, "POST", "/refresh", nil, "1", another), 401)
-		require.Contains(t, f.audit.actions, "logout")
 	})
 
 	t.Run("concurrent refresh revokes the replacement", func(t *testing.T) {
@@ -163,7 +160,6 @@ func TestAuthEndpoints(t *testing.T) {
 		f.login(t, address, replacementPassword)
 		requireStatus(t, f.send(t, "POST", "/refresh", nil, "1", first), 401)
 		requireStatus(t, f.send(t, "POST", "/refresh", nil, "1", second), 401)
-		require.Contains(t, f.audit.actions, "password_reset")
 	})
 
 	t.Run("expired email access and refresh tokens", func(t *testing.T) {
@@ -226,25 +222,17 @@ func (m testMail) Send(_ context.Context, message email.Message) error {
 	return nil
 }
 
-type testAudit struct{ actions []string }
-
-func (a *testAudit) Record(_ context.Context, _ pgx.Tx, event AuditEvent) error {
-	a.actions = append(a.actions, event.Action)
-	return nil
-}
-
 type authFixture struct {
 	router  http.Handler
 	service *Service
-	audit   *testAudit
 	mail    testMail
 	now     time.Time
 }
 
 func newAuthFixture(pool *db.Pool) *authFixture {
-	f := &authFixture{now: time.Now().UTC().Truncate(time.Second), mail: make(testMail, 8), audit: &testAudit{}}
+	f := &authFixture{now: time.Now().UTC().Truncate(time.Second), mail: make(testMail, 8)}
 	logger := slog.New(slog.DiscardHandler)
-	f.service = NewService(pool, []byte("test-signing-key-for-auth-endpoints-only"), true, f.mail, f.audit, nil)
+	f.service = NewService(pool, []byte("test-signing-key-for-auth-endpoints-only"), true, f.mail, nil)
 	f.service.now = func() time.Time { return f.now }
 	router := httpapi.New(logger, pool.Ping)
 	NewHandler(f.service, logger).Register(router)

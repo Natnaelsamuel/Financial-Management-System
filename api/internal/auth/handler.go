@@ -4,12 +4,9 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-playground/validator/v10"
@@ -283,26 +280,8 @@ func writeCookie(w http.ResponseWriter, name, value, path string, expires time.T
 }
 
 func requestClient(r *http.Request) Client {
-	agent := r.UserAgent()
-	if len(agent) > 512 {
-		agent = agent[:512]
-	}
-	if !utf8.ValidString(agent) {
-		agent = strings.ToValidUTF8(agent, "")
-	}
-	return Client{IP: clientIP(r), UserAgent: agent}
-}
-
-func clientIP(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
-	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return ""
-	}
-	return addr.WithZone("").Unmap().String()
+	metadata := httpapi.RequestMetadata(r.Context())
+	return Client{IP: metadata.IP, UserAgent: metadata.UserAgent}
 }
 
 func RequireCSRF(next http.Handler) http.Handler {

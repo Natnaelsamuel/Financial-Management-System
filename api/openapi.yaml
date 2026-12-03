@@ -5,6 +5,59 @@ info:
 servers:
   - url: /
 paths:
+  /api/v1/audit-logs:
+    get:
+      tags: [Audit]
+      operationId: listAuditLogs
+      summary: List audit logs for the selected company
+      description: Company admins see all entries. Finance sees entries they performed unless the company enables finance_can_view_all_activity.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: user_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: action
+          in: query
+          schema: {type: string, maxLength: 100}
+        - name: entity_type
+          in: query
+          schema: {type: string, maxLength: 100}
+        - name: entity_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          description: Inclusive start as an RFC3339 timestamp or UTC date (YYYY-MM-DD)
+          schema: {type: string}
+        - name: to
+          in: query
+          description: Exclusive end for an RFC3339 timestamp. A UTC date includes that whole day.
+          schema: {type: string}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      responses:
+        "200":
+          description: Matching audit entries, newest first
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditPage"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
   /api/v1/companies:
     post:
       tags: [Company]
@@ -531,6 +584,35 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    AuditPage:
+      type: object
+      required: [items, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditLog"
+        page: {type: integer}
+        page_size: {type: integer}
+    AuditLog:
+      type: object
+      required: [id, company_id, occurred_at, actor_user_id, actor_email, actor_role, actor_is_platform, action, entity_type, entity_id, before, after, ip, user_agent, request_id]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: [string, "null"], format: uuid}
+        occurred_at: {type: string, format: date-time}
+        actor_user_id: {type: [string, "null"], format: uuid}
+        actor_email: {type: string}
+        actor_role: {type: string}
+        actor_is_platform: {type: boolean}
+        action: {type: string}
+        entity_type: {type: string}
+        entity_id: {type: [string, "null"], format: uuid}
+        before: {type: [object, "null"]}
+        after: {type: [object, "null"]}
+        ip: {type: string}
+        user_agent: {type: string}
+        request_id: {type: string}
     CompanyStatus:
       type: string
       enum: [pending_approval, trial, active, suspended, rejected]

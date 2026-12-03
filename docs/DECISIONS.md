@@ -21,3 +21,7 @@ Call `SELECT public.enable_company_rls('schema.table');` in the migration that c
 ## Frontend lint compatibility
 
 Pin ESLint 9 while Next.js's React, import, and JSX accessibility plugins declare peer support through that major version.
+
+## Audit scope
+
+The audit table stores both company history and global account events. Company entries use the transaction's tenant scope and forced RLS. Auth events, including session switches, retain their account-level history with a null company ID. The company audit endpoint reads the company selected in the access token.
