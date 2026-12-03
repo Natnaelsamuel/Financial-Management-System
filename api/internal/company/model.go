@@ -102,14 +102,14 @@ func valueOr[T any](value *T, fallback T) T {
 	return fallback
 }
 
-func (f Fields) registrationParams(approvalRequired bool) companysql.RegisterCompanyParams {
+func (f Fields) registrationParams(id uuid.UUID, status string) companysql.RegisterCompanyParams {
 	return companysql.RegisterCompanyParams{
-		Name: valueOr(f.Name, ""), Tin: valueOr(f.TIN, ""), Address: valueOr(f.Address, ""),
+		ID: id, Name: valueOr(f.Name, ""), Tin: valueOr(f.TIN, ""), Address: valueOr(f.Address, ""),
 		ContactPhone: valueOr(f.ContactPhone, ""), RegistrationNotes: valueOr(f.RegistrationNotes, ""),
 		BaseCurrency: valueOr(f.BaseCurrency, "ETB"), FiscalYearStartMonth: valueOr(f.FiscalYearStartMonth, 1),
 		CalendarType: valueOr(f.CalendarType, "gregorian"), AccountingMethod: valueOr(f.AccountingMethod, "accrual"),
 		Language: valueOr(f.Language, "en"), FinanceCanViewAllActivity: valueOr(f.FinanceCanViewAllActivity, false),
-		ApprovalRequired: approvalRequired,
+		Status: status,
 	}
 }
 

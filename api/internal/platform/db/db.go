@@ -2,6 +2,7 @@ package db
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -21,11 +22,33 @@ type TxOptions struct {
 }
 
 func Open(ctx context.Context, databaseURL string) (*Pool, error) {
-	pool, err := pgxpool.New(ctx, databaseURL)
+	cfg, err := pgxpool.ParseConfig(databaseURL)
+	if err != nil {
+		return nil, err
+	}
+	cfg.AfterConnect = verifyAppRole
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
 	return &Pool{pool: pool}, nil
+}
+
+func verifyAppRole(ctx context.Context, conn *pgx.Conn) error {
+	var allowed bool
+	err := conn.QueryRow(ctx, `
+		SELECT session_user = 'fin_app' AND current_user = 'fin_app'
+		       AND NOT (rolsuper OR rolbypassrls)
+		       AND NOT pg_has_role(current_user, 'fin_owner', 'MEMBER')
+		FROM pg_roles WHERE rolname = current_user
+	`).Scan(&allowed)
+	if err != nil {
+		return fmt.Errorf("verify API database role: %w", err)
+	}
+	if !allowed {
+		return errors.New("API database connections require the restricted fin_app role")
+	}
+	return nil
 }
 
 func (p *Pool) Ping(ctx context.Context) error {

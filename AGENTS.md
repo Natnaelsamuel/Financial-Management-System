@@ -14,7 +14,7 @@ Phase 1 covers tenancy, users and access, company setup, and the chart of accoun
 
 ## Data and access rules
 
-1. Give every company-owned table a `company_id UUID NOT NULL` and forced PostgreSQL RLS. Derive company scope only from the verified access token.
+1. Give every company-owned table a `company_id UUID NOT NULL` and forced PostgreSQL RLS. Enable and force RLS in the same migration that creates the table, and cover each table with an isolation test. Derive company scope only from the verified access token.
 2. Run migrations as `fin_owner` and the API as `fin_app`. The API role has no table ownership or `BYPASSRLS`.
 3. Access tenant data inside transactions opened by `platform/db.WithTx`. Set `app.company_id` and `app.user_id` transaction-locally with `set_config(..., true)`.
 4. Record every create, update, deactivate, role change, login, and settings change with `audit.Record(ctx, tx, entry)` in the same transaction. Flag and audit all platform-admin actions.

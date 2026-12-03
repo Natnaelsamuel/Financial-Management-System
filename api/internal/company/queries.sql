@@ -1,19 +1,31 @@
 -- name: RegisterCompany :one
-SELECT * FROM company.register_company(
-    sqlc.arg(name)::text, sqlc.arg(tin)::text, sqlc.arg(address)::text,
-    sqlc.arg(contact_phone)::text, sqlc.arg(registration_notes)::text,
-    sqlc.arg(base_currency)::text, sqlc.arg(fiscal_year_start_month)::integer,
-    sqlc.arg(calendar_type)::text, sqlc.arg(accounting_method)::text,
-    sqlc.arg(language)::text, sqlc.arg(finance_can_view_all_activity)::boolean,
-    sqlc.arg(approval_required)::boolean
-);
+INSERT INTO company.companies (
+    id, name, tin, address, contact_phone, registration_notes, base_currency,
+    fiscal_year_start_month, calendar_type, accounting_method, language,
+    finance_can_view_all_activity, status
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING *;
+
+-- name: CreateInitialMembership :exec
+INSERT INTO company.memberships (company_id, user_id, role)
+VALUES ($1, $2, 'admin');
 
 -- name: ListMyCompanies :many
-SELECT listed.id::uuid AS id, listed.name::text AS name, listed.status::text AS status, listed.role::text AS role
-FROM company.my_companies(sqlc.arg(page_size)::integer, sqlc.arg(page_offset)::bigint) AS listed;
+SELECT c.id, c.name, c.status, m.role
+FROM company.memberships m
+JOIN company.companies c ON c.id = m.company_id
+WHERE m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+  AND m.status = 'active'
+ORDER BY c.created_at, c.id
+LIMIT LEAST(sqlc.arg(page_size)::integer, 100) OFFSET sqlc.arg(page_offset)::bigint;
 
 -- name: ResolveCompanyRole :one
-SELECT COALESCE(company.my_company_role(sqlc.arg(company_id)::uuid), '')::text;
+SELECT COALESCE((
+    SELECT m.role FROM company.memberships m
+    WHERE m.company_id = sqlc.arg(company_id)
+      AND m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+      AND m.status = 'active'
+), '')::text;
 
 -- name: CompanyForMember :one
 SELECT sqlc.embed(c), m.role

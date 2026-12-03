@@ -56,9 +56,18 @@ func (s *Service) Register(ctx context.Context, userID uuid.UUID, fields Fields)
 		return company, ErrValidation
 	}
 	fields.Name = &name
-	err := s.db.WithTx(ctx, db.TxOptions{UserID: userID.String()}, func(tx pgx.Tx) error {
-		row, err := companysql.New(tx).RegisterCompany(ctx, fields.registrationParams(s.approvalRequired))
+	id := uuid.New()
+	status := "pending_approval"
+	if !s.approvalRequired {
+		status = "trial"
+	}
+	err := s.db.WithTx(ctx, db.TxOptions{CompanyID: id.String(), UserID: userID.String()}, func(tx pgx.Tx) error {
+		q := companysql.New(tx)
+		row, err := q.RegisterCompany(ctx, fields.registrationParams(id, status))
 		if err != nil {
+			return err
+		}
+		if err := q.CreateInitialMembership(ctx, companysql.CreateInitialMembershipParams{CompanyID: id, UserID: userID}); err != nil {
 			return err
 		}
 		company = companyFrom(row)

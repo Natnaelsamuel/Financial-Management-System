@@ -93,8 +93,7 @@ func TestCompanyEndpoints(t *testing.T) {
 		status string
 		code   Error
 	}{{"pending_approval", ErrPending}, {"rejected", ErrRejected}, {"suspended", ErrSuspended}} {
-		_, err := owner.Exec(ctx, "UPDATE company.companies SET status = $1 WHERE id = $2", tc.status, first.ID)
-		require.NoError(t, err)
+		updateCompanyFixture(t, owner, first.ID, "UPDATE company.companies SET status = $1 WHERE id = $2", tc.status, first.ID)
 		creator.error(t, "PATCH", current, map[string]string{"name": "Blocked"}, 403, tc.code)
 		require.Equal(t, tc.status, decode[Company](t, creator.request(t, "GET", current, nil, 200)).Status)
 		creator.request(t, "GET", list, nil, 200)
@@ -104,8 +103,7 @@ func TestCompanyEndpoints(t *testing.T) {
 	creator.login(t, account.Email)
 	creator.request(t, "POST", selectCompany, companyID(first.ID), 200)
 
-	_, err = owner.Exec(ctx, "UPDATE company.companies SET status = 'active' WHERE id = $1", first.ID)
-	require.NoError(t, err)
+	updateCompanyFixture(t, owner, first.ID, "UPDATE company.companies SET status = 'active' WHERE id = $1", first.ID)
 	creator.error(t, "PATCH", current, map[string]int{"fiscal_year_start_month": 13}, 400, ErrValidation)
 	creator.error(t, "PATCH", current, map[string]string{"company_id": unrelated.ID.String()}, 400, ErrValidation)
 	updated := decode[Company](t, creator.request(t, "PATCH", current+"?company_id="+unrelated.ID.String(), map[string]any{
@@ -120,12 +118,10 @@ func TestCompanyEndpoints(t *testing.T) {
 	require.Equal(t, unrelated.Name, decode[Company](t, other.request(t, "GET", current, nil, 200)).Name)
 
 	// Changing the role or disabling the membership takes effect with the same JWT.
-	_, err = owner.Exec(ctx, "UPDATE company.memberships SET role = 'finance' WHERE company_id = $1 AND user_id = $2", first.ID, account.ID)
-	require.NoError(t, err)
+	updateCompanyFixture(t, owner, first.ID, "UPDATE company.memberships SET role = 'finance' WHERE company_id = $1 AND user_id = $2", first.ID, account.ID)
 	creator.error(t, "PATCH", current, map[string]string{"name": "Blocked"}, 403, ErrForbidden)
 	creator.request(t, "GET", current, nil, 200)
-	_, err = owner.Exec(ctx, "UPDATE company.memberships SET status = 'disabled' WHERE company_id = $1 AND user_id = $2", first.ID, account.ID)
-	require.NoError(t, err)
+	updateCompanyFixture(t, owner, first.ID, "UPDATE company.memberships SET status = 'disabled' WHERE company_id = $1 AND user_id = $2", first.ID, account.ID)
 	creator.error(t, "GET", current, nil, 403, ErrMembership)
 	creator.error(t, "PATCH", current, map[string]string{"name": "Blocked"}, 403, ErrMembership)
 	creator.error(t, "POST", refresh, nil, 403, ErrMembership)
@@ -143,36 +139,22 @@ func TestCompanyEndpoints(t *testing.T) {
 		client.request(t, "POST", selectCompany, companyID(trial.ID), 200)
 		client.request(t, "PATCH", current, map[string]string{"name": "Edited Trial"}, 200)
 	})
+}
 
-	t.Run("database row-level security isolates company data", func(t *testing.T) {
-		for _, table := range []string{"companies", "memberships"} {
-			var forced bool
-			require.NoError(t, owner.QueryRow(t.Context(), `
-				SELECT relrowsecurity AND relforcerowsecurity
-				FROM pg_class WHERE oid = ('company.' || $1)::regclass
-			`, table).Scan(&forced))
-			require.True(t, forced, table)
+func updateCompanyFixture(t *testing.T, owner *pgx.Conn, companyID uuid.UUID, query string, args ...any) {
+	t.Helper()
+	ctx := t.Context()
+	require.NoError(t, pgx.BeginFunc(ctx, owner, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.company_id', $1, true)", companyID.String()); err != nil {
+			return err
 		}
-		for _, scope := range []db.TxOptions{{UserID: account.ID.String()}, {UserID: account.ID.String(), CompanyID: second.ID.String()}} {
-			require.NoError(t, pool.WithTx(t.Context(), scope, func(tx pgx.Tx) error {
-				var companies, memberships, outside int
-				if err := tx.QueryRow(t.Context(), `
-					SELECT (SELECT count(*) FROM company.companies), (SELECT count(*) FROM company.memberships),
-					       (SELECT count(*) FROM company.companies WHERE id = $1)
-				`, unrelated.ID).Scan(&companies, &memberships, &outside); err != nil {
-					return err
-				}
-				want := 0
-				if scope.CompanyID != "" {
-					want = 1
-				}
-				require.Equal(t, want, companies)
-				require.Equal(t, want, memberships)
-				require.Zero(t, outside)
-				return nil
-			}))
+		tag, err := tx.Exec(ctx, query, args...)
+		if err != nil {
+			return err
 		}
-	})
+		require.EqualValues(t, 1, tag.RowsAffected())
+		return nil
+	}))
 }
 
 type captureMail chan email.Message

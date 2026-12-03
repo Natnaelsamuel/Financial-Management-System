@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,9 +14,14 @@ import (
 )
 
 func TestPostgresFoundation(t *testing.T) {
-	pool := &Pool{pool: dbtest.Open(t, 2)}
+	raw, ownerURL := dbtest.OpenWithOwner(t, 2)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
+	pool, err := Open(ctx, raw.Config().ConnString())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
 
 	scope := TxOptions{
 		CompanyID: "11111111-1111-4111-8111-111111111111",
@@ -46,6 +52,17 @@ func TestPostgresFoundation(t *testing.T) {
 		if role != "fin_app" || !restricted || !canConnect || canCreate || canReadMigrations || schemas != 4 || extensions != 2 {
 			t.Errorf("role=%s restricted=%t connect=%t create=%t migrate_table_access=%t schemas=%d extensions=%d",
 				role, restricted, canConnect, canCreate, canReadMigrations, schemas, extensions)
+		}
+	})
+
+	t.Run("API pool rejects the owner role", func(t *testing.T) {
+		owner, err := Open(ctx, ownerURL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer owner.Close()
+		if err := owner.Ping(ctx); err == nil || !strings.Contains(err.Error(), "require the restricted fin_app role") {
+			t.Fatalf("Ping with fin_owner = %v, want API role rejection", err)
 		}
 	})
 

@@ -14,7 +14,9 @@ Pass request IDs through `platform/db.Pool.WithTx`. PostgreSQL may return an emp
 
 ## Company discovery and row-level security
 
-The root company row uses its primary key as the tenant key. Membership rows use `company_id`. Both tables enforce forced row-level security for ordinary API queries. Company registration, membership listing, and scope selection use owner-run functions constrained to the authenticated user. A selected company enters request scope through a signed access token.
+The root company row uses its primary key as the tenant key. Membership rows use `company_id`. RLS lets the API read the scoped company or discover companies through the authenticated user's memberships. Company writes require a company scope. Registration generates the company ID server-side and uses it as scope for the company and its initial membership in one transaction. A selected company enters request scope through a signed access token.
+
+Call `SELECT public.enable_company_rls('schema.table');` in the migration that creates a company-owned table. The helper enables and forces RLS and creates a company-scoped policy for reads and writes.
 
 ## Frontend lint compatibility
 

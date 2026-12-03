@@ -57,14 +57,34 @@ func (q *Queries) CompanyForMember(ctx context.Context, arg CompanyForMemberPara
 	return i, err
 }
 
+const createInitialMembership = `-- name: CreateInitialMembership :exec
+INSERT INTO company.memberships (company_id, user_id, role)
+VALUES ($1, $2, 'admin')
+`
+
+type CreateInitialMembershipParams struct {
+	CompanyID uuid.UUID
+	UserID    uuid.UUID
+}
+
+func (q *Queries) CreateInitialMembership(ctx context.Context, arg CreateInitialMembershipParams) error {
+	_, err := q.db.Exec(ctx, createInitialMembership, arg.CompanyID, arg.UserID)
+	return err
+}
+
 const listMyCompanies = `-- name: ListMyCompanies :many
-SELECT listed.id::uuid AS id, listed.name::text AS name, listed.status::text AS status, listed.role::text AS role
-FROM company.my_companies($1::integer, $2::bigint) AS listed
+SELECT c.id, c.name, c.status, m.role
+FROM company.memberships m
+JOIN company.companies c ON c.id = m.company_id
+WHERE m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+  AND m.status = 'active'
+ORDER BY c.created_at, c.id
+LIMIT LEAST($2::integer, 100) OFFSET $1::bigint
 `
 
 type ListMyCompaniesParams struct {
-	PageSize   int32
 	PageOffset int64
+	PageSize   int32
 }
 
 type ListMyCompaniesRow struct {
@@ -75,7 +95,7 @@ type ListMyCompaniesRow struct {
 }
 
 func (q *Queries) ListMyCompanies(ctx context.Context, arg ListMyCompaniesParams) ([]ListMyCompaniesRow, error) {
-	rows, err := q.db.Query(ctx, listMyCompanies, arg.PageSize, arg.PageOffset)
+	rows, err := q.db.Query(ctx, listMyCompanies, arg.PageOffset, arg.PageSize)
 	if err != nil {
 		return nil, err
 	}
@@ -146,17 +166,16 @@ func (q *Queries) LockCompanyForMember(ctx context.Context, arg LockCompanyForMe
 }
 
 const registerCompany = `-- name: RegisterCompany :one
-SELECT id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at FROM company.register_company(
-    $1::text, $2::text, $3::text,
-    $4::text, $5::text,
-    $6::text, $7::integer,
-    $8::text, $9::text,
-    $10::text, $11::boolean,
-    $12::boolean
-)
+INSERT INTO company.companies (
+    id, name, tin, address, contact_phone, registration_notes, base_currency,
+    fiscal_year_start_month, calendar_type, accounting_method, language,
+    finance_can_view_all_activity, status
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+RETURNING id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at
 `
 
 type RegisterCompanyParams struct {
+	ID                        uuid.UUID
 	Name                      string
 	Tin                       string
 	Address                   string
@@ -168,11 +187,12 @@ type RegisterCompanyParams struct {
 	AccountingMethod          string
 	Language                  string
 	FinanceCanViewAllActivity bool
-	ApprovalRequired          bool
+	Status                    string
 }
 
 func (q *Queries) RegisterCompany(ctx context.Context, arg RegisterCompanyParams) (CompanyCompany, error) {
 	row := q.db.QueryRow(ctx, registerCompany,
+		arg.ID,
 		arg.Name,
 		arg.Tin,
 		arg.Address,
@@ -184,7 +204,7 @@ func (q *Queries) RegisterCompany(ctx context.Context, arg RegisterCompanyParams
 		arg.AccountingMethod,
 		arg.Language,
 		arg.FinanceCanViewAllActivity,
-		arg.ApprovalRequired,
+		arg.Status,
 	)
 	var i CompanyCompany
 	err := row.Scan(
@@ -212,7 +232,12 @@ func (q *Queries) RegisterCompany(ctx context.Context, arg RegisterCompanyParams
 }
 
 const resolveCompanyRole = `-- name: ResolveCompanyRole :one
-SELECT COALESCE(company.my_company_role($1::uuid), '')::text
+SELECT COALESCE((
+    SELECT m.role FROM company.memberships m
+    WHERE m.company_id = $1
+      AND m.user_id = NULLIF(current_setting('app.user_id', true), '')::uuid
+      AND m.status = 'active'
+), '')::text
 `
 
 func (q *Queries) ResolveCompanyRole(ctx context.Context, companyID uuid.UUID) (string, error) {
