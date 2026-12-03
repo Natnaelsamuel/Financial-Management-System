@@ -1,0 +1,152 @@
+package company
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-playground/validator/v10"
+	"github.com/google/uuid"
+
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
+)
+
+type Sessions interface {
+	Authenticate(http.Handler) http.Handler
+	SwitchCompany(http.ResponseWriter, *http.Request, uuid.UUID)
+}
+
+type Handler struct {
+	service  *Service
+	sessions Sessions
+	logger   *slog.Logger
+	validate *validator.Validate
+}
+
+func NewHandler(service *Service, sessions Sessions, logger *slog.Logger) *Handler {
+	return &Handler{service: service, sessions: sessions, logger: logger, validate: validator.New()}
+}
+
+func (h *Handler) Register(router chi.Router) {
+	router.Group(func(r chi.Router) {
+		r.Use(h.sessions.Authenticate)
+		r.With(auth.RequireCSRF).Post("/api/v1/companies", h.register)
+		r.Get("/api/v1/me/companies", h.list)
+		r.With(auth.RequireCSRF).Post("/api/v1/me/active-company", h.switchCompany)
+		r.With(h.LoadMembership).Get("/api/v1/company", h.get)
+		r.With(h.LoadMembership, h.RequireUsableCompany, h.RequireRole(Admin), auth.RequireCSRF).Patch("/api/v1/company", h.update)
+	})
+}
+
+func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
+	var fields Fields
+	if !h.decode(w, r, &fields) {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.Register(r.Context(), identity.UserID, fields)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusCreated, result)
+}
+
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	page, pageErr := positiveInt(query.Get("page"), 1)
+	size, sizeErr := positiveInt(query.Get("page_size"), 25)
+	if pageErr != nil || sizeErr != nil || size > 100 {
+		h.fail(w, r, ErrValidation)
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.List(r.Context(), identity.UserID, page, size)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, result)
+}
+
+func positiveInt(value string, fallback int32) (int32, error) {
+	if value == "" {
+		return fallback, nil
+	}
+	number, err := strconv.ParseInt(value, 10, 32)
+	if err != nil || number < 1 {
+		return 0, ErrValidation
+	}
+	return int32(number), nil
+}
+
+func (h *Handler) switchCompany(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		CompanyID uuid.UUID `json:"company_id"`
+	}
+	if httpapi.DecodeJSON(w, r, &input) != nil || input.CompanyID == uuid.Nil {
+		h.fail(w, r, ErrValidation)
+		return
+	}
+	h.sessions.SwitchCompany(w, r, input.CompanyID)
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	membership, _ := MembershipFrom(r.Context())
+	httpapi.WriteJSON(w, http.StatusOK, membership.Company)
+}
+
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	var fields Fields
+	if !h.decode(w, r, &fields) {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.Update(r.Context(), identity, fields)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, result)
+}
+
+func (h *Handler) decode(w http.ResponseWriter, r *http.Request, fields *Fields) bool {
+	if httpapi.DecodeJSON(w, r, fields) != nil || h.validate.Struct(fields) != nil {
+		h.fail(w, r, ErrValidation)
+		return false
+	}
+	return true
+}
+
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var code Error
+	if errors.As(err, &code) {
+		var message string
+		status := http.StatusForbidden
+		switch code {
+		case ErrValidation:
+			status, message = http.StatusBadRequest, "Provide valid company fields"
+		case ErrCompanyRequired:
+			message = "Select an active company for this request"
+		case ErrMembership:
+			message = "An active company membership is required"
+		case ErrForbidden:
+			message = "Your role does not allow this operation"
+		case ErrPending:
+			message = "Company is awaiting platform approval"
+		case ErrRejected:
+			message = "Company registration was rejected"
+		case ErrSuspended:
+			message = "Company access is suspended"
+		}
+		if message != "" {
+			httpapi.WriteError(w, r, status, string(code), message)
+			return
+		}
+	}
+	h.logger.ErrorContext(r.Context(), "company request failed", "request_id", w.Header().Get("X-Request-ID"))
+	httpapi.WriteError(w, r, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
+}

@@ -19,14 +19,15 @@ type Error string
 func (e Error) Error() string { return string(e) }
 
 const (
-	ErrSignupDisabled  Error = "signup_disabled"
-	ErrEmailInUse      Error = "conflict"
-	ErrUnauthorized    Error = "invalid_credentials"
-	ErrUnverified      Error = "email_not_verified"
-	ErrLocked          Error = "account_locked"
-	ErrInvalidToken    Error = "invalid_token"
-	ErrInvalidPassword Error = "validation_failed"
-	ErrMailUnavailable Error = "email_unavailable"
+	ErrSignupDisabled     Error = "signup_disabled"
+	ErrEmailInUse         Error = "conflict"
+	ErrUnauthorized       Error = "invalid_credentials"
+	ErrUnverified         Error = "email_not_verified"
+	ErrLocked             Error = "account_locked"
+	ErrInvalidToken       Error = "invalid_token"
+	ErrInvalidPassword    Error = "validation_failed"
+	ErrMailUnavailable    Error = "email_unavailable"
+	ErrMembershipInactive Error = "membership_inactive"
 )
 
 // AuditEvent carries the fields needed by the future audit module.
@@ -40,19 +41,25 @@ type Auditor interface {
 	Record(context.Context, pgx.Tx, AuditEvent) error
 }
 
+// CompanyMemberships resolves an active role for the transaction's authenticated user.
+type CompanyMemberships interface {
+	ResolveCompanyRole(context.Context, pgx.Tx, uuid.UUID) (string, error)
+}
+
 type Service struct {
 	db                *db.Pool
 	key               []byte
 	selfSignup        bool
 	mail              email.Sender
 	audit             Auditor
+	companies         CompanyMemberships
 	now               func() time.Time
 	dummyPasswordHash string
 }
 
-func NewService(pool *db.Pool, key []byte, selfSignup bool, mail email.Sender, audit Auditor) *Service {
+func NewService(pool *db.Pool, key []byte, selfSignup bool, mail email.Sender, audit Auditor, companies CompanyMemberships) *Service {
 	return &Service{
-		db: pool, key: key, selfSignup: selfSignup, mail: mail, audit: audit, now: time.Now,
+		db: pool, key: key, selfSignup: selfSignup, mail: mail, audit: audit, companies: companies, now: time.Now,
 		dummyPasswordHash: hashPassword(newToken()),
 	}
 }
@@ -85,12 +92,16 @@ func timestamp(t time.Time) pgtype.Timestamptz {
 }
 
 func (s *Service) Me(ctx context.Context, accessToken string) (User, error) {
-	var user User
-	id, err := s.accessUserID(accessToken)
+	identity, err := s.readIdentity(accessToken)
 	if err != nil {
-		return user, err
+		return User{}, err
 	}
-	err = s.db.WithTx(ctx, db.TxOptions{UserID: id.String()}, func(tx pgx.Tx) error {
+	return s.activeUser(ctx, identity.UserID)
+}
+
+func (s *Service) activeUser(ctx context.Context, id uuid.UUID) (User, error) {
+	var user User
+	err := s.db.WithTx(ctx, db.TxOptions{UserID: id.String()}, func(tx pgx.Tx) error {
 		row, err := authsql.New(tx).GetUser(ctx, id)
 		switch {
 		case errors.Is(err, pgx.ErrNoRows):

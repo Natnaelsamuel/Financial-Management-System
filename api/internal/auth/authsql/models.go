@@ -5,33 +5,9 @@
 package authsql
 
 import (
-	"net/netip"
-
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgtype"
 )
-
-type AuthEmailToken struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	Purpose   string
-	TokenHash []byte
-	ExpiresAt pgtype.Timestamptz
-	UsedAt    pgtype.Timestamptz
-}
-
-type AuthRefreshToken struct {
-	ID         uuid.UUID
-	UserID     uuid.UUID
-	FamilyID   uuid.UUID
-	TokenHash  []byte
-	ExpiresAt  pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
-	ReplacedBy pgtype.UUID
-	UserAgent  string
-	Ip         *netip.Addr
-	CreatedAt  pgtype.Timestamptz
-}
 
 type AuthUser struct {
 	ID               uuid.UUID

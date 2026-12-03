@@ -6,12 +6,15 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"os"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres"
 	"github.com/golang-migrate/migrate/v4/source/iofs"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
@@ -19,12 +22,30 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/migrations"
 )
 
+// Give each test process its own reaper so parallel packages don't race its startup.
+var configureSession = sync.OnceValue(func() error {
+	if os.Getenv("TESTCONTAINERS_SESSION_ID") != "" {
+		return nil
+	}
+	return os.Setenv("TESTCONTAINERS_SESSION_ID", uuid.NewString())
+})
+
 // Open starts PostgreSQL, applies the migrations as fin_owner, and returns a
 // fin_app pool. The pool and container are cleaned up when t finishes.
 func Open(t testing.TB, maxConns int32) *pgxpool.Pool {
 	t.Helper()
+	pool, _ := OpenWithOwner(t, maxConns)
+	return pool
+}
+
+// OpenWithOwner also returns the owner connection string for privileged fixtures.
+func OpenWithOwner(t testing.TB, maxConns int32) (*pgxpool.Pool, string) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("PostgreSQL integration test requires Docker")
+	}
+	if err := configureSession(); err != nil {
+		t.Fatalf("configure the Testcontainers session: %v", err)
 	}
 
 	const (
@@ -69,7 +90,8 @@ func Open(t testing.TB, maxConns int32) *pgxpool.Pool {
 		Path:     "/" + database,
 		RawQuery: "sslmode=disable&connect_timeout=5",
 	}
-	migrateAsOwner(t, databaseURL.String())
+	ownerURL := databaseURL.String()
+	migrateAsOwner(t, ownerURL)
 
 	databaseURL.User = url.UserPassword("fin_app", appPassword)
 	config, err := pgxpool.ParseConfig(databaseURL.String())
@@ -85,7 +107,7 @@ func Open(t testing.TB, maxConns int32) *pgxpool.Pool {
 	if err := pool.Ping(ctx); err != nil {
 		t.Fatalf("connect as fin_app: %v", err)
 	}
-	return pool
+	return pool, ownerURL
 }
 
 func migrateAsOwner(t testing.TB, databaseURL string) {

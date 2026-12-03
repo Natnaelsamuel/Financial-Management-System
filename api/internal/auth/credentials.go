@@ -68,23 +68,33 @@ type accessClaims struct {
 	jwt.RegisteredClaims
 }
 
-func (s *Service) signAccessToken(userID uuid.UUID, now time.Time) (string, error) {
+func (s *Service) signAccessToken(identity Identity, now time.Time) (string, error) {
 	return jwt.NewWithClaims(jwt.SigningMethodHS256, accessClaims{
-		UserID: userID,
+		UserID: identity.UserID, CompanyID: identity.TxOptions().CompanyID, Role: identity.Role,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Issuer: issuer, ID: uuid.NewString(), IssuedAt: jwt.NewNumericDate(now), ExpiresAt: jwt.NewNumericDate(now.Add(accessTTL)),
 		},
 	}).SignedString(s.key)
 }
 
-func (s *Service) accessUserID(raw string) (uuid.UUID, error) {
+func (s *Service) readIdentity(raw string) (Identity, error) {
 	var claims accessClaims
 	token, err := jwt.ParseWithClaims(raw, &claims, func(_ *jwt.Token) (any, error) {
 		return s.key, nil
 	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer(issuer),
 		jwt.WithExpirationRequired(), jwt.WithTimeFunc(s.now))
 	if err != nil || !token.Valid || claims.UserID == uuid.Nil {
-		return uuid.Nil, ErrUnauthorized
+		return Identity{}, ErrUnauthorized
 	}
-	return claims.UserID, nil
+	identity := Identity{UserID: claims.UserID, Role: claims.Role}
+	if claims.CompanyID != "" {
+		id, err := uuid.Parse(claims.CompanyID)
+		if err != nil || id == uuid.Nil || (claims.Role != "admin" && claims.Role != "finance") {
+			return Identity{}, ErrUnauthorized
+		}
+		identity.CompanyID = id
+	} else if claims.Role != "" {
+		return Identity{}, ErrUnauthorized
+	}
+	return identity, nil
 }

@@ -25,6 +25,7 @@ type Client struct {
 
 type Session struct {
 	User           User
+	Identity       Identity
 	AccessToken    string
 	RefreshToken   string
 	AccessExpires  time.Time
@@ -80,7 +81,7 @@ func (s *Service) Login(ctx context.Context, email, password string, client Clie
 			}
 			user.UpdatedAt = timestamp(now)
 		}
-		session, _, err = s.issueSession(ctx, q, user, uuid.New(), client, now)
+		session, _, err = s.issueSession(ctx, q, user, Identity{UserID: user.ID}, uuid.New(), client, now)
 		if err != nil {
 			return err
 		}
@@ -93,12 +94,32 @@ func (s *Service) Login(ctx context.Context, email, password string, client Clie
 }
 
 func (s *Service) Refresh(ctx context.Context, raw string, client Client) (Session, error) {
+	return s.rotate(ctx, raw, client, Identity{})
+}
+
+func (s *Service) rotate(ctx context.Context, raw string, client Client, selection Identity) (Session, error) {
 	var session Session
 	rejected := false
 	hash := tokenHash(raw)
+	var userID uuid.UUID
 	err := s.db.WithTx(ctx, db.TxOptions{}, func(tx pgx.Tx) error {
+		var err error
+		userID, err = authsql.New(tx).FindRefreshUser(ctx, hash)
+		return err
+	})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && selection.UserID != uuid.Nil && userID != selection.UserID) {
+		return Session{}, ErrUnauthorized
+	}
+	if err != nil {
+		return Session{}, err
+	}
+	err = s.db.WithTx(ctx, db.TxOptions{UserID: userID.String()}, func(tx pgx.Tx) error {
 		q := authsql.New(tx)
-		user, previous, err := lockRefreshUser(ctx, q, hash)
+		user, err := q.LockUser(ctx, userID)
+		if err != nil {
+			return err
+		}
+		previous, err := q.GetRefreshToken(ctx, hash)
 		if err != nil {
 			return err
 		}
@@ -111,8 +132,24 @@ func (s *Service) Refresh(ctx context.Context, raw string, client Client) (Sessi
 		if !user.IsActive || !user.EmailVerifiedAt.Valid || previous.RevokedAt.Valid || !now.Before(previous.ExpiresAt.Time) {
 			return ErrUnauthorized
 		}
+		identity := Identity{UserID: userID, CompanyID: selection.CompanyID}
+		if identity.CompanyID == uuid.Nil && previous.ActiveCompanyID.Valid {
+			identity.CompanyID = previous.ActiveCompanyID.Bytes
+		}
+		if identity.CompanyID != uuid.Nil {
+			if s.companies == nil {
+				return ErrMembershipInactive
+			}
+			identity.Role, err = s.companies.ResolveCompanyRole(ctx, tx, identity.CompanyID)
+			if err != nil {
+				return err
+			}
+			if identity.Role == "" {
+				return ErrMembershipInactive
+			}
+		}
 		var replacement uuid.UUID
-		session, replacement, err = s.issueSession(ctx, q, user, previous.FamilyID, client, now)
+		session, replacement, err = s.issueSession(ctx, q, user, identity, previous.FamilyID, client, now)
 		if err != nil {
 			return err
 		}
@@ -167,8 +204,8 @@ func lockRefreshUser(ctx context.Context, q *authsql.Queries, hash []byte) (auth
 	return user, token, err
 }
 
-func (s *Service) issueSession(ctx context.Context, q *authsql.Queries, user authsql.AuthUser, family uuid.UUID, client Client, now time.Time) (Session, uuid.UUID, error) {
-	access, err := s.signAccessToken(user.ID, now)
+func (s *Service) issueSession(ctx context.Context, q *authsql.Queries, user authsql.AuthUser, identity Identity, family uuid.UUID, client Client, now time.Time) (Session, uuid.UUID, error) {
+	access, err := s.signAccessToken(identity, now)
 	if err != nil {
 		return Session{}, uuid.Nil, err
 	}
@@ -177,12 +214,13 @@ func (s *Service) issueSession(ctx context.Context, q *authsql.Queries, user aut
 	id, err := q.CreateRefreshToken(ctx, authsql.CreateRefreshTokenParams{
 		UserID: user.ID, FamilyID: family, TokenHash: tokenHash(refresh), ExpiresAt: timestamp(expires),
 		UserAgent: client.UserAgent, IpAddress: client.IP, CreatedAt: timestamp(now),
+		ActiveCompanyID: pgtype.UUID{Bytes: identity.CompanyID, Valid: identity.CompanyID != uuid.Nil},
 	})
 	if err != nil {
 		return Session{}, uuid.Nil, err
 	}
 	return Session{
-		User: publicUser(user), AccessToken: access, RefreshToken: refresh,
+		User: publicUser(user), Identity: identity, AccessToken: access, RefreshToken: refresh,
 		AccessExpires: now.Add(accessTTL), RefreshExpires: expires,
 	}, id, nil
 }

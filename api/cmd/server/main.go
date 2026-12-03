@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/config"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/email"
@@ -42,7 +43,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 
 	router := httpapi.New(logger, pool.Ping)
 	mailer := email.SMTP{Addr: cfg.SMTPAddr, From: cfg.SMTPFrom}
-	auth.NewHandler(auth.NewService(pool, cfg.AuthJWTKey, cfg.SelfSignupEnabled, mailer, nil), logger).Register(router)
+	companies := company.NewService(pool, cfg.CompanyApprovalRequired, nil)
+	sessions := auth.NewHandler(auth.NewService(pool, cfg.AuthJWTKey, cfg.SelfSignupEnabled, mailer, nil, companies), logger)
+	sessions.Register(router)
+	company.NewHandler(companies, sessions, logger).Register(router)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           router,

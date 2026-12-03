@@ -1,0 +1,175 @@
+package company
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company/companysql"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
+)
+
+type Error string
+
+func (e Error) Error() string { return string(e) }
+
+const (
+	ErrValidation      Error = "validation_failed"
+	ErrCompanyRequired Error = "active_company_required"
+	ErrMembership      Error = "membership_inactive"
+	ErrForbidden       Error = "forbidden"
+	ErrPending         Error = "company_pending_approval"
+	ErrRejected        Error = "company_rejected"
+	ErrSuspended       Error = "company_suspended"
+)
+
+type AuditEvent struct {
+	Action    string
+	UserID    uuid.UUID
+	CompanyID uuid.UUID
+	Before    *Company
+	After     Company
+}
+
+type Auditor interface {
+	Record(context.Context, pgx.Tx, AuditEvent) error
+}
+
+type Service struct {
+	db               *db.Pool
+	approvalRequired bool
+	audit            Auditor
+}
+
+func NewService(pool *db.Pool, approvalRequired bool, auditor Auditor) *Service {
+	return &Service{db: pool, approvalRequired: approvalRequired, audit: auditor}
+}
+
+func (s *Service) Register(ctx context.Context, userID uuid.UUID, fields Fields) (Company, error) {
+	var company Company
+	name := strings.TrimSpace(valueOr(fields.Name, ""))
+	if name == "" {
+		return company, ErrValidation
+	}
+	fields.Name = &name
+	err := s.db.WithTx(ctx, db.TxOptions{UserID: userID.String()}, func(tx pgx.Tx) error {
+		row, err := companysql.New(tx).RegisterCompany(ctx, fields.registrationParams(s.approvalRequired))
+		if err != nil {
+			return err
+		}
+		company = companyFrom(row)
+		return s.record(ctx, tx, AuditEvent{Action: "company_registered", UserID: userID, CompanyID: company.ID, After: company})
+	})
+	return company, err
+}
+
+func (s *Service) List(ctx context.Context, userID uuid.UUID, page, size int32) (CompanyPage, error) {
+	result := CompanyPage{Items: []MemberCompany{}, Page: page, PageSize: size}
+	err := s.db.WithTx(ctx, db.TxOptions{UserID: userID.String()}, func(tx pgx.Tx) error {
+		rows, err := companysql.New(tx).ListMyCompanies(ctx, companysql.ListMyCompaniesParams{
+			PageSize: size, PageOffset: int64(page-1) * int64(size),
+		})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			result.Items = append(result.Items, MemberCompany(row))
+		}
+		return nil
+	})
+	return result, err
+}
+
+func (s *Service) ResolveCompanyRole(ctx context.Context, tx pgx.Tx, id uuid.UUID) (string, error) {
+	return companysql.New(tx).ResolveCompanyRole(ctx, id)
+}
+
+func (s *Service) Membership(ctx context.Context, identity auth.Identity) (Membership, error) {
+	if identity.CompanyID == uuid.Nil {
+		return Membership{}, ErrCompanyRequired
+	}
+	var membership Membership
+	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+		row, err := companysql.New(tx).CompanyForMember(ctx, companysql.CompanyForMemberParams{
+			ID: identity.CompanyID, UserID: identity.UserID,
+		})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrMembership
+		}
+		if err != nil {
+			return err
+		}
+		membership = Membership{Company: companyFrom(row.CompanyCompany), Role: row.Role}
+		return nil
+	})
+	return membership, err
+}
+
+func (s *Service) Update(ctx context.Context, identity auth.Identity, fields Fields) (Company, error) {
+	if fields == (Fields{}) {
+		return Company{}, ErrValidation
+	}
+	if fields.Name != nil {
+		name := strings.TrimSpace(*fields.Name)
+		if name == "" {
+			return Company{}, ErrValidation
+		}
+		fields.Name = &name
+	}
+	var result Company
+	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+		q := companysql.New(tx)
+		old, err := q.LockCompanyForMember(ctx, companysql.LockCompanyForMemberParams{ID: identity.CompanyID, UserID: identity.UserID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrMembership
+		}
+		if err != nil {
+			return err
+		}
+		if err := usableCompany(old.CompanyCompany.Status); err != nil {
+			return err
+		}
+		if old.Role != Admin {
+			return ErrForbidden
+		}
+		row, err := q.UpdateCompany(ctx, fields.updateParams(identity.CompanyID, identity.UserID))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrForbidden
+		}
+		if err != nil {
+			return err
+		}
+		result = companyFrom(row)
+		before := companyFrom(old.CompanyCompany)
+		return s.record(ctx, tx, AuditEvent{
+			Action: "company_updated", UserID: identity.UserID, CompanyID: result.ID, Before: &before, After: result,
+		})
+	})
+	return result, err
+}
+
+func (s *Service) record(ctx context.Context, tx pgx.Tx, event AuditEvent) error {
+	if s.audit == nil {
+		return nil
+	}
+	return s.audit.Record(ctx, tx, event)
+}
+
+func usableCompany(status string) error {
+	switch status {
+	case "active", "trial":
+		return nil
+	case "pending_approval":
+		return ErrPending
+	case "rejected":
+		return ErrRejected
+	case "suspended":
+		return ErrSuspended
+	default:
+		return ErrForbidden
+	}
+}

@@ -5,6 +5,117 @@ info:
 servers:
   - url: /
 paths:
+  /api/v1/companies:
+    post:
+      tags: [Company]
+      operationId: registerCompany
+      summary: Register a company and create its first admin membership
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanyRegistration"
+      responses:
+        "201":
+          $ref: "#/components/responses/CompanyCreated"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/AuthForbidden"
+  /api/v1/me/companies:
+    get:
+      tags: [Company]
+      operationId: listMyCompanies
+      summary: List the current user's active memberships, including companies awaiting approval
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      responses:
+        "200":
+          $ref: "#/components/responses/CompanyList"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+  /api/v1/me/active-company:
+    post:
+      tags: [Company]
+      operationId: selectActiveCompany
+      summary: Select a company and reissue the session cookies
+      security:
+        - AccessCookie: []
+          RefreshCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [company_id]
+              additionalProperties: false
+              properties:
+                company_id: {type: string, format: uuid}
+      responses:
+        "200":
+          $ref: "#/components/responses/CompanySelected"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+  /api/v1/company:
+    get:
+      tags: [Company]
+      operationId: getCompany
+      summary: Read the selected company and its status
+      security:
+        - AccessCookie: []
+      responses:
+        "200":
+          $ref: "#/components/responses/CompanyDetails"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+    patch:
+      tags: [Company]
+      operationId: updateCompany
+      summary: Update settings for the selected trial or active company as an admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CompanySettings"
+      responses:
+        "200":
+          $ref: "#/components/responses/CompanyDetails"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
   /api/v1/auth/signup:
     post:
       tags: [Auth]
@@ -370,7 +481,119 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    CompanyCreated:
+      description: Company registered
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Company"
+    CompanyDetails:
+      description: Selected company
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Company"
+    CompanyList:
+      description: Current memberships
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CompanyPage"
+    CompanySelected:
+      description: Company selected and session cookies rotated
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+        Set-Cookie:
+          description: Rotated session cookie headers
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CompanySelection"
+    CompanyForbidden:
+      description: Company membership, status, role, or CSRF check failed
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    CompanyStatus:
+      type: string
+      enum: [pending_approval, trial, active, suspended, rejected]
+    CompanySettings:
+      type: object
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        tin: {type: string, maxLength: 50}
+        address: {type: string, maxLength: 500}
+        contact_phone: {type: string, maxLength: 50}
+        registration_notes: {type: string, maxLength: 2000}
+        base_currency: {type: string, pattern: "^[A-Z]{3}$"}
+        fiscal_year_start_month: {type: integer, minimum: 1, maximum: 12}
+        calendar_type: {type: string, enum: [gregorian, ethiopian]}
+        accounting_method: {type: string, enum: [accrual, cash]}
+        language: {type: string, minLength: 2, maxLength: 16}
+        finance_can_view_all_activity: {type: boolean}
+    CompanyRegistration:
+      allOf:
+        - $ref: "#/components/schemas/CompanySettings"
+        - type: object
+          required: [name]
+      example:
+        name: Addis Accounting
+    Company:
+      allOf:
+        - $ref: "#/components/schemas/CompanySettings"
+        - type: object
+          required: [id, name, status, created_at, updated_at]
+          properties:
+            id: {type: string, format: uuid}
+            status:
+              $ref: "#/components/schemas/CompanyStatus"
+            reviewed_by: {type: [string, "null"], format: uuid}
+            reviewed_at: {type: [string, "null"], format: date-time}
+            rejection_reason: {type: [string, "null"]}
+            plan_id: {type: [string, "null"], format: uuid}
+            created_at: {type: string, format: date-time}
+            updated_at: {type: string, format: date-time}
+    CompanySelection:
+      type: object
+      required: [user_id, company_id, role]
+      properties:
+        user_id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        role: {type: string, enum: [admin, finance]}
+    CompanyPage:
+      type: object
+      required: [items, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, name, status, role]
+            properties:
+              id: {type: string, format: uuid}
+              name: {type: string}
+              status:
+                $ref: "#/components/schemas/CompanyStatus"
+              role: {type: string, enum: [admin, finance]}
+        page: {type: integer}
+        page_size: {type: integer}
     EmailAddress:
       type: object
       additionalProperties: false

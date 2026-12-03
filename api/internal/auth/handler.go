@@ -2,9 +2,7 @@ package auth
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -47,7 +45,7 @@ func (h *Handler) Register(router chi.Router) {
 		})
 		r.Get("/me", h.me)
 		r.Group(func(r chi.Router) {
-			r.Use(requireCSRF)
+			r.Use(RequireCSRF)
 			r.With(h.rateLimit(5)).Post("/signup", h.signup)
 			r.With(h.rateLimit(20)).Post("/login", h.login)
 			r.With(h.rateLimit(5)).Post("/forgot-password", h.forgotPassword)
@@ -206,14 +204,7 @@ func (h *Handler) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) decode(w http.ResponseWriter, r *http.Request, value any) bool {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(value); err != nil {
-		invalidInput(w, r)
-		return false
-	}
-	var extra any
-	if !errors.Is(decoder.Decode(&extra), io.EOF) || h.validate.Struct(value) != nil {
+	if httpapi.DecodeJSON(w, r, value) != nil || h.validate.Struct(value) != nil {
 		invalidInput(w, r)
 		return false
 	}
@@ -246,6 +237,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status, message = http.StatusBadRequest, "Password must contain between 10 and 128 characters"
 		case ErrMailUnavailable:
 			status, message = http.StatusServiceUnavailable, "Email delivery is unavailable"
+		case ErrMembershipInactive:
+			status, message = http.StatusForbidden, "An active company membership is required"
 		}
 		if status != 0 {
 			httpapi.WriteError(w, r, status, string(code), message)
@@ -265,13 +258,20 @@ func readCookie(r *http.Request, name string) string {
 }
 
 func writeSession(w http.ResponseWriter, session Session) {
-	writeCookie(w, accessCookie, session.AccessToken, "/api/v1", session.AccessExpires, int(accessTTL.Seconds()))
-	writeCookie(w, refreshCookie, session.RefreshToken, authPath, session.RefreshExpires, int(refreshTTL.Seconds()))
+	setSessionCookies(w, session)
 	httpapi.WriteJSON(w, http.StatusOK, session.User)
+}
+
+func setSessionCookies(w http.ResponseWriter, session Session) {
+	writeCookie(w, accessCookie, session.AccessToken, "/api/v1", session.AccessExpires, int(accessTTL.Seconds()))
+	writeCookie(w, refreshCookie, session.RefreshToken, "/api/v1", session.RefreshExpires, int(refreshTTL.Seconds()))
+	// Replace the Step 2 cookie, whose narrower path excluded company switching.
+	writeCookie(w, refreshCookie, "", authPath, time.Unix(0, 0), -1)
 }
 
 func clearSession(w http.ResponseWriter) {
 	writeCookie(w, accessCookie, "", "/api/v1", time.Unix(0, 0), -1)
+	writeCookie(w, refreshCookie, "", "/api/v1", time.Unix(0, 0), -1)
 	writeCookie(w, refreshCookie, "", authPath, time.Unix(0, 0), -1)
 }
 
@@ -305,7 +305,7 @@ func clientIP(r *http.Request) string {
 	return addr.WithZone("").Unmap().String()
 }
 
-func requireCSRF(next http.Handler) http.Handler {
+func RequireCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get(csrfHeader) != "1" {
 			httpapi.WriteError(w, r, http.StatusForbidden, "csrf_required", "The X-CSRF-Protection header is required")

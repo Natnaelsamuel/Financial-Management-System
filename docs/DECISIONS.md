@@ -12,6 +12,10 @@ Use numbered `*.up.sql` files under `api/migrations/`. Apply pending migrations 
 
 Pass request IDs through `platform/db.Pool.WithTx`. PostgreSQL may return an empty string for a previously set custom variable after the transaction ends. Access policies that cast these settings to UUID should use `NULLIF(current_setting('app.company_id', true), '')::uuid` and the equivalent expression for `app.user_id`.
 
+## Company discovery and row-level security
+
+The root company row uses its primary key as the tenant key. Membership rows use `company_id`. Both tables enforce forced row-level security for ordinary API queries. Company registration, membership listing, and scope selection use owner-run functions constrained to the authenticated user. A selected company enters request scope through a signed access token.
+
 ## Frontend lint compatibility
 
 Pin ESLint 9 while Next.js's React, import, and JSX accessibility plugins declare peer support through that major version.

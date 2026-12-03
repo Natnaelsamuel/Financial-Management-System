@@ -29,6 +29,15 @@ Set `SELF_SIGNUP_ENABLED=false` to disable public signup. The default signing ke
 
 Edit `api/internal/auth/queries.sql` and run `sqlc generate` from `api/` with sqlc 1.31.1 to regenerate the auth query bindings.
 
+### Register and select a company
+
+1. Verify an account and log in through Swagger. Use `X-CSRF-Protection: 1` on POST and PATCH requests.
+2. Call `POST /api/v1/companies` with a company name. This gives your user an admin membership.
+3. Call `GET /api/v1/me/companies` to find the company ID. Submit it as `company_id` to `POST /api/v1/me/active-company`.
+4. Call `GET /api/v1/company` to view the selected company and its status. Its admin can update settings with `PATCH /api/v1/company` when the status is `trial` or `active`.
+
+New companies start as `pending_approval` by default. For a local trial workflow, set `COMPANY_APPROVAL_REQUIRED=false` before running `make up`. This applies to new registrations. If your browser has cookies from Step 2, log in again or refresh the session to update the refresh cookie path before switching companies.
+
 ## Run checks
 
 Install Go 1.27.1, Node.js 24 with npm, and golangci-lint 2.15.0. Install the frontend dependencies and Playwright Chromium once per checkout.

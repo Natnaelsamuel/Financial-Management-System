@@ -53,19 +53,20 @@ func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenPara
 }
 
 const createRefreshToken = `-- name: CreateRefreshToken :one
-INSERT INTO auth.refresh_tokens (user_id, family_id, token_hash, expires_at, user_agent, ip, created_at)
-VALUES ($1, $2, $3, $4, $5, NULLIF($6::text, '')::inet, $7)
+INSERT INTO auth.refresh_tokens (user_id, family_id, token_hash, expires_at, user_agent, ip, created_at, active_company_id)
+VALUES ($1, $2, $3, $4, $5, NULLIF($6::text, '')::inet, $7, $8)
 RETURNING id
 `
 
 type CreateRefreshTokenParams struct {
-	UserID    uuid.UUID
-	FamilyID  uuid.UUID
-	TokenHash []byte
-	ExpiresAt pgtype.Timestamptz
-	UserAgent string
-	IpAddress string
-	CreatedAt pgtype.Timestamptz
+	UserID          uuid.UUID
+	FamilyID        uuid.UUID
+	TokenHash       []byte
+	ExpiresAt       pgtype.Timestamptz
+	UserAgent       string
+	IpAddress       string
+	CreatedAt       pgtype.Timestamptz
+	ActiveCompanyID pgtype.UUID
 }
 
 func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (uuid.UUID, error) {
@@ -77,6 +78,7 @@ func (q *Queries) CreateRefreshToken(ctx context.Context, arg CreateRefreshToken
 		arg.UserAgent,
 		arg.IpAddress,
 		arg.CreatedAt,
+		arg.ActiveCompanyID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -145,15 +147,16 @@ func (q *Queries) FindRefreshUser(ctx context.Context, tokenHash []byte) (uuid.U
 }
 
 const getRefreshToken = `-- name: GetRefreshToken :one
-SELECT id, family_id, expires_at, revoked_at, replaced_by FROM auth.refresh_tokens WHERE token_hash = $1
+SELECT id, family_id, expires_at, revoked_at, replaced_by, active_company_id FROM auth.refresh_tokens WHERE token_hash = $1
 `
 
 type GetRefreshTokenRow struct {
-	ID         uuid.UUID
-	FamilyID   uuid.UUID
-	ExpiresAt  pgtype.Timestamptz
-	RevokedAt  pgtype.Timestamptz
-	ReplacedBy pgtype.UUID
+	ID              uuid.UUID
+	FamilyID        uuid.UUID
+	ExpiresAt       pgtype.Timestamptz
+	RevokedAt       pgtype.Timestamptz
+	ReplacedBy      pgtype.UUID
+	ActiveCompanyID pgtype.UUID
 }
 
 func (q *Queries) GetRefreshToken(ctx context.Context, tokenHash []byte) (GetRefreshTokenRow, error) {
@@ -165,6 +168,7 @@ func (q *Queries) GetRefreshToken(ctx context.Context, tokenHash []byte) (GetRef
 		&i.ExpiresAt,
 		&i.RevokedAt,
 		&i.ReplacedBy,
+		&i.ActiveCompanyID,
 	)
 	return i, err
 }

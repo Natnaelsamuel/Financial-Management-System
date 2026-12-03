@@ -22,3 +22,9 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Store global users, hashed refresh tokens, and hashed email tokens in the `auth` schema.
 - Provide signup, email verification, login, logout, refresh, current user, and password reset routes under `/api/v1/auth`.
 - Use secure session cookies, CSRF headers, IP limits, and account lockout. Deliver development mail through Mailpit and connect audit events when the audit module is implemented in Step 5.
+
+## Step 3. Companies, memberships, and request context
+
+- Register companies with an initial admin membership, and let users list and switch between their memberships.
+- Scope company requests to the active company in the access JWT. Check live membership, company status, and role before protected operations.
+- Allow status reads for pending, rejected, and suspended companies. Start registrations in trial when approval is disabled.

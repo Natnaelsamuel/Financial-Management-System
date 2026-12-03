@@ -8,8 +8,21 @@ sql:
         package: authsql
         out: internal/auth/authsql
         sql_package: pgx/v5
+        omit_unused_structs: true
         overrides:
           - db_type: public.citext
             go_type: string
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+  - engine: postgresql
+    schema: migrations
+    queries: internal/company/queries.sql
+    gen:
+      go:
+        package: companysql
+        out: internal/company/companysql
+        sql_package: pgx/v5
+        omit_unused_structs: true
+        overrides:
           - db_type: uuid
             go_type: github.com/google/uuid.UUID

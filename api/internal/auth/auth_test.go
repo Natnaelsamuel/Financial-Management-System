@@ -244,7 +244,7 @@ type authFixture struct {
 func newAuthFixture(pool *db.Pool) *authFixture {
 	f := &authFixture{now: time.Now().UTC().Truncate(time.Second), mail: make(testMail, 8), audit: &testAudit{}}
 	logger := slog.New(slog.DiscardHandler)
-	f.service = NewService(pool, []byte("test-signing-key-for-auth-endpoints-only"), true, f.mail, f.audit)
+	f.service = NewService(pool, []byte("test-signing-key-for-auth-endpoints-only"), true, f.mail, f.audit, nil)
 	f.service.now = func() time.Time { return f.now }
 	router := httpapi.New(logger, pool.Ping)
 	NewHandler(f.service, logger).Register(router)

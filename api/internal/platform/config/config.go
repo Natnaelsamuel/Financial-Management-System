@@ -9,22 +9,24 @@ import (
 )
 
 type Config struct {
-	HTTPAddr          string
-	DatabaseURL       string
-	SelfSignupEnabled bool
-	AuthJWTKey        []byte
-	SMTPAddr          string
-	SMTPFrom          string
+	HTTPAddr                string
+	DatabaseURL             string
+	SelfSignupEnabled       bool
+	CompanyApprovalRequired bool
+	AuthJWTKey              []byte
+	SMTPAddr                string
+	SMTPFrom                string
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		HTTPAddr:          os.Getenv("HTTP_ADDR"),
-		DatabaseURL:       os.Getenv("DATABASE_URL"),
-		SelfSignupEnabled: true,
-		AuthJWTKey:        []byte(os.Getenv("AUTH_JWT_SECRET")),
-		SMTPAddr:          os.Getenv("SMTP_ADDR"),
-		SMTPFrom:          os.Getenv("SMTP_FROM"),
+		HTTPAddr:                os.Getenv("HTTP_ADDR"),
+		DatabaseURL:             os.Getenv("DATABASE_URL"),
+		SelfSignupEnabled:       true,
+		CompanyApprovalRequired: true,
+		AuthJWTKey:              []byte(os.Getenv("AUTH_JWT_SECRET")),
+		SMTPAddr:                os.Getenv("SMTP_ADDR"),
+		SMTPFrom:                os.Getenv("SMTP_FROM"),
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = ":8080"
@@ -38,6 +40,13 @@ func Load() (Config, error) {
 			return Config{}, errors.New("SELF_SIGNUP_ENABLED must be a boolean")
 		}
 		cfg.SelfSignupEnabled = enabled
+	}
+	if value := os.Getenv("COMPANY_APPROVAL_REQUIRED"); value != "" {
+		required, err := strconv.ParseBool(value)
+		if err != nil {
+			return Config{}, errors.New("COMPANY_APPROVAL_REQUIRED must be a boolean")
+		}
+		cfg.CompanyApprovalRequired = required
 	}
 	if len(cfg.AuthJWTKey) == 0 {
 		cfg.AuthJWTKey = make([]byte, 32)

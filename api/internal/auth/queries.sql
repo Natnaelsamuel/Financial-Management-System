@@ -27,15 +27,15 @@ SET password_hash = $2, updated_at = $3, failed_login_count = 0, locked_until = 
 WHERE id = $1;
 
 -- name: CreateRefreshToken :one
-INSERT INTO auth.refresh_tokens (user_id, family_id, token_hash, expires_at, user_agent, ip, created_at)
-VALUES ($1, $2, $3, $4, $5, NULLIF(sqlc.arg(ip_address)::text, '')::inet, sqlc.arg(created_at))
+INSERT INTO auth.refresh_tokens (user_id, family_id, token_hash, expires_at, user_agent, ip, created_at, active_company_id)
+VALUES ($1, $2, $3, $4, $5, NULLIF(sqlc.arg(ip_address)::text, '')::inet, sqlc.arg(created_at), sqlc.narg(active_company_id))
 RETURNING id;
 
 -- name: FindRefreshUser :one
 SELECT user_id FROM auth.refresh_tokens WHERE token_hash = $1;
 
 -- name: GetRefreshToken :one
-SELECT id, family_id, expires_at, revoked_at, replaced_by FROM auth.refresh_tokens WHERE token_hash = $1;
+SELECT id, family_id, expires_at, revoked_at, replaced_by, active_company_id FROM auth.refresh_tokens WHERE token_hash = $1;
 
 -- name: ReplaceRefreshToken :exec
 UPDATE auth.refresh_tokens SET revoked_at = $2, replaced_by = $3 WHERE id = $1;
