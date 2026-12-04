@@ -13,7 +13,7 @@ import (
 )
 
 const companyForMember = `-- name: CompanyForMember :one
-SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, m.role
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, m.role
 FROM company.companies c
 JOIN company.memberships m ON m.company_id = c.id
 WHERE c.id = $1 AND m.user_id = $2 AND m.status = 'active'
@@ -52,9 +52,21 @@ func (q *Queries) CompanyForMember(ctx context.Context, arg CompanyForMemberPara
 		&i.CompanyCompany.PlanID,
 		&i.CompanyCompany.CreatedAt,
 		&i.CompanyCompany.UpdatedAt,
+		&i.CompanyCompany.AccountingSetupFields,
 		&i.Role,
 	)
 	return i, err
+}
+
+const countActiveAdmins = `-- name: CountActiveAdmins :one
+SELECT count(*) FROM company.memberships WHERE company_id = $1 AND role = 'admin' AND status = 'active'
+`
+
+func (q *Queries) CountActiveAdmins(ctx context.Context, companyID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countActiveAdmins, companyID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const createInitialMembership = `-- name: CreateInitialMembership :exec
@@ -70,6 +82,185 @@ type CreateInitialMembershipParams struct {
 func (q *Queries) CreateInitialMembership(ctx context.Context, arg CreateInitialMembershipParams) error {
 	_, err := q.db.Exec(ctx, createInitialMembership, arg.CompanyID, arg.UserID)
 	return err
+}
+
+const createInvitation = `-- name: CreateInvitation :one
+INSERT INTO company.invitations (company_id, email, role, token_hash, invited_by) VALUES ($1, $2, $3, $4, $5)
+RETURNING id, company_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at
+`
+
+type CreateInvitationParams struct {
+	CompanyID uuid.UUID
+	Email     string
+	Role      string
+	TokenHash []byte
+	InvitedBy uuid.UUID
+}
+
+func (q *Queries) CreateInvitation(ctx context.Context, arg CreateInvitationParams) (CompanyInvitation, error) {
+	row := q.db.QueryRow(ctx, createInvitation,
+		arg.CompanyID,
+		arg.Email,
+		arg.Role,
+		arg.TokenHash,
+		arg.InvitedBy,
+	)
+	var i CompanyInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Email,
+		&i.Role,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getCompanyInvitation = `-- name: GetCompanyInvitation :one
+SELECT id, company_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at FROM company.invitations WHERE company_id = $1 AND id = $2
+`
+
+type GetCompanyInvitationParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) GetCompanyInvitation(ctx context.Context, arg GetCompanyInvitationParams) (CompanyInvitation, error) {
+	row := q.db.QueryRow(ctx, getCompanyInvitation, arg.CompanyID, arg.ID)
+	var i CompanyInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Email,
+		&i.Role,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const getCompanyUser = `-- name: GetCompanyUser :one
+SELECT id, company_id, user_id, role, status, created_at FROM company.memberships WHERE company_id = $1 AND id = $2
+`
+
+type GetCompanyUserParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) GetCompanyUser(ctx context.Context, arg GetCompanyUserParams) (CompanyMembership, error) {
+	row := q.db.QueryRow(ctx, getCompanyUser, arg.CompanyID, arg.ID)
+	var i CompanyMembership
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.UserID,
+		&i.Role,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const invitationForAcceptance = `-- name: InvitationForAcceptance :one
+SELECT i.id, i.company_id, i.email, i.role, i.token_hash, i.invited_by, i.expires_at, i.accepted_at, i.revoked_at, COALESCE(c.status, '')::text AS company_status, (i.expires_at <= clock_timestamp()) AS expired
+FROM company.invitations i LEFT JOIN company.companies c ON c.id = i.company_id
+WHERE i.token_hash = $1
+`
+
+type InvitationForAcceptanceRow struct {
+	CompanyInvitation CompanyInvitation
+	CompanyStatus     string
+	Expired           bool
+}
+
+func (q *Queries) InvitationForAcceptance(ctx context.Context, tokenHash []byte) (InvitationForAcceptanceRow, error) {
+	row := q.db.QueryRow(ctx, invitationForAcceptance, tokenHash)
+	var i InvitationForAcceptanceRow
+	err := row.Scan(
+		&i.CompanyInvitation.ID,
+		&i.CompanyInvitation.CompanyID,
+		&i.CompanyInvitation.Email,
+		&i.CompanyInvitation.Role,
+		&i.CompanyInvitation.TokenHash,
+		&i.CompanyInvitation.InvitedBy,
+		&i.CompanyInvitation.ExpiresAt,
+		&i.CompanyInvitation.AcceptedAt,
+		&i.CompanyInvitation.RevokedAt,
+		&i.CompanyStatus,
+		&i.Expired,
+	)
+	return i, err
+}
+
+const joinInvitedCompany = `-- name: JoinInvitedCompany :one
+INSERT INTO company.memberships (company_id, user_id, role) VALUES ($1, $2, $3)
+ON CONFLICT (company_id, user_id) DO NOTHING RETURNING id, company_id, user_id, role, status, created_at
+`
+
+type JoinInvitedCompanyParams struct {
+	CompanyID uuid.UUID
+	UserID    uuid.UUID
+	Role      string
+}
+
+func (q *Queries) JoinInvitedCompany(ctx context.Context, arg JoinInvitedCompanyParams) (CompanyMembership, error) {
+	row := q.db.QueryRow(ctx, joinInvitedCompany, arg.CompanyID, arg.UserID, arg.Role)
+	var i CompanyMembership
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.UserID,
+		&i.Role,
+		&i.Status,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const listCompanyUsers = `-- name: ListCompanyUsers :many
+SELECT id, company_id, user_id, role, status, created_at FROM company.memberships
+WHERE company_id = $1 ORDER BY created_at, id LIMIT $2 OFFSET $3::bigint
+`
+
+type ListCompanyUsersParams struct {
+	CompanyID  uuid.UUID
+	Limit      int32
+	PageOffset int64
+}
+
+func (q *Queries) ListCompanyUsers(ctx context.Context, arg ListCompanyUsersParams) ([]CompanyMembership, error) {
+	rows, err := q.db.Query(ctx, listCompanyUsers, arg.CompanyID, arg.Limit, arg.PageOffset)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CompanyMembership
+	for rows.Next() {
+		var i CompanyMembership
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.UserID,
+			&i.Role,
+			&i.Status,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listMyCompanies = `-- name: ListMyCompanies :many
@@ -120,11 +311,11 @@ func (q *Queries) ListMyCompanies(ctx context.Context, arg ListMyCompaniesParams
 }
 
 const lockCompanyForMember = `-- name: LockCompanyForMember :one
-SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, m.role
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, m.role
 FROM company.companies c
 JOIN company.memberships m ON m.company_id = c.id
 WHERE c.id = $1 AND m.user_id = $2 AND m.status = 'active'
-FOR UPDATE OF c
+FOR NO KEY UPDATE OF c
 `
 
 type LockCompanyForMemberParams struct {
@@ -160,34 +351,64 @@ func (q *Queries) LockCompanyForMember(ctx context.Context, arg LockCompanyForMe
 		&i.CompanyCompany.PlanID,
 		&i.CompanyCompany.CreatedAt,
 		&i.CompanyCompany.UpdatedAt,
+		&i.CompanyCompany.AccountingSetupFields,
 		&i.Role,
+	)
+	return i, err
+}
+
+const lockInvitationForAcceptance = `-- name: LockInvitationForAcceptance :one
+SELECT id FROM company.invitations
+WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()
+FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockInvitationForAcceptance(ctx context.Context, tokenHash []byte) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockInvitationForAcceptance, tokenHash)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const markInvitationAccepted = `-- name: MarkInvitationAccepted :one
+UPDATE company.invitations SET accepted_at = clock_timestamp()
+WHERE token_hash = $1 AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > clock_timestamp()
+  AND EXISTS (SELECT FROM company.companies c WHERE c.id = invitations.company_id AND c.status IN ('trial', 'active'))
+RETURNING id, company_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at
+`
+
+func (q *Queries) MarkInvitationAccepted(ctx context.Context, tokenHash []byte) (CompanyInvitation, error) {
+	row := q.db.QueryRow(ctx, markInvitationAccepted, tokenHash)
+	var i CompanyInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Email,
+		&i.Role,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.RevokedAt,
 	)
 	return i, err
 }
 
 const registerCompany = `-- name: RegisterCompany :one
 INSERT INTO company.companies (
-    id, name, tin, address, contact_phone, registration_notes, base_currency,
-    fiscal_year_start_month, calendar_type, accounting_method, language,
-    finance_can_view_all_activity, status
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-RETURNING id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at
+    id, name, tin, address, contact_phone, registration_notes, status
+) VALUES ($1, $2, $3, $4, $5, $6, $7)
+RETURNING id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields
 `
 
 type RegisterCompanyParams struct {
-	ID                        uuid.UUID
-	Name                      string
-	Tin                       string
-	Address                   string
-	ContactPhone              string
-	RegistrationNotes         string
-	BaseCurrency              string
-	FiscalYearStartMonth      int32
-	CalendarType              string
-	AccountingMethod          string
-	Language                  string
-	FinanceCanViewAllActivity bool
-	Status                    string
+	ID                uuid.UUID
+	Name              string
+	Tin               string
+	Address           string
+	ContactPhone      string
+	RegistrationNotes string
+	Status            string
 }
 
 func (q *Queries) RegisterCompany(ctx context.Context, arg RegisterCompanyParams) (CompanyCompany, error) {
@@ -198,12 +419,6 @@ func (q *Queries) RegisterCompany(ctx context.Context, arg RegisterCompanyParams
 		arg.Address,
 		arg.ContactPhone,
 		arg.RegistrationNotes,
-		arg.BaseCurrency,
-		arg.FiscalYearStartMonth,
-		arg.CalendarType,
-		arg.AccountingMethod,
-		arg.Language,
-		arg.FinanceCanViewAllActivity,
 		arg.Status,
 	)
 	var i CompanyCompany
@@ -227,6 +442,7 @@ func (q *Queries) RegisterCompany(ctx context.Context, arg RegisterCompanyParams
 		&i.PlanID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountingSetupFields,
 	)
 	return i, err
 }
@@ -247,6 +463,51 @@ func (q *Queries) ResolveCompanyRole(ctx context.Context, companyID uuid.UUID) (
 	return column_1, err
 }
 
+const revokeInvitation = `-- name: RevokeInvitation :one
+UPDATE company.invitations SET revoked_at = clock_timestamp()
+WHERE company_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL RETURNING id, company_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at
+`
+
+type RevokeInvitationParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) RevokeInvitation(ctx context.Context, arg RevokeInvitationParams) (CompanyInvitation, error) {
+	row := q.db.QueryRow(ctx, revokeInvitation, arg.CompanyID, arg.ID)
+	var i CompanyInvitation
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Email,
+		&i.Role,
+		&i.TokenHash,
+		&i.InvitedBy,
+		&i.ExpiresAt,
+		&i.AcceptedAt,
+		&i.RevokedAt,
+	)
+	return i, err
+}
+
+const setInvitationActor = `-- name: SetInvitationActor :exec
+SELECT set_config('app.user_id', $1::uuid::text, true)
+`
+
+func (q *Queries) SetInvitationActor(ctx context.Context, userID uuid.UUID) error {
+	_, err := q.db.Exec(ctx, setInvitationActor, userID)
+	return err
+}
+
+const setInvitationProof = `-- name: SetInvitationProof :exec
+SELECT set_config('app.invitation_hash', encode($1::bytea, 'hex'), true)
+`
+
+func (q *Queries) SetInvitationProof(ctx context.Context, digest []byte) error {
+	_, err := q.db.Exec(ctx, setInvitationProof, digest)
+	return err
+}
+
 const updateCompany = `-- name: UpdateCompany :one
 UPDATE company.companies c
 SET name = COALESCE($1, c.name),
@@ -260,13 +521,14 @@ SET name = COALESCE($1, c.name),
     accounting_method = COALESCE($9, c.accounting_method),
     language = COALESCE($10, c.language),
     finance_can_view_all_activity = COALESCE($11, c.finance_can_view_all_activity),
+    accounting_setup_fields = c.accounting_setup_fields | $12::integer,
     updated_at = now()
-WHERE c.id = $12 AND c.status IN ('trial', 'active')
+WHERE c.id = $13 AND c.status IN ('trial', 'active')
   AND EXISTS (
       SELECT FROM company.memberships m
-      WHERE m.company_id = c.id AND m.user_id = $13 AND m.status = 'active' AND m.role = 'admin'
+      WHERE m.company_id = c.id AND m.user_id = $14 AND m.status = 'active' AND m.role = 'admin'
   )
-RETURNING c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at
+RETURNING c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields
 `
 
 type UpdateCompanyParams struct {
@@ -281,6 +543,7 @@ type UpdateCompanyParams struct {
 	AccountingMethod          pgtype.Text
 	Language                  pgtype.Text
 	FinanceCanViewAllActivity pgtype.Bool
+	AccountingSetupFields     int32
 	CompanyID                 uuid.UUID
 	UserID                    uuid.UUID
 }
@@ -298,6 +561,7 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (C
 		arg.AccountingMethod,
 		arg.Language,
 		arg.FinanceCanViewAllActivity,
+		arg.AccountingSetupFields,
 		arg.CompanyID,
 		arg.UserID,
 	)
@@ -322,6 +586,37 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (C
 		&i.PlanID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountingSetupFields,
+	)
+	return i, err
+}
+
+const updateCompanyUser = `-- name: UpdateCompanyUser :one
+UPDATE company.memberships SET role = $3, status = $4 WHERE company_id = $1 AND id = $2 RETURNING id, company_id, user_id, role, status, created_at
+`
+
+type UpdateCompanyUserParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+	Role      string
+	Status    string
+}
+
+func (q *Queries) UpdateCompanyUser(ctx context.Context, arg UpdateCompanyUserParams) (CompanyMembership, error) {
+	row := q.db.QueryRow(ctx, updateCompanyUser,
+		arg.CompanyID,
+		arg.ID,
+		arg.Role,
+		arg.Status,
+	)
+	var i CompanyMembership
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.UserID,
+		&i.Role,
+		&i.Status,
+		&i.CreatedAt,
 	)
 	return i, err
 }

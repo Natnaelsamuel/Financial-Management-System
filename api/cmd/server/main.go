@@ -45,9 +45,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	router := httpapi.New(logger, pool.Ping)
 	mailer := email.SMTP{Addr: cfg.SMTPAddr, From: cfg.SMTPFrom}
 	companies := company.NewService(pool, cfg.CompanyApprovalRequired)
-	sessions := auth.NewHandler(auth.NewService(pool, cfg.AuthJWTKey, cfg.SelfSignupEnabled, mailer, companies), logger)
+	authService := auth.NewService(pool, cfg.AuthJWTKey, cfg.SelfSignupEnabled, mailer, companies)
+	sessions := auth.NewHandler(authService, logger)
 	sessions.Register(router)
-	companyHandler := company.NewHandler(companies, sessions, logger)
+	companyHandler := company.NewHandler(companies, sessions, authService, mailer, logger)
 	companyHandler.Register(router)
 	companyHandler.RegisterAudit(router, audit.NewHandler(pool, logger))
 	server := &http.Server{

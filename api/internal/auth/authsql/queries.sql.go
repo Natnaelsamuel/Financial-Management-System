@@ -120,6 +120,17 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (AuthUse
 	return i, err
 }
 
+const existsByEmail = `-- name: ExistsByEmail :one
+SELECT EXISTS (SELECT FROM auth.users WHERE email = $1)
+`
+
+func (q *Queries) ExistsByEmail(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, existsByEmail, email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const findEmailTokenUser = `-- name: FindEmailTokenUser :one
 SELECT user_id FROM auth.email_tokens
 WHERE token_hash = $1 AND purpose = $2 AND used_at IS NULL AND expires_at > $3::timestamptz
@@ -147,6 +158,36 @@ func (q *Queries) FindRefreshUser(ctx context.Context, tokenHash []byte) (uuid.U
 	var user_id uuid.UUID
 	err := row.Scan(&user_id)
 	return user_id, err
+}
+
+const findUsers = `-- name: FindUsers :many
+SELECT id, email, name FROM auth.users WHERE id = ANY($1::uuid[])
+`
+
+type FindUsersRow struct {
+	ID    uuid.UUID
+	Email string
+	Name  string
+}
+
+func (q *Queries) FindUsers(ctx context.Context, userIds []uuid.UUID) ([]FindUsersRow, error) {
+	rows, err := q.db.Query(ctx, findUsers, userIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FindUsersRow
+	for rows.Next() {
+		var i FindUsersRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getRefreshToken = `-- name: GetRefreshToken :one

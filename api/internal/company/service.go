@@ -37,13 +37,12 @@ func NewService(pool *db.Pool, approvalRequired bool) *Service {
 	return &Service{db: pool, approvalRequired: approvalRequired}
 }
 
-func (s *Service) Register(ctx context.Context, userID uuid.UUID, fields Fields) (Company, error) {
+func (s *Service) Register(ctx context.Context, userID uuid.UUID, fields RegistrationFields) (Company, error) {
 	var company Company
-	name := strings.TrimSpace(valueOr(fields.Name, ""))
+	name := strings.TrimSpace(fields.Name)
 	if name == "" {
 		return company, ErrValidation
 	}
-	fields.Name = &name
 	id := uuid.New()
 	status := "pending_approval"
 	if !s.approvalRequired {
@@ -51,7 +50,10 @@ func (s *Service) Register(ctx context.Context, userID uuid.UUID, fields Fields)
 	}
 	err := s.db.WithTx(ctx, db.TxOptions{CompanyID: id.String(), UserID: userID.String()}, func(tx pgx.Tx) error {
 		q := companysql.New(tx)
-		row, err := q.RegisterCompany(ctx, fields.registrationParams(id, status))
+		row, err := q.RegisterCompany(ctx, companysql.RegisterCompanyParams{
+			ID: id, Name: name, Tin: strings.TrimSpace(fields.TIN), Address: strings.TrimSpace(fields.Address),
+			ContactPhone: fields.ContactPhone, RegistrationNotes: fields.RegistrationNotes, Status: status,
+		})
 		if err != nil {
 			return err
 		}
@@ -164,6 +166,7 @@ func companySnapshot(c Company) audit.Snapshot {
 		"finance_can_view_all_activity": c.FinanceCanViewAllActivity, "status": c.Status, "reviewed_by": c.ReviewedBy,
 		"reviewed_at": c.ReviewedAt, "rejection_reason": c.RejectionReason, "plan_id": c.PlanID,
 		"created_at": c.CreatedAt, "updated_at": c.UpdatedAt,
+		"accounting_settings_complete": companySetup(c).Steps.AccountingSettings,
 	}
 }
 

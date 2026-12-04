@@ -28,6 +28,14 @@ type Fields struct {
 	FinanceCanViewAllActivity *bool   `json:"finance_can_view_all_activity"`
 }
 
+type RegistrationFields struct {
+	Name              string `json:"name" validate:"required,max=200"`
+	TIN               string `json:"tin" validate:"max=50"`
+	Address           string `json:"address" validate:"max=500"`
+	ContactPhone      string `json:"contact_phone" validate:"max=50"`
+	RegistrationNotes string `json:"registration_notes" validate:"max=2000"`
+}
+
 type Company struct {
 	ID                        uuid.UUID  `json:"id"`
 	Name                      string     `json:"name"`
@@ -48,6 +56,7 @@ type Company struct {
 	PlanID                    *uuid.UUID `json:"plan_id"`
 	CreatedAt                 time.Time  `json:"created_at"`
 	UpdatedAt                 time.Time  `json:"updated_at"`
+	accountingSetupFields     int32
 }
 
 type MemberCompany struct {
@@ -76,6 +85,7 @@ func companyFrom(row companysql.CompanyCompany) Company {
 		AccountingMethod: row.AccountingMethod, Language: row.Language,
 		FinanceCanViewAllActivity: row.FinanceCanViewAllActivity, Status: row.Status,
 		CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
+		accountingSetupFields: row.AccountingSetupFields,
 	}
 	if row.ReviewedBy.Valid {
 		reviewer := uuid.UUID(row.ReviewedBy.Bytes)
@@ -102,17 +112,6 @@ func valueOr[T any](value *T, fallback T) T {
 	return fallback
 }
 
-func (f Fields) registrationParams(id uuid.UUID, status string) companysql.RegisterCompanyParams {
-	return companysql.RegisterCompanyParams{
-		ID: id, Name: valueOr(f.Name, ""), Tin: valueOr(f.TIN, ""), Address: valueOr(f.Address, ""),
-		ContactPhone: valueOr(f.ContactPhone, ""), RegistrationNotes: valueOr(f.RegistrationNotes, ""),
-		BaseCurrency: valueOr(f.BaseCurrency, "ETB"), FiscalYearStartMonth: valueOr(f.FiscalYearStartMonth, 1),
-		CalendarType: valueOr(f.CalendarType, "gregorian"), AccountingMethod: valueOr(f.AccountingMethod, "accrual"),
-		Language: valueOr(f.Language, "en"), FinanceCanViewAllActivity: valueOr(f.FinanceCanViewAllActivity, false),
-		Status: status,
-	}
-}
-
 func text(value *string) pgtype.Text {
 	return pgtype.Text{String: valueOr(value, ""), Valid: value != nil}
 }
@@ -125,5 +124,6 @@ func (f Fields) updateParams(companyID, userID uuid.UUID) companysql.UpdateCompa
 		AccountingMethod: text(f.AccountingMethod), Language: text(f.Language),
 		FiscalYearStartMonth:      pgtype.Int4{Int32: valueOr(f.FiscalYearStartMonth, 0), Valid: f.FiscalYearStartMonth != nil},
 		FinanceCanViewAllActivity: pgtype.Bool{Bool: valueOr(f.FinanceCanViewAllActivity, false), Valid: f.FinanceCanViewAllActivity != nil},
+		AccountingSetupFields:     setupFields(f.FiscalYearStartMonth != nil, f.CalendarType != nil, f.AccountingMethod != nil, f.BaseCurrency != nil),
 	}
 }

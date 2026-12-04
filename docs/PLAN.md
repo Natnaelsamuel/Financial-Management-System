@@ -34,3 +34,10 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Append audit entries in the same transaction as auth and company changes. Store snapshots using an entity-specific field allowlist.
 - Apply forced RLS to company audit rows and reject updates and deletes. Record account-level auth actions with a null company ID.
 - Expose filtered, paginated company history to admins and finance members according to company settings.
+
+## Step 6. Company setup and invitations
+
+- Collect review information at registration. After approval, let company admins save company details and accounting settings and check setup progress.
+- Email seven-day invitations. Require the existing verified account to match the invited email, or create and verify the invited account even when public signup is disabled.
+- Let admins list users, revoke invitations, change membership roles, and disable memberships. Keep at least one active admin in each company.
+- Audit invitation and membership changes in their transactions and verify setup gating, tenant isolation, and invitation expiry and revocation against PostgreSQL.

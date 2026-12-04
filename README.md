@@ -38,6 +38,16 @@ Edit `api/internal/auth/queries.sql` and run `sqlc generate` from `api/` with sq
 
 New companies start as `pending_approval` by default. For a local trial workflow, set `COMPANY_APPROVAL_REQUIRED=false` before running `make up`. This applies to new registrations. If your browser has cookies from Step 2, log in again or refresh the session to update the refresh cookie path before switching companies.
 
+### Complete setup and invite a teammate
+
+1. Select a trial or active company as its admin, then call `GET /api/v1/company/setup-status`. The company details step requires a name, TIN, and address. To complete the accounting settings step, use `PATCH /api/v1/company` to save the fiscal year start month, calendar type, accounting method, and base currency. Include the values you want even if they match the defaults.
+2. Call `POST /api/v1/company/invitations` with the teammate's email and role (`admin` or `finance`). Copy the invitation ID from the response. Open Mailpit at `http://localhost:8025` and copy the token from the email. It is valid for seven days.
+3. Open Swagger in an incognito window to keep the admin session separate. If the teammate already has an account, sign in with the invited email and call `POST /api/v1/invitations/{token}/accept` with an empty body. For a new account, make the same call while signed out and supply `name` and a `password` of at least 10 characters. Then sign in and select the company. This works with `SELF_SIGNUP_ENABLED=false`.
+4. Back in the admin session, call `GET /api/v1/company/users`. Use the membership `id` from that list in `PATCH /api/v1/company/users/{id}` with `role` or `status: disabled`. Trying to demote or disable the only active admin returns `409` with `last_active_admin`.
+5. To test revocation, send another invitation, then call `DELETE /api/v1/company/invitations/{id}` using its invitation ID. Acceptance with that token returns `410` with `invitation_unavailable`. Reusing an accepted token returns the same error.
+
+Set `X-CSRF-Protection` to `1` for the POST, PATCH, and DELETE calls. The company audit log records `invitation_created`, `invitation_accepted`, `invitation_revoked`, and `membership_updated`.
+
 ### Read the company audit log
 
 Select an approved or trial company in Swagger, then call `GET /api/v1/audit-logs`. Company admins see all entries for that company. Finance members see their own entries unless the company enables `finance_can_view_all_activity`.

@@ -50,6 +50,17 @@ func (h *Handler) Authenticate(next http.Handler) http.Handler {
 	})
 }
 
+func (h *Handler) AuthenticateIfPresent(next http.Handler) http.Handler {
+	authenticated := h.Authenticate(next)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if readCookie(r, accessCookie) == "" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		authenticated.ServeHTTP(w, r)
+	})
+}
+
 // SwitchCompany rotates the current session and sets cookies for the selected company.
 func (h *Handler) SwitchCompany(w http.ResponseWriter, r *http.Request, companyID uuid.UUID) {
 	identity, ok := IdentityFrom(r.Context())

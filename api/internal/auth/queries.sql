@@ -13,6 +13,12 @@ SELECT * FROM auth.users WHERE id = $1 FOR UPDATE;
 -- name: GetUser :one
 SELECT * FROM auth.users WHERE id = $1;
 
+-- name: FindUsers :many
+SELECT id, email, name FROM auth.users WHERE id = ANY(sqlc.arg(user_ids)::uuid[]);
+
+-- name: ExistsByEmail :one
+SELECT EXISTS (SELECT FROM auth.users WHERE email = $1);
+
 -- name: SetLoginState :exec
 UPDATE auth.users
 SET failed_login_count = $2, locked_until = $3, updated_at = $4

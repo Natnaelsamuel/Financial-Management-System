@@ -11,23 +11,27 @@ import (
 
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/email"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
 )
 
 type Sessions interface {
 	Authenticate(http.Handler) http.Handler
+	AuthenticateIfPresent(http.Handler) http.Handler
 	SwitchCompany(http.ResponseWriter, *http.Request, uuid.UUID)
 }
 
 type Handler struct {
 	service  *Service
 	sessions Sessions
+	accounts Accounts
+	mailer   email.Sender
 	logger   *slog.Logger
 	validate *validator.Validate
 }
 
-func NewHandler(service *Service, sessions Sessions, logger *slog.Logger) *Handler {
-	return &Handler{service: service, sessions: sessions, logger: logger, validate: validator.New()}
+func NewHandler(service *Service, sessions Sessions, accounts Accounts, mailer email.Sender, logger *slog.Logger) *Handler {
+	return &Handler{service: service, sessions: sessions, accounts: accounts, mailer: mailer, logger: logger, validate: validator.New()}
 }
 
 func (h *Handler) Register(router chi.Router) {
@@ -38,7 +42,16 @@ func (h *Handler) Register(router chi.Router) {
 		r.With(auth.RequireCSRF).Post("/api/v1/me/active-company", h.switchCompany)
 		r.With(h.LoadMembership).Get("/api/v1/company", h.get)
 		r.With(h.LoadMembership, h.RequireUsableCompany, h.RequireRole(Admin), auth.RequireCSRF).Patch("/api/v1/company", h.update)
+		r.Group(func(r chi.Router) {
+			r.Use(h.LoadMembership, h.RequireUsableCompany, h.RequireRole(Admin))
+			r.Get("/api/v1/company/users", h.users)
+			r.Get("/api/v1/company/setup-status", h.setupStatus)
+			r.With(auth.RequireCSRF).Post("/api/v1/company/invitations", h.invite)
+			r.With(auth.RequireCSRF).Delete("/api/v1/company/invitations/{id}", h.revoke)
+			r.With(auth.RequireCSRF).Patch("/api/v1/company/users/{id}", h.updateUser)
+		})
 	})
+	router.With(auth.RequireCSRF, h.sessions.AuthenticateIfPresent).Post("/api/v1/invitations/{token}/accept", h.accept)
 }
 
 func (h *Handler) RegisterAudit(router chi.Router, logs *audit.Handler) {
@@ -54,8 +67,9 @@ func (h *Handler) RegisterAudit(router chi.Router, logs *audit.Handler) {
 }
 
 func (h *Handler) register(w http.ResponseWriter, r *http.Request) {
-	var fields Fields
-	if !h.decode(w, r, &fields) {
+	var fields RegistrationFields
+	if httpapi.DecodeJSON(w, r, &fields) != nil || h.validate.Struct(fields) != nil {
+		h.fail(w, r, ErrValidation)
 		return
 	}
 	identity, _ := auth.IdentityFrom(r.Context())
@@ -140,6 +154,20 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			message = "Company registration was rejected"
 		case ErrSuspended:
 			message = "Company access is suspended"
+		case ErrNotFound:
+			status, message = http.StatusNotFound, "Resource not found"
+		case ErrLastAdmin:
+			status, message = http.StatusConflict, "The company must retain an active admin"
+		case ErrInviteUnavailable:
+			status, message = http.StatusGone, "Invitation has expired, was revoked, or has already been accepted"
+		case ErrInviteEmail:
+			message = "Sign in with the email address that received the invitation"
+		case ErrInviteSignIn:
+			status, message = http.StatusConflict, "Sign in with the invited account to accept this invitation"
+		case ErrDuplicateMember:
+			status, message = http.StatusConflict, "This account already has a company membership"
+		case ErrInviteMail:
+			status, message = http.StatusServiceUnavailable, "Invitation email delivery is unavailable"
 		}
 		if message != "" {
 			httpapi.WriteError(w, r, status, string(code), message)

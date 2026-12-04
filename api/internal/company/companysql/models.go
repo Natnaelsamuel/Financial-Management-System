@@ -29,4 +29,26 @@ type CompanyCompany struct {
 	PlanID                    pgtype.UUID
 	CreatedAt                 pgtype.Timestamptz
 	UpdatedAt                 pgtype.Timestamptz
+	AccountingSetupFields     int32
+}
+
+type CompanyInvitation struct {
+	ID         uuid.UUID
+	CompanyID  uuid.UUID
+	Email      string
+	Role       string
+	TokenHash  []byte
+	InvitedBy  uuid.UUID
+	ExpiresAt  pgtype.Timestamptz
+	AcceptedAt pgtype.Timestamptz
+	RevokedAt  pgtype.Timestamptz
+}
+
+type CompanyMembership struct {
+	ID        uuid.UUID
+	CompanyID uuid.UUID
+	UserID    uuid.UUID
+	Role      string
+	Status    string
+	CreatedAt pgtype.Timestamptz
 }

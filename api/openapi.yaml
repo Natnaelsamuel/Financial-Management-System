@@ -169,6 +169,231 @@ paths:
           $ref: "#/components/responses/AuthUnauthorized"
         "403":
           $ref: "#/components/responses/CompanyForbidden"
+  /api/v1/company/setup-status:
+    get:
+      tags: [Company]
+      operationId: getCompanySetupStatus
+      summary: Check setup progress as an admin of a trial or active company
+      security:
+        - AccessCookie: []
+      responses:
+        "200":
+          description: Completion of the company details and accounting settings steps
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanySetupStatus"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/company/users:
+    get:
+      tags: [Company]
+      operationId: listCompanyUsers
+      summary: List the selected company's members as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      responses:
+        "200":
+          description: Active and disabled memberships for the selected company
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanyUsersPage"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/company/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Membership ID from the company users list
+        schema: {type: string, format: uuid}
+    patch:
+      tags: [Company]
+      operationId: updateCompanyUser
+      summary: Change a member's role or disable a membership as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                role: {type: string, enum: [admin, finance]}
+                status: {type: string, enum: [disabled]}
+            example:
+              role: finance
+      responses:
+        "200":
+          $ref: "#/components/responses/CompanyUser"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+        "404":
+          $ref: "#/components/responses/ResourceNotFound"
+        "409":
+          description: The change would remove the last active admin (last_active_admin)
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/company/invitations:
+    post:
+      tags: [Company]
+      operationId: createCompanyInvitation
+      summary: Send a seven-day company invitation as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              additionalProperties: false
+              properties:
+                email: {type: string, format: email, maxLength: 254}
+                role: {type: string, enum: [admin, finance]}
+      responses:
+        "201":
+          description: Invitation created and sent by email
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CompanyInvitation"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+        "503":
+          $ref: "#/components/responses/AuthMailUnavailable"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/company/invitations/{id}:
+    delete:
+      tags: [Company]
+      operationId: revokeCompanyInvitation
+      summary: Revoke a company invitation as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Invitation revoked
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+        "404":
+          $ref: "#/components/responses/ResourceNotFound"
+        "410":
+          $ref: "#/components/responses/InvitationUnavailable"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
+  /api/v1/invitations/{token}/accept:
+    post:
+      tags: [Company]
+      operationId: acceptCompanyInvitation
+      summary: Accept an emailed company invitation
+      description: Sign in with the invited email and omit the body if you have an account. Otherwise, use a signed-out browser and supply a name and password. The invited email is verified when the account is created. Sign in after creating the account.
+      security:
+        - AccessCookie: []
+        - {}
+      parameters:
+        - name: token
+          in: path
+          required: true
+          description: Token from the invitation email
+          schema: {type: string, minLength: 43, maxLength: 43}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name: {type: string, minLength: 1, maxLength: 120}
+                password: {type: string, minLength: 10, maxLength: 128, format: password}
+      responses:
+        "200":
+          $ref: "#/components/responses/CompanyUser"
+        "400":
+          $ref: "#/components/responses/AuthBadRequest"
+        "401":
+          $ref: "#/components/responses/AuthUnauthorized"
+        "403":
+          $ref: "#/components/responses/CompanyForbidden"
+        "404":
+          $ref: "#/components/responses/ResourceNotFound"
+        "409":
+          description: Existing account must sign in (invitation_sign_in_required), or the account already has a membership (conflict)
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "410":
+          $ref: "#/components/responses/InvitationUnavailable"
+        default:
+          $ref: "#/components/responses/AuthUnexpected"
   /api/v1/auth/signup:
     post:
       tags: [Auth]
@@ -575,7 +800,34 @@ components:
           schema:
             $ref: "#/components/schemas/CompanySelection"
     CompanyForbidden:
-      description: Company membership, status, role, or CSRF check failed
+      description: Company membership, status, role, invited email, or CSRF check failed
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    CompanyUser:
+      description: Company membership and public account details
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/CompanyUser"
+    ResourceNotFound:
+      description: Resource was not found
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    InvitationUnavailable:
+      description: The invitation is no longer available (invitation_unavailable)
       headers:
         X-Request-ID:
           $ref: "#/components/headers/RequestID"
@@ -631,12 +883,62 @@ components:
         language: {type: string, minLength: 2, maxLength: 16}
         finance_can_view_all_activity: {type: boolean}
     CompanyRegistration:
-      allOf:
-        - $ref: "#/components/schemas/CompanySettings"
-        - type: object
-          required: [name]
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name: {type: string, minLength: 1, maxLength: 200}
+        tin: {type: string, maxLength: 50}
+        address: {type: string, maxLength: 500}
+        contact_phone: {type: string, maxLength: 50}
+        registration_notes: {type: string, maxLength: 2000}
       example:
         name: Addis Accounting
+    CompanySetupStatus:
+      type: object
+      required: [complete, steps]
+      properties:
+        complete: {type: boolean}
+        steps:
+          type: object
+          required: [company_details, accounting_settings]
+          properties:
+            company_details: {type: boolean}
+            accounting_settings: {type: boolean}
+    CompanyUsersPage:
+      type: object
+      required: [items, page, page_size]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompanyUser"
+        page: {type: integer}
+        page_size: {type: integer}
+    CompanyUser:
+      type: object
+      required: [id, company_id, user_id, email, name, role, status, created_at]
+      properties:
+        id: {type: string, format: uuid, description: Membership ID}
+        company_id: {type: string, format: uuid}
+        user_id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        name: {type: string}
+        role: {type: string, enum: [admin, finance]}
+        status: {type: string, enum: [active, disabled]}
+        created_at: {type: string, format: date-time}
+    CompanyInvitation:
+      type: object
+      required: [id, company_id, email, role, invited_by, expires_at, accepted_at, revoked_at]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        email: {type: string, format: email}
+        role: {type: string, enum: [admin, finance]}
+        invited_by: {type: string, format: uuid}
+        expires_at: {type: string, format: date-time}
+        accepted_at: {type: [string, "null"], format: date-time}
+        revoked_at: {type: [string, "null"], format: date-time}
     Company:
       allOf:
         - $ref: "#/components/schemas/CompanySettings"

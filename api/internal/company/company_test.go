@@ -166,14 +166,18 @@ func (m captureMail) Send(_ context.Context, message email.Message) error {
 }
 
 func testRouter(pool *db.Pool, approvalRequired bool) (http.Handler, *auth.Service, captureMail) {
+	return testRouterWithSignup(pool, approvalRequired, true)
+}
+
+func testRouterWithSignup(pool *db.Pool, approvalRequired, signupEnabled bool) (http.Handler, *auth.Service, captureMail) {
 	mail := make(captureMail, 4)
 	logger := slog.New(slog.DiscardHandler)
 	companies := NewService(pool, approvalRequired)
-	service := auth.NewService(pool, []byte("test-signing-key-for-company-endpoints"), true, mail, companies)
+	service := auth.NewService(pool, []byte("test-signing-key-for-company-endpoints"), signupEnabled, mail, companies)
 	sessions := auth.NewHandler(service, logger)
 	router := httpapi.New(logger, pool.Ping)
 	sessions.Register(router)
-	handler := NewHandler(companies, sessions, logger)
+	handler := NewHandler(companies, sessions, service, mail, logger)
 	handler.Register(router)
 	handler.RegisterAudit(router, audit.NewHandler(pool, logger))
 	return router, service, mail
@@ -207,7 +211,14 @@ func (c *testClient) request(t *testing.T, method, path string, body any, status
 	t.Helper()
 	payload, err := json.Marshal(body)
 	require.NoError(t, err)
-	req := httptest.NewRequestWithContext(t.Context(), method, "https://example.test"+path, bytes.NewReader(payload))
+	result := c.send(t.Context(), method, path, payload)
+	require.Equal(t, status, result.Code, result.Body.String())
+	require.NotEmpty(t, result.Header().Get("X-Request-ID"))
+	return result
+}
+
+func (c *testClient) send(ctx context.Context, method, path string, payload []byte) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(ctx, method, "https://example.test"+path, bytes.NewReader(payload))
 	req.Header.Set("X-CSRF-Protection", "1")
 	req.Header.Set("User-Agent", "company-test-client")
 	req.RemoteAddr = "192.0.2.42:4321"
@@ -217,8 +228,6 @@ func (c *testClient) request(t *testing.T, method, path string, body any, status
 	result := httptest.NewRecorder()
 	c.router.ServeHTTP(result, req)
 	c.jar.SetCookies(req.URL, result.Result().Cookies())
-	require.Equal(t, status, result.Code, result.Body.String())
-	require.NotEmpty(t, result.Header().Get("X-Request-ID"))
 	return result
 }
 
