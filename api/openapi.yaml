@@ -76,11 +76,42 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "409": {$ref: "#/components/responses/AccountConflict"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/accounts/apply-template:
+    post:
+      tags: [Accounting]
+      operationId: applyAccountTemplate
+      summary: Apply a draft template as a company admin
+      description: The selected company must have an empty chart. The accounts and their audit entries are written in one transaction.
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [template_key]
+              properties:
+                template_key: { type: string, minLength: 1 }
+            example: { template_key: service }
+      responses:
+        "200": { $ref: "#/components/responses/AccountImportReport" }
+        "400": { $ref: "#/components/responses/AuthBadRequest" }
+        "401": { $ref: "#/components/responses/AuthUnauthorized" }
+        "403": { $ref: "#/components/responses/CompanyForbidden" }
+        "404": { $ref: "#/components/responses/ResourceNotFound" }
+        "409": { $ref: "#/components/responses/AccountConflict" }
+        default: { $ref: "#/components/responses/AuthUnexpected" }
   /api/v1/accounts/import/preview:
     post:
       tags: [Accounting]
       operationId: previewAccountImport
+      deprecated: true
       summary: Validate CSV account rows against the selected company chart
+      description: Use POST /api/v1/accounts/import with dry_run=true for new integrations.
       security:
         - AccessCookie: []
       parameters:
@@ -96,12 +127,15 @@ paths:
     post:
       tags: [Accounting]
       operationId: importAccounts
-      summary: Revalidate and import a CSV into the selected company chart
-      description: Invalid rows return a report with zero imported accounts. Valid batches are written and audited in one transaction.
+      summary: Preview or import a chart CSV as a company admin
+      description: Invalid rows return a report with zero imported accounts. A dry run saves nothing. Confirmation revalidates and writes all rows and their audit entries in one transaction. Missing required subtypes in the resulting chart are warnings.
       security:
         - AccessCookie: []
       parameters:
         - $ref: "#/components/parameters/CSRF"
+        - name: dry_run
+          in: query
+          schema: { type: boolean, default: false }
       requestBody:
         $ref: "#/components/requestBodies/AccountCSV"
       responses:
@@ -109,6 +143,33 @@ paths:
         "400": { $ref: "#/components/responses/AuthBadRequest" }
         "401": { $ref: "#/components/responses/AuthUnauthorized" }
         "403": { $ref: "#/components/responses/CompanyForbidden" }
+        default: { $ref: "#/components/responses/AuthUnexpected" }
+  /api/v1/accounts/export:
+    get:
+      tags: [Accounting]
+      operationId: exportAccounts
+      summary: Download the selected company chart as an admin or finance member
+      description: Includes active and inactive accounts in code order. The CSV contains code, name, type, subtype, parent_code, and is_postable. Import creates new, active accounts with is_system set to false from these fields. The 2 MiB upload limit applies to reimports.
+      security:
+        - AccessCookie: []
+      responses:
+        "200":
+          description: CSV file with one row per account
+          headers:
+            X-Request-ID: { $ref: "#/components/headers/RequestID" }
+            Content-Disposition:
+              schema: { type: string }
+              example: 'attachment; filename="chart-of-accounts.csv"'
+          content:
+            text/csv:
+              schema: { type: string }
+              example: |
+                code,name,type,subtype,parent_code,is_postable
+                1000,Assets,asset,,,false
+                1020,Bank,asset,bank,1000,true
+        "401": { $ref: "#/components/responses/AuthUnauthorized" }
+        "403": { $ref: "#/components/responses/CompanyForbidden" }
+        default: { $ref: "#/components/responses/AuthUnexpected" }
   /api/v1/account-templates:
     get:
       tags: [Accounting]
@@ -118,7 +179,7 @@ paths:
         - AccessCookie: []
       responses:
         "200":
-          description: Available starter charts
+          description: Available starter charts, including drafts for finance review
           headers:
             X-Request-ID: { $ref: "#/components/headers/RequestID" }
           content:
@@ -127,19 +188,24 @@ paths:
                 type: array
                 items:
                   type: object
-                  required: [key, name, account_count]
+                  required: [id, key, name, description, is_draft, account_count]
                   properties:
+                    id: { type: string, format: uuid }
                     key: { type: string }
                     name: { type: string }
+                    description: { type: string }
+                    is_draft: { type: boolean }
                     account_count: { type: integer }
         "401": { $ref: "#/components/responses/AuthUnauthorized" }
         "403": { $ref: "#/components/responses/CompanyForbidden" }
+        default: { $ref: "#/components/responses/AuthUnexpected" }
   /api/v1/account-templates/{key}/apply:
     post:
       tags: [Accounting]
-      operationId: applyAccountTemplate
+      operationId: applyLegacyAccountTemplate
+      deprecated: true
       summary: Apply a starter chart to the selected company
-      description: An existing account code produces a row error and the batch inserts zero accounts.
+      description: The selected company must have an empty chart. The legacy keys standard and services map to trading and service. Use POST /api/v1/accounts/apply-template for new integrations.
       security:
         - AccessCookie: []
       parameters:
@@ -153,6 +219,8 @@ paths:
         "401": { $ref: "#/components/responses/AuthUnauthorized" }
         "403": { $ref: "#/components/responses/CompanyForbidden" }
         "404": { $ref: "#/components/responses/ResourceNotFound" }
+        "409": { $ref: "#/components/responses/AccountConflict" }
+        default: { $ref: "#/components/responses/AuthUnexpected" }
   /api/v1/accounts/{id}:
     parameters:
       - $ref: "#/components/parameters/AccountID"
@@ -1086,6 +1154,15 @@ components:
     AccountCSV:
       required: true
       content:
+        multipart/form-data:
+          schema:
+            type: object
+            required: [file]
+            properties:
+              file:
+                type: string
+                format: binary
+                description: A UTF-8 CSV up to 2 MiB. Requires code, name, and type. Optional headings are subtype, parent_code, and is_postable.
         application/json:
           schema:
             type: object
@@ -1094,7 +1171,7 @@ components:
             properties:
               csv:
                 type: string
-                description: UTF-8 CSV up to 256 KiB and 500 account rows. Requires code, name, and type. Optional headings are subtype, parent_code, and is_postable.
+                description: CSV text up to 2 MiB for compatibility with existing clients. The same column rules apply.
           example:
             csv: |
               code,name,type,parent_code,is_postable
@@ -1146,10 +1223,14 @@ components:
         application/json:
           schema:
             type: object
-            required: [can_import, imported, rows]
+            required: [can_import, imported, rows, warnings]
             properties:
               can_import: { type: boolean }
               imported: { type: integer, minimum: 0 }
+              warnings:
+                type: array
+                items: { type: string }
+                description: Chart-wide warnings, including missing subtypes.
               rows:
                 type: array
                 items:

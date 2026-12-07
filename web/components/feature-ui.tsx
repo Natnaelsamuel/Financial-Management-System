@@ -177,14 +177,16 @@ export function Pagination({
   page,
   size,
   length,
+  hasNext = length >= size,
   change,
 }: {
   page: number;
   size: number;
   length: number;
+  hasNext?: boolean;
   change: (page: number) => void;
 }) {
-  if (page === 1 && length < size) return null;
+  if (page === 1 && !hasNext) return null;
   return (
     <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-3 text-xs text-muted-foreground">
       <span>{numberedPage(page)}</span>
@@ -201,7 +203,7 @@ export function Pagination({
         <Button
           variant="outline"
           size="sm"
-          disabled={length < size}
+          disabled={!hasNext}
           onClick={() => change(page + 1)}
         >
           {text.next}

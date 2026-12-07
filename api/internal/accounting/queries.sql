@@ -7,8 +7,30 @@ WHERE company_id = $1 ORDER BY code
 LIMIT sqlc.arg(page_size)::integer OFFSET sqlc.arg(page_offset)::bigint;
 
 -- name: ChartAccounts :many
-SELECT id, code, type, parent_id, is_postable, is_active
+SELECT id, code, type, subtype, parent_id, is_postable, is_active
 FROM accounting.accounts WHERE company_id = $1;
+
+-- name: HasAccounts :one
+SELECT EXISTS (SELECT FROM accounting.accounts WHERE company_id = $1);
+
+-- name: ExportAccounts :many
+SELECT a.code, a.name, a.type, a.subtype, p.code AS parent_code, a.is_postable
+FROM accounting.accounts a
+LEFT JOIN accounting.accounts p ON p.company_id = a.company_id AND p.id = a.parent_id
+WHERE a.company_id = $1 ORDER BY a.code;
+
+-- name: ListAccountTemplates :many
+SELECT t.id, t.key, t.name, t.description, t.is_draft, count(l.code)::integer AS account_count
+FROM accounting.account_templates t
+LEFT JOIN accounting.account_template_lines l ON l.template_id = t.id
+GROUP BY t.id ORDER BY t.key;
+
+-- name: GetAccountTemplateID :one
+SELECT id FROM accounting.account_templates WHERE key = $1;
+
+-- name: ListAccountTemplateLines :many
+SELECT code, name, type, subtype, parent_code, is_postable, is_system
+FROM accounting.account_template_lines WHERE template_id = $1 ORDER BY code;
 
 -- name: ListAccountTree :many
 WITH RECURSIVE roots AS (
@@ -47,8 +69,8 @@ SELECT COALESCE(max(height), 0)::integer FROM descendants;
 SELECT EXISTS (SELECT FROM accounting.accounts WHERE company_id = $1 AND parent_id = sqlc.arg(parent_id)::uuid);
 
 -- name: CreateAccount :one
-INSERT INTO accounting.accounts (company_id, code, name, type, subtype, parent_id, is_postable)
-VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *;
+INSERT INTO accounting.accounts (company_id, code, name, type, subtype, parent_id, is_postable, is_system)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *;
 
 -- name: UpdateAccount :one
 UPDATE accounting.accounts

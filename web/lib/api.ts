@@ -51,7 +51,14 @@ export type Account = AccountInput & {
   is_system: boolean;
 };
 export type AccountNode = Account & { children: AccountNode[] };
-export type Template = { key: string; name: string; account_count: number };
+export type Template = {
+  id: string;
+  key: string;
+  name: string;
+  description: string;
+  is_draft: boolean;
+  account_count: number;
+};
 export type ImportRow = {
   line: number;
   code: string;
@@ -61,6 +68,7 @@ export type ImportRow = {
 };
 export type ImportReport = {
   rows: ImportRow[];
+  warnings: string[];
   can_import: boolean;
   imported: number;
 };
@@ -141,21 +149,29 @@ type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: object;
   signal?: AbortSignal;
+  accept?: string;
 };
 
 async function send<T>(
   path: string,
-  { method = "GET", body, signal }: RequestOptions = {},
+  {
+    method = "GET",
+    body,
+    signal,
+    accept = "application/json",
+  }: RequestOptions = {},
+  decode = (response: Response) => response.json() as Promise<T>,
 ): Promise<T> {
-  const headers = new Headers({ Accept: "application/json" });
+  const headers = new Headers({ Accept: accept });
+  const form = body instanceof FormData ? body : undefined;
   if (method !== "GET") headers.set("X-CSRF-Protection", "1");
-  if (body) headers.set("Content-Type", "application/json");
+  if (body && !form) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
     response = await fetch(`/api/v1${path}`, {
       method,
       headers,
-      body: body ? JSON.stringify(body) : undefined,
+      body: form ?? (body ? JSON.stringify(body) : undefined),
       signal,
       cache: "no-store",
       credentials: "same-origin",
@@ -184,9 +200,7 @@ async function send<T>(
       Array.isArray(payload?.error?.details) ? payload.error.details : [],
     );
   }
-  return response.status === 204
-    ? (undefined as T)
-    : (response.json() as Promise<T>);
+  return response.status === 204 ? (undefined as T) : decode(response);
 }
 
 async function sessionLock<T>(run: () => Promise<T>): Promise<T> {
@@ -212,9 +226,13 @@ export function restoreSession(): Promise<User> {
   }));
 }
 
-async function authenticated<T>(path: string, options: RequestOptions = {}) {
+async function authenticated<T>(
+  path: string,
+  options: RequestOptions = {},
+  decode?: (response: Response) => Promise<T>,
+) {
   try {
-    return await send<T>(path, options);
+    return await send<T>(path, options, decode);
   } catch (error) {
     if (
       !(error instanceof ApiError) ||
@@ -223,7 +241,7 @@ async function authenticated<T>(path: string, options: RequestOptions = {}) {
     )
       throw error;
     await restoreSession();
-    return send<T>(path, options);
+    return send<T>(path, options, decode);
   }
 }
 
@@ -241,6 +259,15 @@ function paginated<T>(
   for (const [name, value] of Object.entries(filters))
     if (value) params.set(name, value);
   return authenticated<Page<T>>(`${path}?${params}`, { signal });
+}
+
+function uploadAccounts(file: File, dryRun: boolean) {
+  const body = new FormData();
+  body.append("file", file);
+  return authenticated<ImportReport>(
+    dryRun ? "/accounts/import?dry_run=true" : "/accounts/import",
+    { method: "POST", body },
+  );
 }
 
 export const api = {
@@ -331,20 +358,16 @@ export const api = {
   templates: (signal?: AbortSignal) =>
     authenticated<Template[]>("/account-templates", { signal }),
   applyTemplate: (key: string) =>
-    authenticated<ImportReport>(
-      `/account-templates/${encodeURIComponent(key)}/apply`,
-      { method: "POST" },
+    authenticated<ImportReport>("/accounts/apply-template", {
+      method: "POST",
+      body: { template_key: key },
+    }),
+  importPreview: (file: File) => uploadAccounts(file, true),
+  importAccounts: (file: File) => uploadAccounts(file, false),
+  exportAccounts: () =>
+    authenticated("/accounts/export", { accept: "text/csv" }, (response) =>
+      response.blob(),
     ),
-  importPreview: (csv: string) =>
-    authenticated<ImportReport>("/accounts/import/preview", {
-      method: "POST",
-      body: { csv },
-    }),
-  importAccounts: (csv: string) =>
-    authenticated<ImportReport>("/accounts/import", {
-      method: "POST",
-      body: { csv },
-    }),
   team: (page: number, signal?: AbortSignal) =>
     paginated<TeamMember>("/company/users", page, signal),
   invitations: (page: number, signal?: AbortSignal) =>

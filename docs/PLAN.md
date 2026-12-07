@@ -49,6 +49,12 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Enforce header, type, cycle, and depth rules when adding or moving accounts. Protect system accounts and check for postings before changing a code or type or deleting an account.
 - Audit account changes in their transactions and verify hierarchy, roles, tenant isolation, deletion, and deactivation against PostgreSQL.
 
+## Step 8. Templates, import, and export
+
+- Seed the global `service` and `trading` templates as drafts for finance review. Let company admins apply them to an empty chart.
+- Accept UTF-8 CSV uploads up to 2 MiB. Preview row errors and warnings without writes. Confirm and audit valid imports in one transaction. Warn if the resulting chart lacks a required subtype.
+- Let company admins and finance members download the selected company's chart in the import format. Test round trips, roles, and tenant isolation against PostgreSQL.
+
 ## Step 9. Platform admin and company review
 
 - Create or promote platform admins through the operator CLI. Check the live platform flag on platform routes.

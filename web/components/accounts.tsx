@@ -5,7 +5,13 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
-import { ChevronRight, FileSpreadsheet, Layers3, Plus } from "lucide-react";
+import {
+  ChevronRight,
+  Download,
+  FileSpreadsheet,
+  Layers3,
+  Plus,
+} from "lucide-react";
 import { Loading } from "@/components/chrome";
 import {
   ImportDialog,
@@ -433,6 +439,17 @@ function Chart({ companyId, admin }: { companyId: string; admin: boolean }) {
     queryKey: ["tenant", companyId, "accounts", "tree", page],
     queryFn: ({ signal }) => api.accountTree(page, signal),
   });
+  const download = useMutation({
+    mutationFn: api.exportAccounts,
+    onSuccess: (file) => {
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "chart-of-accounts.csv";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    },
+  });
   const close = () => setAction(null);
   return (
     <>
@@ -440,28 +457,40 @@ function Chart({ companyId, admin }: { companyId: string; admin: boolean }) {
         title={text.nav.accounts}
         description={label.accountsDescription}
         aside={
-          admin && (
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setAction({ kind: "templates" })}
-              >
-                <Layers3 aria-hidden="true" />
-                {copy.templates}
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => setAction({ kind: "import" })}
-              >
-                <FileSpreadsheet aria-hidden="true" />
-                {copy.import}
-              </Button>
+          <div className="flex flex-wrap gap-2">
+            {admin && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => setAction({ kind: "templates" })}
+                >
+                  <Layers3 aria-hidden="true" />
+                  {copy.templates}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => setAction({ kind: "import" })}
+                >
+                  <FileSpreadsheet aria-hidden="true" />
+                  {copy.import}
+                </Button>
+              </>
+            )}
+            <Button
+              variant="outline"
+              disabled={download.isPending}
+              onClick={() => download.mutate()}
+            >
+              <Download aria-hidden="true" />
+              {copy.export}
+            </Button>
+            {admin && (
               <Button onClick={() => setAction({ kind: "add" })}>
                 <Plus aria-hidden="true" />
                 {copy.accountAdd}
               </Button>
-            </div>
-          )
+            )}
+          </div>
         }
       />
       {query.isError ? (

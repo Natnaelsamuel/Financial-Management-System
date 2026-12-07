@@ -42,7 +42,7 @@ func (q *Queries) AccountAncestors(ctx context.Context, arg AccountAncestorsPara
 }
 
 const chartAccounts = `-- name: ChartAccounts :many
-SELECT id, code, type, parent_id, is_postable, is_active
+SELECT id, code, type, subtype, parent_id, is_postable, is_active
 FROM accounting.accounts WHERE company_id = $1
 `
 
@@ -50,6 +50,7 @@ type ChartAccountsRow struct {
 	ID         uuid.UUID
 	Code       string
 	Type       string
+	Subtype    *string
 	ParentID   *uuid.UUID
 	IsPostable bool
 	IsActive   bool
@@ -68,6 +69,7 @@ func (q *Queries) ChartAccounts(ctx context.Context, companyID uuid.UUID) ([]Cha
 			&i.ID,
 			&i.Code,
 			&i.Type,
+			&i.Subtype,
 			&i.ParentID,
 			&i.IsPostable,
 			&i.IsActive,
@@ -83,8 +85,8 @@ func (q *Queries) ChartAccounts(ctx context.Context, companyID uuid.UUID) ([]Cha
 }
 
 const createAccount = `-- name: CreateAccount :one
-INSERT INTO accounting.accounts (company_id, code, name, type, subtype, parent_id, is_postable)
-VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, company_id, code, name, type, subtype, parent_id, normal_balance, is_postable, is_active, is_system, created_at, updated_at
+INSERT INTO accounting.accounts (company_id, code, name, type, subtype, parent_id, is_postable, is_system)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id, company_id, code, name, type, subtype, parent_id, normal_balance, is_postable, is_active, is_system, created_at, updated_at
 `
 
 type CreateAccountParams struct {
@@ -95,6 +97,7 @@ type CreateAccountParams struct {
 	Subtype    *string
 	ParentID   *uuid.UUID
 	IsPostable bool
+	IsSystem   bool
 }
 
 func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (AccountingAccount, error) {
@@ -106,6 +109,7 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 		arg.Subtype,
 		arg.ParentID,
 		arg.IsPostable,
+		arg.IsSystem,
 	)
 	var i AccountingAccount
 	err := row.Scan(
@@ -140,6 +144,49 @@ func (q *Queries) DeleteAccount(ctx context.Context, arg DeleteAccountParams) er
 	return err
 }
 
+const exportAccounts = `-- name: ExportAccounts :many
+SELECT a.code, a.name, a.type, a.subtype, p.code AS parent_code, a.is_postable
+FROM accounting.accounts a
+LEFT JOIN accounting.accounts p ON p.company_id = a.company_id AND p.id = a.parent_id
+WHERE a.company_id = $1 ORDER BY a.code
+`
+
+type ExportAccountsRow struct {
+	Code       string
+	Name       string
+	Type       string
+	Subtype    *string
+	ParentCode *string
+	IsPostable bool
+}
+
+func (q *Queries) ExportAccounts(ctx context.Context, companyID uuid.UUID) ([]ExportAccountsRow, error) {
+	rows, err := q.db.Query(ctx, exportAccounts, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ExportAccountsRow
+	for rows.Next() {
+		var i ExportAccountsRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Name,
+			&i.Type,
+			&i.Subtype,
+			&i.ParentCode,
+			&i.IsPostable,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getAccount = `-- name: GetAccount :one
 SELECT id, company_id, code, name, type, subtype, parent_id, normal_balance, is_postable, is_active, is_system, created_at, updated_at FROM accounting.accounts WHERE company_id = $1 AND id = $2
 `
@@ -170,6 +217,28 @@ func (q *Queries) GetAccount(ctx context.Context, arg GetAccountParams) (Account
 	return i, err
 }
 
+const getAccountTemplateID = `-- name: GetAccountTemplateID :one
+SELECT id FROM accounting.account_templates WHERE key = $1
+`
+
+func (q *Queries) GetAccountTemplateID(ctx context.Context, key string) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getAccountTemplateID, key)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const hasAccounts = `-- name: HasAccounts :one
+SELECT EXISTS (SELECT FROM accounting.accounts WHERE company_id = $1)
+`
+
+func (q *Queries) HasAccounts(ctx context.Context, companyID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasAccounts, companyID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const hasChildren = `-- name: HasChildren :one
 SELECT EXISTS (SELECT FROM accounting.accounts WHERE company_id = $1 AND parent_id = $2::uuid)
 `
@@ -184,6 +253,92 @@ func (q *Queries) HasChildren(ctx context.Context, arg HasChildrenParams) (bool,
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listAccountTemplateLines = `-- name: ListAccountTemplateLines :many
+SELECT code, name, type, subtype, parent_code, is_postable, is_system
+FROM accounting.account_template_lines WHERE template_id = $1 ORDER BY code
+`
+
+type ListAccountTemplateLinesRow struct {
+	Code       string
+	Name       string
+	Type       string
+	Subtype    *string
+	ParentCode *string
+	IsPostable bool
+	IsSystem   bool
+}
+
+func (q *Queries) ListAccountTemplateLines(ctx context.Context, templateID uuid.UUID) ([]ListAccountTemplateLinesRow, error) {
+	rows, err := q.db.Query(ctx, listAccountTemplateLines, templateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccountTemplateLinesRow
+	for rows.Next() {
+		var i ListAccountTemplateLinesRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Name,
+			&i.Type,
+			&i.Subtype,
+			&i.ParentCode,
+			&i.IsPostable,
+			&i.IsSystem,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAccountTemplates = `-- name: ListAccountTemplates :many
+SELECT t.id, t.key, t.name, t.description, t.is_draft, count(l.code)::integer AS account_count
+FROM accounting.account_templates t
+LEFT JOIN accounting.account_template_lines l ON l.template_id = t.id
+GROUP BY t.id ORDER BY t.key
+`
+
+type ListAccountTemplatesRow struct {
+	ID           uuid.UUID
+	Key          string
+	Name         string
+	Description  string
+	IsDraft      bool
+	AccountCount int32
+}
+
+func (q *Queries) ListAccountTemplates(ctx context.Context) ([]ListAccountTemplatesRow, error) {
+	rows, err := q.db.Query(ctx, listAccountTemplates)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAccountTemplatesRow
+	for rows.Next() {
+		var i ListAccountTemplatesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Key,
+			&i.Name,
+			&i.Description,
+			&i.IsDraft,
+			&i.AccountCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listAccountTree = `-- name: ListAccountTree :many

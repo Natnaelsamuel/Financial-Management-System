@@ -255,12 +255,15 @@ export const text = {
     templates: "Account templates",
     applyTemplate: "Apply template",
     chooseTemplate: "Choose a template",
+    templateDraft: "Draft for finance review",
     templateSelected: "Chart template applied.",
     import: "Import CSV",
+    export: "Export CSV",
     importFile: "CSV file",
     importDescription:
-      "Use code, name, and type as column headings. You can also include subtype, parent_code, and is_postable. Upload up to 500 accounts in a UTF-8 CSV under 256 KiB.",
-    csvInvalid: "Choose a readable UTF-8 CSV file no larger than 256 KiB.",
+      "Upload a UTF-8 CSV up to 2 MiB with code, name, and type columns. You can also include subtype, parent_code, and is_postable.",
+    csvTooLarge: "Choose a CSV file no larger than 2 MiB.",
+    importEmpty: "This file has no accounts to import.",
     preview: "Preview import",
     previewDescription:
       "Review any errors and warnings before importing the file.",

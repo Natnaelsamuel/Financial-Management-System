@@ -8,6 +8,7 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -16,8 +17,11 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 )
 
-const maxCSVBytes = 256 << 10
-const maxImportRows = 500
+const maxCSVBytes = 2 << 20
+
+var csvColumns = []string{"code", "name", "type", "subtype", "parent_code", "is_postable"}
+var requiredSubtypes = []string{"cash", "bank", "accounts_receivable", "accounts_payable", "retained_earnings"}
+var errCSVTooLarge = problem("validation_failed", "CSV must be no larger than 2 MiB")
 
 type importRow struct {
 	Line     int      `json:"line"`
@@ -29,6 +33,7 @@ type importRow struct {
 
 type importReport struct {
 	Rows      []importRow `json:"rows"`
+	Warnings  []string    `json:"warnings"`
 	CanImport bool        `json:"can_import"`
 	Imported  int         `json:"imported"`
 }
@@ -50,7 +55,10 @@ func chartEntryFrom(line int, code, name, kind, parentCode string, postable bool
 
 func readCSV(content string) ([]chartEntry, error) {
 	if len(content) > maxCSVBytes {
-		return nil, problem("validation_failed", "CSV must be no larger than 256 KiB")
+		return nil, errCSVTooLarge
+	}
+	if !utf8.ValidString(content) {
+		return nil, problem("validation_failed", "CSV must be encoded as UTF-8")
 	}
 	reader := csv.NewReader(strings.NewReader(strings.TrimPrefix(content, "\ufeff")))
 	reader.TrimLeadingSpace = true
@@ -61,7 +69,7 @@ func readCSV(content string) ([]chartEntry, error) {
 	columns := make(map[string]int, len(header))
 	for index, value := range header {
 		key := strings.ToLower(strings.TrimSpace(value))
-		if !slices.Contains([]string{"code", "name", "type", "subtype", "parent_code", "is_postable"}, key) {
+		if !slices.Contains(csvColumns, key) {
 			return nil, problem("validation_failed", "Use the supported CSV column names")
 		}
 		if _, found := columns[key]; found {
@@ -79,9 +87,6 @@ func readCSV(content string) ([]chartEntry, error) {
 		values, err := reader.Read()
 		if errors.Is(err, io.EOF) {
 			break
-		}
-		if len(rows) == maxImportRows {
-			return nil, problem("validation_failed", "Import at most 500 accounts at a time")
 		}
 		line := len(rows) + 2
 		if len(values) > 0 {
@@ -113,9 +118,6 @@ func readCSV(content string) ([]chartEntry, error) {
 		}
 		rows = append(rows, entry)
 	}
-	if len(rows) == 0 {
-		return nil, problem("validation_failed", "The CSV must contain at least one account")
-	}
 	return rows, nil
 }
 
@@ -135,38 +137,52 @@ func (s *Service) importChart(ctx context.Context, identity auth.Identity, entri
 			byID[row.ID] = row.Code
 		}
 		for _, row := range rows {
-			entry := &chartEntry{account: Account{ID: row.ID, Code: row.Code, Type: row.Type, IsPostable: row.IsPostable, IsActive: row.IsActive}}
+			entry := &chartEntry{account: Account{
+				ID: row.ID, Code: row.Code, Type: row.Type, Subtype: row.Subtype,
+				IsPostable: row.IsPostable, IsActive: row.IsActive,
+			}}
 			if row.ParentID != nil {
 				entry.parentCode = byID[*row.ParentID]
 			}
 			nodes[row.Code] = entry
 		}
 		report = planChart(entries, nodes)
-		if !confirm || !report.CanImport {
+		if !confirm {
 			return nil
 		}
-		ordered := slices.Clone(entries)
-		slices.SortStableFunc(ordered, func(a, b chartEntry) int { return cmp.Compare(a.depth, b.depth) })
-		for _, entry := range ordered {
-			account := entry.account
-			account.CompanyID = identity.CompanyID
-			if parent := nodes[entry.parentCode]; parent != nil {
-				account.ParentID = &parent.account.ID
-			}
-			created, err := insertAccount(ctx, tx, q, identity, account)
-			if err != nil {
-				return err
-			}
-			nodes[account.Code].account.ID = created.ID
-		}
-		report.Imported = len(entries)
-		return nil
+		return insertChart(ctx, tx, q, identity, entries, nodes, &report)
 	})
 	return report, err
 }
 
+func insertChart(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, identity auth.Identity, entries []chartEntry, nodes map[string]*chartEntry, report *importReport) error {
+	if !report.CanImport {
+		return nil
+	}
+	// Sort pointers so nodes still point to the original accounts as IDs are assigned.
+	ordered := make([]*chartEntry, 0, len(entries))
+	for i := range entries {
+		ordered = append(ordered, &entries[i])
+	}
+	slices.SortStableFunc(ordered, func(a, b *chartEntry) int { return cmp.Compare(a.depth, b.depth) })
+	for _, entry := range ordered {
+		account := entry.account
+		account.CompanyID = identity.CompanyID
+		if parent := nodes[entry.parentCode]; parent != nil {
+			account.ParentID = &parent.account.ID
+		}
+		created, err := insertAccount(ctx, tx, q, identity, account)
+		if err != nil {
+			return err
+		}
+		entry.account.ID = created.ID
+	}
+	report.Imported = len(entries)
+	return nil
+}
+
 func planChart(entries []chartEntry, nodes map[string]*chartEntry) importReport {
-	result := importReport{Rows: make([]importRow, 0, len(entries)), CanImport: true}
+	result := importReport{Rows: make([]importRow, 0, len(entries)), Warnings: []string{}, CanImport: true}
 	for i := range entries {
 		entry := &entries[i]
 		if len(entry.report.Errors) != 0 {
@@ -199,6 +215,17 @@ func planChart(entries []chartEntry, nodes map[string]*chartEntry) importReport 
 		}
 		result.CanImport = result.CanImport && len(entry.report.Errors) == 0
 		result.Rows = append(result.Rows, entry.report)
+	}
+	subtypes := make(map[string]bool)
+	for _, entry := range nodes {
+		if entry.account.Subtype != nil && len(entry.report.Errors) == 0 {
+			subtypes[*entry.account.Subtype] = true
+		}
+	}
+	for _, subtype := range requiredSubtypes {
+		if !subtypes[subtype] {
+			result.Warnings = append(result.Warnings, "Chart is missing an account with subtype "+subtype)
+		}
 	}
 	return result
 }

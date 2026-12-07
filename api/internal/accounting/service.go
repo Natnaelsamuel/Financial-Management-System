@@ -135,7 +135,7 @@ func (s *Service) Create(ctx context.Context, identity auth.Identity, input NewA
 func insertAccount(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, identity auth.Identity, account Account) (Account, error) {
 	row, err := q.CreateAccount(ctx, accountingsql.CreateAccountParams{
 		CompanyID: account.CompanyID, Code: account.Code, Name: account.Name, Type: account.Type,
-		Subtype: account.Subtype, ParentID: account.ParentID, IsPostable: account.IsPostable,
+		Subtype: account.Subtype, ParentID: account.ParentID, IsPostable: account.IsPostable, IsSystem: account.IsSystem,
 	})
 	if err != nil {
 		return Account{}, accountWriteError(err)

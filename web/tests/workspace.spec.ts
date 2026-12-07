@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { mailBody, mailLink, signIn, staffCredentials } from "./fixtures";
 
@@ -79,7 +80,8 @@ test("registers and approves a company, builds its chart, invites a member, and 
     ).toBeVisible();
     await page.getByLabel("Fiscal year starts").selectOption("7");
     await page.getByRole("button", { name: "Save and continue" }).click();
-    await page.getByRole("radio", { name: /Standard chart/ }).check();
+    await expect(page.getByText("Draft for finance review")).toHaveCount(2);
+    await page.getByRole("radio", { name: /Service business/ }).check();
     await page.getByRole("button", { name: "Apply template" }).click();
     await expect(page.getByText("Your chart is ready.")).toBeVisible();
     await page.getByRole("button", { name: "Finish setup" }).click();
@@ -157,6 +159,14 @@ test("registers and approves a company, builds its chart, invites a member, and 
     await expect(
       page.getByText("Office petty cash", { exact: true }),
     ).toBeVisible();
+
+    const downloadReady = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export CSV" }).click();
+    const download = await downloadReady;
+    expect(download.suggestedFilename()).toBe("chart-of-accounts.csv");
+    const csv = await readFile(await download.path(), "utf8");
+    expect(csv).toContain("code,name,type,subtype,parent_code,is_postable\n");
+    expect(csv).toContain("1050,Office petty cash,asset,,1000,true\n");
 
     await page.getByRole("link", { name: "Team", exact: true }).click();
     await page.getByRole("button", { name: "Invite user" }).click();

@@ -24,7 +24,9 @@ The platform workspace opens on the approval queue. Review a registration to app
 
 Company admins can edit settings, manage members and invitations, and maintain the chart from the workspace. Finance members can browse the chart and see the audit entries they are allowed to view. Use the audit log filters and **View changes** to compare before and after values.
 
-CSV import accepts up to 500 accounts and 256 KiB per file. Use UTF-8 with `code`, `name`, and `type` as headings. Optional headings are `subtype`, `parent_code`, and `is_postable`. Set `is_postable` to `false` on header accounts. A parent can appear anywhere in the file or already exist in the company chart. The preview shows row errors and warnings. A confirmation runs validation again and inserts the entire batch only if every row passes.
+Company admins can apply the **Service business** or **Trading business** draft template to an empty chart. CSV import accepts UTF-8 files up to 2 MiB with `code`, `name`, and `type` headings. Optional headings are `subtype`, `parent_code`, and `is_postable`. Set `is_postable` to `false` on header accounts. A parent can appear anywhere in the file or already exist in the company chart. The preview shows row issues and warns if the resulting chart is missing cash, bank, accounts receivable, accounts payable, or retained earnings. Confirmation validates the file again and saves the entire batch only if every row passes.
+
+Use **Export CSV** on the chart page as a company admin or finance member. The download uses the import columns and includes inactive accounts. Import recreates the chart structure with new IDs, active status, and `is_system` set to `false`. The 2 MiB upload limit applies when reimporting an export.
 
 The sign-in screen uses an [architectural photograph from Unsplash](https://images.unsplash.com/photo-1487958449943-2429e8be8625).
 

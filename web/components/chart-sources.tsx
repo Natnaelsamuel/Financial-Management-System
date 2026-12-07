@@ -5,7 +5,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileSpreadsheet, Layers3 } from "lucide-react";
 import { toast } from "sonner";
 import { Loading } from "@/components/chrome";
-import { ErrorNotice, Field, Modal, Table } from "@/components/feature-ui";
+import {
+  ErrorNotice,
+  Field,
+  Modal,
+  Pagination,
+  Table,
+} from "@/components/feature-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWorkspace } from "@/components/workspace";
@@ -27,48 +33,70 @@ export function useRefreshChart() {
 }
 
 function ImportResults({ report }: { report: ImportReport }) {
+  const [page, setPage] = useState(1);
+  const pageSize = 50;
+  const rows = report.rows.slice((page - 1) * pageSize, page * pageSize);
+  const status = rows.length ? copy.previewDescription : copy.importEmpty;
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground" role="status">
-        {report.can_import ? copy.previewDescription : copy.rejectedRows}
+        {report.can_import ? status : copy.rejectedRows}
       </p>
-      <div className="max-h-[42vh] overflow-auto rounded-lg border border-border">
-        <Table
-          columns={[
-            copy.line,
-            text.directory.code,
-            text.directory.name,
-            copy.errors,
-            copy.warnings,
-          ]}
-        >
-          {report.rows.map((row) => (
-            <tr key={row.line}>
-              <td className="tabular-nums">{row.line}</td>
-              <td>{row.code || text.none}</td>
-              <td>{row.name || text.none}</td>
-              <td
-                className={
-                  row.errors.length
-                    ? "text-destructive"
-                    : "text-muted-foreground"
-                }
-              >
-                {row.errors.length ? row.errors.join(". ") : text.none}
-              </td>
-              <td
-                className={
-                  row.warnings.length
-                    ? "text-warning-foreground"
-                    : "text-muted-foreground"
-                }
-              >
-                {row.warnings.length ? row.warnings.join(". ") : text.none}
-              </td>
-            </tr>
+      {report.warnings.length > 0 && (
+        <ul className="list-disc space-y-1 rounded-lg bg-warning/10 py-2 pr-3 pl-7 text-sm text-warning-foreground">
+          {report.warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
           ))}
-        </Table>
-      </div>
+        </ul>
+      )}
+      {rows.length > 0 && (
+        <div className="overflow-hidden rounded-lg border border-border">
+          <div className="max-h-[42vh] overflow-auto">
+            <Table
+              columns={[
+                copy.line,
+                text.directory.code,
+                text.directory.name,
+                copy.errors,
+                copy.warnings,
+              ]}
+            >
+              {rows.map((row) => (
+                <tr key={row.line}>
+                  <td className="tabular-nums">{row.line}</td>
+                  <td>{row.code || text.none}</td>
+                  <td>{row.name || text.none}</td>
+                  <td
+                    className={
+                      row.errors.length
+                        ? "text-destructive"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {row.errors.length ? row.errors.join(". ") : text.none}
+                  </td>
+                  <td
+                    className={
+                      row.warnings.length
+                        ? "text-warning-foreground"
+                        : "text-muted-foreground"
+                    }
+                  >
+                    {row.warnings.length ? row.warnings.join(". ") : text.none}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          </div>
+          <Pagination
+            page={page}
+            size={pageSize}
+            length={rows.length}
+            hasNext={page * pageSize < report.rows.length}
+            change={setPage}
+          />
+        </div>
+      )}
     </div>
   );
 }
@@ -125,9 +153,17 @@ export function TemplatePicker({ onApplied }: { onApplied?: () => void }) {
             />
             <span>
               <strong className="block text-sm">{template.name}</strong>
-              <span className="text-xs text-muted-foreground">
+              <span className="block text-xs text-muted-foreground">
+                {template.description}
+              </span>
+              <span className="mt-1 block text-xs text-muted-foreground">
                 {accountsCount(template.account_count)}
               </span>
+              {template.is_draft && (
+                <span className="block text-xs text-warning-foreground">
+                  {copy.templateDraft}
+                </span>
+              )}
             </span>
           </label>
         ))}
@@ -145,18 +181,6 @@ export function TemplatePicker({ onApplied }: { onApplied?: () => void }) {
   );
 }
 
-async function readCSV(file: File) {
-  if (file.size > 256 * 1024)
-    throw new ApiError(400, "validation_failed", undefined, copy.csvInvalid);
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(
-      await file.arrayBuffer(),
-    );
-  } catch {
-    throw new ApiError(400, "validation_failed", undefined, copy.csvInvalid);
-  }
-}
-
 export function ImportDialog({
   close,
   onImported,
@@ -167,14 +191,17 @@ export function ImportDialog({
   const refresh = useRefreshChart();
   const fileId = useId();
   const [file, setFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<{
-    csv: string;
-    report: ImportReport;
-  } | null>(null);
+  const [preview, setPreview] = useState<ImportReport | null>(null);
   const dryRun = useMutation({
-    mutationFn: async (file: File) => {
-      const csv = await readCSV(file);
-      return { csv, report: await api.importPreview(csv) };
+    mutationFn: (file: File) => {
+      if (file.size > 2 * 1024 * 1024)
+        throw new ApiError(
+          400,
+          "validation_failed",
+          undefined,
+          copy.csvTooLarge,
+        );
+      return api.importPreview(file);
     },
     meta: { inlineError: true },
     onSuccess: setPreview,
@@ -182,9 +209,9 @@ export function ImportDialog({
   const confirm = useMutation({
     mutationFn: api.importAccounts,
     meta: { inlineError: true },
-    onSuccess: async (report, csv) => {
+    onSuccess: async (report) => {
       if (!report.can_import) {
-        setPreview({ csv, report });
+        setPreview(report);
         return;
       }
       await refresh();
@@ -214,23 +241,26 @@ export function ImportDialog({
           }}
         />
       </Field>
-      {preview && <ImportResults report={preview.report} />}
+      {preview && <ImportResults report={preview} />}
       <ErrorNotice error={confirm.error ?? dryRun.error} />
       <div className="flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
           disabled={!file || busy}
           onClick={() => {
-            if (file) dryRun.mutate(file);
+            if (!file) return;
+            setPreview(null);
+            confirm.reset();
+            dryRun.mutate(file);
           }}
         >
           <FileSpreadsheet aria-hidden="true" />
           {copy.preview}
         </Button>
         <Button
-          disabled={!preview?.report.can_import || busy}
+          disabled={!preview?.can_import || !preview.rows.length || busy}
           onClick={() => {
-            if (preview) confirm.mutate(preview.csv);
+            if (file) confirm.mutate(file);
           }}
         >
           {copy.confirmImport}

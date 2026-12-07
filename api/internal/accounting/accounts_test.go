@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
@@ -56,9 +57,10 @@ func TestChartOfAccounts(t *testing.T) {
 
 	t.Run("roles, validation, and tenant scope", func(t *testing.T) {
 		for _, endpoint := range []struct{ method, suffix string }{
-			{"GET", ""}, {"GET", "/" + root.ID.String()}, {"POST", ""},
+			{"GET", ""}, {"GET", "/" + root.ID.String()}, {"GET", "/export"}, {"POST", ""},
 			{"PATCH", "/" + root.ID.String()}, {"POST", "/" + root.ID.String() + "/deactivate"},
 			{"POST", "/" + root.ID.String() + "/reactivate"}, {"DELETE", "/" + root.ID.String()},
+			{"POST", "/import"}, {"POST", "/import?dry_run=true"}, {"POST", "/import/preview"}, {"POST", "/apply-template"},
 		} {
 			path := accountsPath + endpoint.suffix
 			guest.request(t, endpoint.method, path, nil, 401)
@@ -68,6 +70,13 @@ func TestChartOfAccounts(t *testing.T) {
 			} else {
 				finance.failure(t, endpoint.method, path, nil, 403, "forbidden")
 			}
+		}
+		for _, endpoint := range []struct{ method, path string }{
+			{"GET", "/api/v1/account-templates"}, {"POST", "/api/v1/account-templates/standard/apply"},
+		} {
+			guest.request(t, endpoint.method, endpoint.path, nil, 401)
+			finance.failure(t, endpoint.method, endpoint.path, nil, 403, "forbidden")
+			platform.failure(t, endpoint.method, endpoint.path, nil, 403, "forbidden")
 		}
 		for _, endpoint := range []struct{ method, suffix string }{
 			{"GET", ""}, {"PATCH", ""}, {"POST", "/deactivate"}, {"POST", "/reactivate"}, {"DELETE", ""},
@@ -356,14 +365,21 @@ type recordedAudit struct {
 
 func (f fixture) audit(t *testing.T, companyID uuid.UUID, response *httptest.ResponseRecorder) recordedAudit {
 	t.Helper()
-	var result recordedAudit
+	result := f.accountAudits(t, companyID, response)
+	require.Len(t, result, 1)
+	return result[0]
+}
+
+func (f fixture) accountAudits(t *testing.T, companyID uuid.UUID, response *httptest.ResponseRecorder) []recordedAudit {
+	t.Helper()
+	var result []recordedAudit
 	require.NoError(t, f.pool.WithTx(t.Context(), db.TxOptions{CompanyID: companyID.String()}, func(tx pgx.Tx) error {
 		rows, err := tx.Query(t.Context(), `SELECT action, entity_id, before, after FROM audit.audit_logs
 			WHERE request_id = $1 AND entity_type = 'account' AND actor_role = 'admin' AND actor_user_id IS NOT NULL`, response.Header().Get("X-Request-ID"))
 		if err != nil {
 			return err
 		}
-		result, err = pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[recordedAudit])
+		result, err = pgx.CollectRows(rows, pgx.RowToStructByPos[recordedAudit])
 		return err
 	}))
 	return result
@@ -382,7 +398,12 @@ func newClient(t *testing.T, router http.Handler) *client {
 }
 
 func (c *client) send(ctx context.Context, method, path string, body []byte, csrf bool) *httptest.ResponseRecorder {
-	req := httptest.NewRequestWithContext(ctx, method, "https://example.test"+path, bytes.NewReader(body))
+	return c.sendBody(ctx, method, path, bytes.NewReader(body), "application/json", csrf)
+}
+
+func (c *client) sendBody(ctx context.Context, method, path string, body io.Reader, contentType string, csrf bool) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(ctx, method, "https://example.test"+path, body)
+	req.Header.Set("Content-Type", contentType)
 	if csrf {
 		req.Header.Set("X-CSRF-Protection", "1")
 	}

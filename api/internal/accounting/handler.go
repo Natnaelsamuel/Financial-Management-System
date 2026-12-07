@@ -35,19 +35,21 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 		read := r.With(companies.RequireRole(company.Admin, company.Finance))
 		read.Get("/", h.list)
 		read.Get("/{id}", h.get)
+		read.Get("/export", h.exportCSV)
 		write := r.With(companies.RequireRole(company.Admin), auth.RequireCSRF)
 		write.Post("/", h.create)
 		write.Patch("/{id}", h.update)
 		write.Post("/{id}/deactivate", h.setActive(false))
 		write.Post("/{id}/reactivate", h.setActive(true))
 		write.Delete("/{id}", h.delete)
-		write.Post("/import/preview", h.importCSV(false))
-		write.Post("/import", h.importCSV(true))
+		write.Post("/apply-template", h.applyTemplate)
+		write.Post("/import", h.importCSV(false))
+		write.Post("/import/preview", h.importCSV(true))
 	})
 	router.With(authenticate, requireTenantUser, companies.LoadMembership, companies.RequireUsableCompany, companies.RequireRole(company.Admin)).
 		Route("/api/v1/account-templates", func(r chi.Router) {
 			r.Get("/", h.templates)
-			r.With(auth.RequireCSRF).Post("/{key}/apply", h.applyTemplate)
+			r.With(auth.RequireCSRF).Post("/{key}/apply", h.applyLegacyTemplate)
 		})
 }
 
