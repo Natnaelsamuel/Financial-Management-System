@@ -71,12 +71,34 @@ func (h *Handler) List(w http.ResponseWriter, r *http.Request, access Access) {
 		httpapi.WriteError(w, r, http.StatusForbidden, "forbidden", "An active company membership is required")
 		return
 	}
+	h.respondList(w, r, access, false)
+}
+
+func (h *Handler) ListPlatform(w http.ResponseWriter, r *http.Request) {
+	actor := ActorFrom(r.Context())
+	if !actor.IsPlatform || actor.UserID == uuid.Nil {
+		httpapi.WriteError(w, r, http.StatusForbidden, "forbidden", "Platform admin access is required")
+		return
+	}
+	access := Access{UserID: actor.UserID}
+	if value := r.URL.Query().Get("company_id"); value != "" {
+		id, err := uuid.Parse(value)
+		if err != nil || id == uuid.Nil {
+			httpapi.WriteError(w, r, http.StatusBadRequest, "validation_failed", "Provide a valid company ID")
+			return
+		}
+		access.CompanyID = id
+	}
+	h.respondList(w, r, access, true)
+}
+
+func (h *Handler) respondList(w http.ResponseWriter, r *http.Request, access Access, platform bool) {
 	filters, err := parseFilters(r.URL.Query())
 	if err != nil {
 		httpapi.WriteError(w, r, http.StatusBadRequest, "validation_failed", "Provide valid audit-log filters and pagination")
 		return
 	}
-	page, err := h.list(r.Context(), access, filters)
+	page, err := h.list(r.Context(), access, filters, platform)
 	if err != nil {
 		h.logger.ErrorContext(r.Context(), "list audit logs failed", "request_id", httpapi.RequestMetadata(r.Context()).ID)
 		httpapi.WriteError(w, r, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
@@ -152,17 +174,21 @@ func parseBoundary(value string, end bool) (pgtype.Timestamptz, error) {
 	return pgtype.Timestamptz{Time: at.UTC(), Valid: true}, nil
 }
 
-func (h *Handler) list(ctx context.Context, access Access, f filters) (logPage, error) {
+func (h *Handler) list(ctx context.Context, access Access, f filters, platform bool) (logPage, error) {
 	page := logPage{Items: []logItem{}, Page: f.Page, PageSize: f.PageSize}
 	query := auditsql.ListLogsParams{
-		CompanyID: access.CompanyID, UserID: f.UserID, EntityID: f.EntityID, Action: f.Action,
+		CompanyID: nullableUUID(access.CompanyID), UserID: f.UserID, EntityID: f.EntityID, Action: f.Action,
 		EntityType: f.EntityType, FromTime: f.From, ToTime: f.To,
 		PageSize: f.PageSize, PageOffset: int64(f.Page-1) * int64(f.PageSize),
 	}
 	if access.OwnOnly {
 		query.VisibleActorID = nullableUUID(access.UserID)
 	}
-	err := h.db.WithTx(ctx, db.TxOptions{CompanyID: access.CompanyID.String(), UserID: access.UserID.String()}, func(tx pgx.Tx) error {
+	opts := db.TxOptions{UserID: access.UserID.String(), Platform: platform}
+	if !platform {
+		opts.CompanyID = access.CompanyID.String()
+	}
+	err := h.db.WithTx(ctx, opts, func(tx pgx.Tx) error {
 		rows, err := auditsql.New(tx).ListLogs(ctx, query)
 		if err != nil {
 			return err
@@ -175,6 +201,9 @@ func (h *Handler) list(ctx context.Context, access Access, f filters) (logPage, 
 				Action: row.Action, EntityType: row.EntityType, EntityID: uuidPtr(row.EntityID),
 				Before: row.Before, After: row.After, IP: row.Ip, UserAgent: row.UserAgent, RequestID: row.RequestID,
 			})
+		}
+		if platform {
+			return Record(ctx, tx, Entry{Action: "platform_audit_logs_viewed", EntityType: "audit_log", EntityID: access.CompanyID})
 		}
 		return nil
 	})

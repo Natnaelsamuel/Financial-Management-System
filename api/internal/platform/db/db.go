@@ -19,6 +19,7 @@ type Pool struct {
 type TxOptions struct {
 	CompanyID string
 	UserID    string
+	Platform  bool
 }
 
 func Open(ctx context.Context, databaseURL string) (*Pool, error) {
@@ -74,8 +75,9 @@ func (p *Pool) WithTx(ctx context.Context, opts TxOptions, fn func(pgx.Tx) error
 
 	_, err = tx.Exec(ctx, `
 		SELECT set_config('app.company_id', $1, true),
-		       set_config('app.user_id', $2, true)
-	`, opts.CompanyID, opts.UserID)
+		       set_config('app.user_id', $2, true),
+		       set_config('app.platform_access', $3::boolean::text, true)
+	`, opts.CompanyID, opts.UserID, opts.Platform)
 	if err != nil {
 		return fmt.Errorf("set database transaction scope: %w", err)
 	}

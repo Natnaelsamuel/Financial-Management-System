@@ -13,7 +13,7 @@ INSERT INTO audit.audit_logs (
 SELECT id, company_id, occurred_at, actor_user_id, actor_email, actor_role, actor_is_platform,
        action, entity_type, entity_id, before, after, COALESCE(host(ip), '')::text AS ip, user_agent, request_id
 FROM audit.audit_logs
-WHERE company_id = sqlc.arg(company_id)::uuid
+WHERE (sqlc.narg(company_id)::uuid IS NULL OR company_id = sqlc.narg(company_id))
   AND (sqlc.narg(visible_actor_id)::uuid IS NULL OR actor_user_id = sqlc.narg(visible_actor_id))
   AND (sqlc.narg(user_id)::uuid IS NULL OR actor_user_id = sqlc.narg(user_id))
   AND (sqlc.narg(action)::text IS NULL OR action = sqlc.narg(action))

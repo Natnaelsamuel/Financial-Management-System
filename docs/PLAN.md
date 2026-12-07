@@ -48,3 +48,11 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Expose flat and tree reads to company admins and finance members. Restrict account writes to company admins.
 - Enforce header, type, cycle, and depth rules when adding or moving accounts. Protect system accounts and check for postings before changing a code or type or deleting an account.
 - Audit account changes in their transactions and verify hierarchy, roles, tenant isolation, deletion, and deactivation against PostgreSQL.
+
+## Step 9. Platform admin and company review
+
+- Create or promote platform admins through the operator CLI. Check the live platform flag on platform routes.
+- List registrations with a status filter and show company metadata and membership counts.
+- Approve pending registrations into trial or active, or reject them with a reason. Email the original applicant and keep rejected registrations in history.
+- Suspend and reactivate companies. Enforce the new status on the next protected company request.
+- Audit platform reads and writes and expose cross-company audit history to platform admins.

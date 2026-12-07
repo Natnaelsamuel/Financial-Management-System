@@ -30,6 +30,7 @@ type CompanyCompany struct {
 	CreatedAt                 pgtype.Timestamptz
 	UpdatedAt                 pgtype.Timestamptz
 	AccountingSetupFields     int32
+	StatusBeforeSuspension    pgtype.Text
 }
 
 type CompanyInvitation struct {

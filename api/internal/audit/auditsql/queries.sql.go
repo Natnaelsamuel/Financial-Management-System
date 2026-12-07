@@ -63,7 +63,7 @@ const listLogs = `-- name: ListLogs :many
 SELECT id, company_id, occurred_at, actor_user_id, actor_email, actor_role, actor_is_platform,
        action, entity_type, entity_id, before, after, COALESCE(host(ip), '')::text AS ip, user_agent, request_id
 FROM audit.audit_logs
-WHERE company_id = $1::uuid
+WHERE ($1::uuid IS NULL OR company_id = $1)
   AND ($2::uuid IS NULL OR actor_user_id = $2)
   AND ($3::uuid IS NULL OR actor_user_id = $3)
   AND ($4::text IS NULL OR action = $4)
@@ -76,7 +76,7 @@ LIMIT $10::integer OFFSET $9::bigint
 `
 
 type ListLogsParams struct {
-	CompanyID      uuid.UUID
+	CompanyID      pgtype.UUID
 	VisibleActorID pgtype.UUID
 	UserID         pgtype.UUID
 	Action         pgtype.Text

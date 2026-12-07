@@ -4,6 +4,30 @@ INSERT INTO company.companies (
 ) VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
+-- name: ListPlatformCompanies :many
+SELECT * FROM company.companies
+WHERE (sqlc.narg(status)::text IS NULL OR status = sqlc.narg(status))
+ORDER BY created_at, id
+LIMIT sqlc.arg(page_size)::integer OFFSET sqlc.arg(page_offset)::bigint;
+
+-- name: GetPlatformCompany :one
+SELECT * FROM company.companies WHERE id = $1;
+
+-- name: PlatformMemberCounts :one
+SELECT count(*) AS member_count, count(*) FILTER (WHERE status = 'active') AS active_member_count
+FROM company.memberships WHERE company_id = $1;
+
+-- name: CompanyApplicant :one
+SELECT user_id FROM company.memberships WHERE company_id = $1 ORDER BY created_at, id LIMIT 1;
+
+-- name: LockPlatformCompany :one
+SELECT c.* FROM company.lock_platform_company(sqlc.arg(company_id)::uuid) c;
+
+-- name: SetPlatformCompanyStatus :one
+SELECT c.* FROM company.set_platform_company_status(
+    sqlc.arg(company_id)::uuid, sqlc.arg(status)::text, sqlc.narg(reason)::text
+) c;
+
 -- name: CreateInitialMembership :exec
 INSERT INTO company.memberships (company_id, user_id, role)
 VALUES ($1, $2, 'admin');

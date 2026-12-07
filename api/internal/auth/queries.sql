@@ -4,6 +4,16 @@ VALUES ($1, $2, $3)
 ON CONFLICT (email) DO NOTHING
 RETURNING *;
 
+-- name: CreatePlatformUser :one
+INSERT INTO auth.users (email, password_hash, name, is_platform_admin, email_verified_at)
+VALUES ($1, $2, $3, true, clock_timestamp())
+ON CONFLICT (email) DO NOTHING
+RETURNING *;
+
+-- name: PromotePlatformUser :one
+UPDATE auth.users SET is_platform_admin = true, updated_at = clock_timestamp()
+WHERE id = $1 RETURNING *;
+
 -- name: LockUserByEmail :one
 SELECT * FROM auth.users WHERE email = $1 FOR UPDATE;
 

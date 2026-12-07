@@ -20,6 +20,8 @@ type Actor struct {
 	IsPlatform bool
 }
 
+const PlatformAdminRole = "platform_admin"
+
 type actorKey struct{}
 
 func WithActor(ctx context.Context, actor Actor) context.Context {

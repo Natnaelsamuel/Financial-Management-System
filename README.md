@@ -64,6 +64,29 @@ Select a trial or active company as an admin in Swagger. Set `X-CSRF-Protection`
 4. Deactivate and reactivate the child using `POST /api/v1/accounts/{id}/deactivate` and `POST /api/v1/accounts/{id}/reactivate`. `DELETE /api/v1/accounts/{id}` removes an unused leaf account. An account with children or postings is deactivated, and system accounts are protected.
 5. Call `GET /api/v1/audit-logs?entity_type=account` to check the account changes. Finance members can read accounts. The API restricts writes to company admins.
 
+### Review company registrations as a platform admin
+
+Run `COMPANY_APPROVAL_REQUIRED=true make up` from the project root to put new registrations in the approval queue. To create a local platform admin, run the following from Git Bash with the default Compose database settings.
+
+```bash
+cd api
+read -rsp 'Platform admin password: ' platform_password
+printf '\n'
+printf '%s\n' "$platform_password" | \
+  PLATFORM_ADMIN_DATABASE_URL='postgres://fin_owner:local-owner@127.0.0.1:5433/financial_management?sslmode=disable' \
+  go run ./cmd/create-platform-admin -email staff@example.test -name 'Platform Admin' -password-stdin
+unset platform_password
+cd ..
+```
+
+Use a password of 10 to 128 characters. The CLI creates an email-verified account. To promote an existing active, email-verified user, run the command with the same database environment variable and `-email` only. The user keeps their current credentials. Set `PLATFORM_ADMIN_DATABASE_URL` to match your database if you override the Compose defaults.
+
+1. Register a company as a regular user. Select it and check that `GET /api/v1/company/setup-status` returns `403` with `company_pending_approval`.
+2. Sign in as the platform admin in a separate browser session. Call `GET /api/v1/platform/companies?status=pending_approval` and open a company with `GET /api/v1/platform/companies/{id}` to see its registration details and member counts.
+3. Set `X-CSRF-Protection` to `1` on platform POST requests. Send `{"status":"trial"}` or `{"status":"active"}` to `POST /api/v1/platform/companies/{id}/approve`. To reject another registration, send `{"reason":"Provide a current TIN certificate"}` to `POST /api/v1/platform/companies/{id}/reject`. Check Mailpit for the review emails. A failed email delivery returns `503` and leaves the status pending. Rejected applicants can submit a fresh registration.
+4. Use the `/suspend` and `/reactivate` POST routes on an approved company. Members get `company_suspended` on protected company requests until reactivation restores the prior `trial` or `active` status. Platform admins can still open the company’s details.
+5. Call `GET /api/v1/platform/audit-logs` to see cross-company and global audit history. Use `company_id` to filter by company. Review and status events have `actor_is_platform` set to `true`.
+
 ## Run checks
 
 Install Go 1.27.1, Node.js 24 with npm, and golangci-lint 2.15.0. Install the frontend dependencies and Playwright Chromium once per checkout.

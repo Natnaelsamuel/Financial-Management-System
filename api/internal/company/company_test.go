@@ -171,6 +171,11 @@ func testRouter(pool *db.Pool, approvalRequired bool) (http.Handler, *auth.Servi
 
 func testRouterWithSignup(pool *db.Pool, approvalRequired, signupEnabled bool) (http.Handler, *auth.Service, captureMail) {
 	mail := make(captureMail, 4)
+	router, service := testRouterWithMail(pool, approvalRequired, signupEnabled, mail)
+	return router, service, mail
+}
+
+func testRouterWithMail(pool *db.Pool, approvalRequired, signupEnabled bool, mail email.Sender) (http.Handler, *auth.Service) {
 	logger := slog.New(slog.DiscardHandler)
 	companies := NewService(pool, approvalRequired)
 	service := auth.NewService(pool, []byte("test-signing-key-for-company-endpoints"), signupEnabled, mail, companies)
@@ -179,8 +184,10 @@ func testRouterWithSignup(pool *db.Pool, approvalRequired, signupEnabled bool) (
 	sessions.Register(router)
 	handler := NewHandler(companies, sessions, service, mail, logger)
 	handler.Register(router)
-	handler.RegisterAudit(router, audit.NewHandler(pool, logger))
-	return router, service, mail
+	logs := audit.NewHandler(pool, logger)
+	handler.RegisterAudit(router, logs)
+	handler.RegisterPlatform(router, logs)
+	return router, service
 }
 
 const password = "Initial password 123"

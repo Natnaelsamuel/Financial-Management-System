@@ -55,6 +55,38 @@ func (q *Queries) CreateEmailToken(ctx context.Context, arg CreateEmailTokenPara
 	return id, err
 }
 
+const createPlatformUser = `-- name: CreatePlatformUser :one
+INSERT INTO auth.users (email, password_hash, name, is_platform_admin, email_verified_at)
+VALUES ($1, $2, $3, true, clock_timestamp())
+ON CONFLICT (email) DO NOTHING
+RETURNING id, email, password_hash, name, is_active, is_platform_admin, email_verified_at, failed_login_count, locked_until, created_at, updated_at
+`
+
+type CreatePlatformUserParams struct {
+	Email        string
+	PasswordHash string
+	Name         string
+}
+
+func (q *Queries) CreatePlatformUser(ctx context.Context, arg CreatePlatformUserParams) (AuthUser, error) {
+	row := q.db.QueryRow(ctx, createPlatformUser, arg.Email, arg.PasswordHash, arg.Name)
+	var i AuthUser
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Name,
+		&i.IsActive,
+		&i.IsPlatformAdmin,
+		&i.EmailVerifiedAt,
+		&i.FailedLoginCount,
+		&i.LockedUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const createRefreshToken = `-- name: CreateRefreshToken :one
 INSERT INTO auth.refresh_tokens (user_id, family_id, token_hash, expires_at, user_agent, ip, created_at, active_company_id)
 VALUES ($1, $2, $3, $4, $5, NULLIF($6::text, '')::inet, $7, $8)
@@ -284,6 +316,30 @@ SELECT id, email, password_hash, name, is_active, is_platform_admin, email_verif
 
 func (q *Queries) LockUserByEmail(ctx context.Context, email string) (AuthUser, error) {
 	row := q.db.QueryRow(ctx, lockUserByEmail, email)
+	var i AuthUser
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Name,
+		&i.IsActive,
+		&i.IsPlatformAdmin,
+		&i.EmailVerifiedAt,
+		&i.FailedLoginCount,
+		&i.LockedUntil,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const promotePlatformUser = `-- name: PromotePlatformUser :one
+UPDATE auth.users SET is_platform_admin = true, updated_at = clock_timestamp()
+WHERE id = $1 RETURNING id, email, password_hash, name, is_active, is_platform_admin, email_verified_at, failed_login_count, locked_until, created_at, updated_at
+`
+
+func (q *Queries) PromotePlatformUser(ctx context.Context, id uuid.UUID) (AuthUser, error) {
+	row := q.db.QueryRow(ctx, promotePlatformUser, id)
 	var i AuthUser
 	err := row.Scan(
 		&i.ID,

@@ -25,3 +25,9 @@ Pin ESLint 9 while Next.js's React, import, and JSX accessibility plugins declar
 ## Audit scope
 
 The audit table stores both company history and global account events. Company entries use the transaction's tenant scope and forced RLS. Auth events, including session switches, retain their account-level history with a null company ID. The company audit endpoint reads the company selected in the access token.
+
+## Platform administration
+
+Platform transactions use the verified user's ID and a transaction-local platform flag. Their RLS policies check the user's active, verified platform-admin record and require an empty tenant scope. They allow cross-company reads of company metadata, membership counts, and audit history. Guarded company functions lock and update status fields while the API role retains its existing column-level update privileges.
+
+The create-platform-admin CLI connects separately as `fin_owner`. Its audit rows identify the source as `platform_cli` and record the affected user's ID. HTTP platform actions record the authenticated staff user as the actor.

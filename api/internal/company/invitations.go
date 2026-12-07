@@ -25,7 +25,7 @@ const (
 	ErrInviteEmail       Error = "invitation_email_mismatch"
 	ErrInviteSignIn      Error = "invitation_sign_in_required"
 	ErrDuplicateMember   Error = "conflict"
-	ErrInviteMail        Error = "email_unavailable"
+	ErrCompanyMail       Error = "email_unavailable"
 )
 
 type Invitation struct {
@@ -89,7 +89,7 @@ func (s *Service) Invite(ctx context.Context, identity auth.Identity, sender ema
 			To: address, Subject: "Company invitation",
 			Body: "Submit this token to POST /api/v1/invitations/{token}/accept within seven days.\r\n\r\n" + token,
 		}); err != nil {
-			return ErrInviteMail
+			return ErrCompanyMail
 		}
 		return nil
 	})

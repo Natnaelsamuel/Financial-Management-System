@@ -166,8 +166,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status, message = http.StatusConflict, "Sign in with the invited account to accept this invitation"
 		case ErrDuplicateMember:
 			status, message = http.StatusConflict, "This account already has a company membership"
-		case ErrInviteMail:
-			status, message = http.StatusServiceUnavailable, "Invitation email delivery is unavailable"
+		case ErrCompanyMail:
+			status, message = http.StatusServiceUnavailable, "Company email delivery is unavailable"
+		case ErrStatusConflict:
+			status, message = http.StatusConflict, "The company's current status does not allow this action"
 		}
 		if message != "" {
 			httpapi.WriteError(w, r, status, string(code), message)

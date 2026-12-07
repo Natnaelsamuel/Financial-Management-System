@@ -12,8 +12,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const companyApplicant = `-- name: CompanyApplicant :one
+SELECT user_id FROM company.memberships WHERE company_id = $1 ORDER BY created_at, id LIMIT 1
+`
+
+func (q *Queries) CompanyApplicant(ctx context.Context, companyID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, companyApplicant, companyID)
+	var user_id uuid.UUID
+	err := row.Scan(&user_id)
+	return user_id, err
+}
+
 const companyForMember = `-- name: CompanyForMember :one
-SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, m.role
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, m.role
 FROM company.companies c
 JOIN company.memberships m ON m.company_id = c.id
 WHERE c.id = $1 AND m.user_id = $2 AND m.status = 'active'
@@ -53,6 +64,7 @@ func (q *Queries) CompanyForMember(ctx context.Context, arg CompanyForMemberPara
 		&i.CompanyCompany.CreatedAt,
 		&i.CompanyCompany.UpdatedAt,
 		&i.CompanyCompany.AccountingSetupFields,
+		&i.CompanyCompany.StatusBeforeSuspension,
 		&i.Role,
 	)
 	return i, err
@@ -165,6 +177,39 @@ func (q *Queries) GetCompanyUser(ctx context.Context, arg GetCompanyUserParams) 
 		&i.Role,
 		&i.Status,
 		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getPlatformCompany = `-- name: GetPlatformCompany :one
+SELECT id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension FROM company.companies WHERE id = $1
+`
+
+func (q *Queries) GetPlatformCompany(ctx context.Context, id uuid.UUID) (CompanyCompany, error) {
+	row := q.db.QueryRow(ctx, getPlatformCompany, id)
+	var i CompanyCompany
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Tin,
+		&i.Address,
+		&i.ContactPhone,
+		&i.RegistrationNotes,
+		&i.BaseCurrency,
+		&i.FiscalYearStartMonth,
+		&i.CalendarType,
+		&i.AccountingMethod,
+		&i.Language,
+		&i.FinanceCanViewAllActivity,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectionReason,
+		&i.PlanID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AccountingSetupFields,
+		&i.StatusBeforeSuspension,
 	)
 	return i, err
 }
@@ -310,8 +355,63 @@ func (q *Queries) ListMyCompanies(ctx context.Context, arg ListMyCompaniesParams
 	return items, nil
 }
 
+const listPlatformCompanies = `-- name: ListPlatformCompanies :many
+SELECT id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension FROM company.companies
+WHERE ($1::text IS NULL OR status = $1)
+ORDER BY created_at, id
+LIMIT $3::integer OFFSET $2::bigint
+`
+
+type ListPlatformCompaniesParams struct {
+	Status     pgtype.Text
+	PageOffset int64
+	PageSize   int32
+}
+
+func (q *Queries) ListPlatformCompanies(ctx context.Context, arg ListPlatformCompaniesParams) ([]CompanyCompany, error) {
+	rows, err := q.db.Query(ctx, listPlatformCompanies, arg.Status, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CompanyCompany
+	for rows.Next() {
+		var i CompanyCompany
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Tin,
+			&i.Address,
+			&i.ContactPhone,
+			&i.RegistrationNotes,
+			&i.BaseCurrency,
+			&i.FiscalYearStartMonth,
+			&i.CalendarType,
+			&i.AccountingMethod,
+			&i.Language,
+			&i.FinanceCanViewAllActivity,
+			&i.Status,
+			&i.ReviewedBy,
+			&i.ReviewedAt,
+			&i.RejectionReason,
+			&i.PlanID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AccountingSetupFields,
+			&i.StatusBeforeSuspension,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCompanyForMember = `-- name: LockCompanyForMember :one
-SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, m.role
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, m.role
 FROM company.companies c
 JOIN company.memberships m ON m.company_id = c.id
 WHERE c.id = $1 AND m.user_id = $2 AND m.status = 'active'
@@ -352,6 +452,7 @@ func (q *Queries) LockCompanyForMember(ctx context.Context, arg LockCompanyForMe
 		&i.CompanyCompany.CreatedAt,
 		&i.CompanyCompany.UpdatedAt,
 		&i.CompanyCompany.AccountingSetupFields,
+		&i.CompanyCompany.StatusBeforeSuspension,
 		&i.Role,
 	)
 	return i, err
@@ -368,6 +469,39 @@ func (q *Queries) LockInvitationForAcceptance(ctx context.Context, tokenHash []b
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const lockPlatformCompany = `-- name: LockPlatformCompany :one
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension FROM company.lock_platform_company($1::uuid) c
+`
+
+func (q *Queries) LockPlatformCompany(ctx context.Context, companyID uuid.UUID) (CompanyCompany, error) {
+	row := q.db.QueryRow(ctx, lockPlatformCompany, companyID)
+	var i CompanyCompany
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Tin,
+		&i.Address,
+		&i.ContactPhone,
+		&i.RegistrationNotes,
+		&i.BaseCurrency,
+		&i.FiscalYearStartMonth,
+		&i.CalendarType,
+		&i.AccountingMethod,
+		&i.Language,
+		&i.FinanceCanViewAllActivity,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectionReason,
+		&i.PlanID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AccountingSetupFields,
+		&i.StatusBeforeSuspension,
+	)
+	return i, err
 }
 
 const markInvitationAccepted = `-- name: MarkInvitationAccepted :one
@@ -394,11 +528,28 @@ func (q *Queries) MarkInvitationAccepted(ctx context.Context, tokenHash []byte) 
 	return i, err
 }
 
+const platformMemberCounts = `-- name: PlatformMemberCounts :one
+SELECT count(*) AS member_count, count(*) FILTER (WHERE status = 'active') AS active_member_count
+FROM company.memberships WHERE company_id = $1
+`
+
+type PlatformMemberCountsRow struct {
+	MemberCount       int64
+	ActiveMemberCount int64
+}
+
+func (q *Queries) PlatformMemberCounts(ctx context.Context, companyID uuid.UUID) (PlatformMemberCountsRow, error) {
+	row := q.db.QueryRow(ctx, platformMemberCounts, companyID)
+	var i PlatformMemberCountsRow
+	err := row.Scan(&i.MemberCount, &i.ActiveMemberCount)
+	return i, err
+}
+
 const registerCompany = `-- name: RegisterCompany :one
 INSERT INTO company.companies (
     id, name, tin, address, contact_phone, registration_notes, status
 ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields
+RETURNING id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension
 `
 
 type RegisterCompanyParams struct {
@@ -443,6 +594,7 @@ func (q *Queries) RegisterCompany(ctx context.Context, arg RegisterCompanyParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AccountingSetupFields,
+		&i.StatusBeforeSuspension,
 	)
 	return i, err
 }
@@ -508,6 +660,47 @@ func (q *Queries) SetInvitationProof(ctx context.Context, digest []byte) error {
 	return err
 }
 
+const setPlatformCompanyStatus = `-- name: SetPlatformCompanyStatus :one
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension FROM company.set_platform_company_status(
+    $1::uuid, $2::text, $3::text
+) c
+`
+
+type SetPlatformCompanyStatusParams struct {
+	CompanyID uuid.UUID
+	Status    string
+	Reason    pgtype.Text
+}
+
+func (q *Queries) SetPlatformCompanyStatus(ctx context.Context, arg SetPlatformCompanyStatusParams) (CompanyCompany, error) {
+	row := q.db.QueryRow(ctx, setPlatformCompanyStatus, arg.CompanyID, arg.Status, arg.Reason)
+	var i CompanyCompany
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Tin,
+		&i.Address,
+		&i.ContactPhone,
+		&i.RegistrationNotes,
+		&i.BaseCurrency,
+		&i.FiscalYearStartMonth,
+		&i.CalendarType,
+		&i.AccountingMethod,
+		&i.Language,
+		&i.FinanceCanViewAllActivity,
+		&i.Status,
+		&i.ReviewedBy,
+		&i.ReviewedAt,
+		&i.RejectionReason,
+		&i.PlanID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.AccountingSetupFields,
+		&i.StatusBeforeSuspension,
+	)
+	return i, err
+}
+
 const updateCompany = `-- name: UpdateCompany :one
 UPDATE company.companies c
 SET name = COALESCE($1, c.name),
@@ -528,7 +721,7 @@ WHERE c.id = $13 AND c.status IN ('trial', 'active')
       SELECT FROM company.memberships m
       WHERE m.company_id = c.id AND m.user_id = $14 AND m.status = 'active' AND m.role = 'admin'
   )
-RETURNING c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields
+RETURNING c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension
 `
 
 type UpdateCompanyParams struct {
@@ -587,6 +780,7 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (C
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.AccountingSetupFields,
+		&i.StatusBeforeSuspension,
 	)
 	return i, err
 }
