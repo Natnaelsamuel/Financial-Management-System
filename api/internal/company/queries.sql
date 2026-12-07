@@ -104,6 +104,11 @@ RETURNING *;
 -- name: GetCompanyInvitation :one
 SELECT * FROM company.invitations WHERE company_id = $1 AND id = $2;
 
+-- name: ListOpenInvitations :many
+SELECT * FROM company.invitations
+WHERE company_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL
+ORDER BY expires_at DESC, id DESC LIMIT sqlc.arg(page_size)::integer OFFSET sqlc.arg(page_offset)::bigint;
+
 -- name: RevokeInvitation :one
 UPDATE company.invitations SET revoked_at = clock_timestamp()
 WHERE company_id = $1 AND id = $2 AND accepted_at IS NULL AND revoked_at IS NULL RETURNING *;

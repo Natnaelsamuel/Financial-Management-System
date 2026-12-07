@@ -17,13 +17,13 @@ func validateParent(ctx context.Context, q *accountingsql.Queries, account Accou
 	}
 	parent, err := getAccount(ctx, q, account.CompanyID, *account.ParentID)
 	if errors.Is(err, errAccountNotFound) {
-		return problem("validation_failed", "Parent account must exist in the selected company")
+		return fieldProblem("validation_failed", "Parent account must exist in the selected company", "parent_id")
 	}
 	if err != nil {
 		return err
 	}
-	if parent.IsPostable || parent.Type != account.Type {
-		return problem("conflict", "Parent must be a header account of the same type")
+	if err := validateParentType(parent, account); err != nil {
+		return err
 	}
 	ancestors, err := q.AccountAncestors(ctx, accountingsql.AccountAncestorsParams{
 		CompanyID: account.CompanyID, ID: parent.ID, MovingID: account.ID,
@@ -32,10 +32,17 @@ func validateParent(ctx context.Context, q *accountingsql.Queries, account Accou
 		return err
 	}
 	if ancestors.Cycle {
-		return problem("conflict", "Parent would create an account cycle")
+		return fieldProblem("conflict", "Parent would create an account cycle", "parent_id")
 	}
 	if ancestors.Depth+height > maxDepth {
-		return problem("conflict", "Accounts may be nested up to five levels")
+		return fieldProblem("conflict", "Accounts may be nested up to five levels", "parent_id")
+	}
+	return nil
+}
+
+func validateParentType(parent, account Account) error {
+	if parent.IsPostable || parent.Type != account.Type {
+		return fieldProblem("conflict", "Parent must be a header account of the same type", "parent_id")
 	}
 	return nil
 }
@@ -43,7 +50,7 @@ func validateParent(ctx context.Context, q *accountingsql.Queries, account Accou
 func (s *Service) validateUpdate(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, before, after Account) error {
 	typeChanged := before.Type != after.Type
 	if before.IsSystem && typeChanged {
-		return problem("conflict", "System accounts cannot be retyped")
+		return fieldProblem("conflict", "System accounts cannot be retyped", "type")
 	}
 	if typeChanged || before.Code != after.Code {
 		posted, err := s.postings.HasPostings(ctx, tx, before.CompanyID, before.ID)
@@ -60,7 +67,11 @@ func (s *Service) validateUpdate(ctx context.Context, tx pgx.Tx, q *accountingsq
 			return err
 		}
 		if children {
-			return problem("conflict", "Accounts with children must remain headers of the same type")
+			field := "is_postable"
+			if typeChanged {
+				field = "type"
+			}
+			return fieldProblem("conflict", "Accounts with children must remain headers of the same type", field)
 		}
 	}
 	// A supplied parent is decoded into a new pointer. Compare the IDs to avoid

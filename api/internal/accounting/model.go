@@ -87,21 +87,21 @@ var (
 
 func validate(a Account) error {
 	if !codePattern.MatchString(a.Code) {
-		return problem("validation_failed", "Code must contain 1 to 20 ASCII letters or digits")
+		return fieldProblem("validation_failed", "Code must contain 1 to 20 ASCII letters or digits", "code")
 	}
 	if a.Name == "" || utf8.RuneCountInString(a.Name) > 200 || strings.ContainsRune(a.Name, 0) {
-		return problem("validation_failed", "Name must contain 1 to 200 characters")
+		return fieldProblem("validation_failed", "Name must contain 1 to 200 characters", "name")
 	}
 	switch a.Type {
 	case "asset", "liability", "equity", "revenue", "expense":
 	default:
-		return problem("validation_failed", "Provide a valid account type")
+		return fieldProblem("validation_failed", "Provide a valid account type", "type")
 	}
 	if a.Subtype != nil && !subtypePattern.MatchString(*a.Subtype) {
-		return problem("validation_failed", "Subtype must start with a lowercase letter and contain up to 64 lowercase letters, digits, or underscores")
+		return fieldProblem("validation_failed", "Subtype must start with a lowercase letter and contain up to 64 lowercase letters, digits, or underscores", "subtype")
 	}
 	if a.ParentID != nil && *a.ParentID == uuid.Nil {
-		return problem("validation_failed", "Provide a valid parent account ID")
+		return fieldProblem("validation_failed", "Provide a valid parent account ID", "parent_id")
 	}
 	return nil
 }

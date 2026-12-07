@@ -39,6 +39,33 @@ type Invitation struct {
 	RevokedAt  *time.Time `json:"revoked_at"`
 }
 
+type InvitationPage struct {
+	Items    []Invitation `json:"items"`
+	Page     int32        `json:"page"`
+	PageSize int32        `json:"page_size"`
+}
+
+func (s *Service) Invitations(ctx context.Context, identity auth.Identity, page, size int32) (InvitationPage, error) {
+	result := InvitationPage{Items: []Invitation{}, Page: page, PageSize: size}
+	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+		q := companysql.New(tx)
+		if err := requireAdmin(ctx, q, identity); err != nil {
+			return err
+		}
+		rows, err := q.ListOpenInvitations(ctx, companysql.ListOpenInvitationsParams{
+			CompanyID: identity.CompanyID, PageSize: size, PageOffset: int64(page-1) * int64(size),
+		})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			result.Items = append(result.Items, invitationFrom(row))
+		}
+		return nil
+	})
+	return result, err
+}
+
 func invitationFrom(row companysql.CompanyInvitation) Invitation {
 	return Invitation{
 		ID: row.ID, CompanyID: row.CompanyID, Email: row.Email, Role: row.Role, InvitedBy: row.InvitedBy,

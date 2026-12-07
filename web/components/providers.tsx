@@ -39,7 +39,11 @@ export function Providers({ children }: { children: ReactNode }) {
     () =>
       new QueryClient({
         defaultOptions: { queries: { staleTime: 30_000, retry: false } },
-        mutationCache: new MutationCache({ onError: notifyError }),
+        mutationCache: new MutationCache({
+          onError: (error, _variables, _result, mutation) => {
+            if (!mutation.meta?.inlineError) notifyError(error);
+          },
+        }),
         queryCache: new QueryCache({
           onError: (error) => {
             if (!(error instanceof ApiError && error.status === 401))

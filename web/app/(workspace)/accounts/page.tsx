@@ -1,5 +1,5 @@
-import { AccountsDirectory } from "@/components/directory";
+import { Accounts } from "@/components/accounts";
 
 export default function AccountsPage() {
-  return <AccountsDirectory />;
+  return <Accounts />;
 }

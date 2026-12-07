@@ -41,6 +41,47 @@ func (q *Queries) AccountAncestors(ctx context.Context, arg AccountAncestorsPara
 	return i, err
 }
 
+const chartAccounts = `-- name: ChartAccounts :many
+SELECT id, code, type, parent_id, is_postable, is_active
+FROM accounting.accounts WHERE company_id = $1
+`
+
+type ChartAccountsRow struct {
+	ID         uuid.UUID
+	Code       string
+	Type       string
+	ParentID   *uuid.UUID
+	IsPostable bool
+	IsActive   bool
+}
+
+func (q *Queries) ChartAccounts(ctx context.Context, companyID uuid.UUID) ([]ChartAccountsRow, error) {
+	rows, err := q.db.Query(ctx, chartAccounts, companyID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChartAccountsRow
+	for rows.Next() {
+		var i ChartAccountsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Type,
+			&i.ParentID,
+			&i.IsPostable,
+			&i.IsActive,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const createAccount = `-- name: CreateAccount :one
 INSERT INTO accounting.accounts (company_id, code, name, type, subtype, parent_id, is_postable)
 VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, company_id, code, name, type, subtype, parent_id, normal_balance, is_postable, is_active, is_system, created_at, updated_at

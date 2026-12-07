@@ -20,7 +20,11 @@ Open the web app at `http://localhost:3000`. Create an account, open the verific
 
 The web app sends API requests to `/api/v1` on the same origin. Next.js rewrites them to Go. If you run Next.js directly, set `API_PROXY_TARGET` to the API origin when starting it. Compose configures the target automatically. Set `WEB_PUBLIC_URL` for the Go API if verification and password reset links need a different browser-facing origin. Sign in again after upgrading from a version that set cookies only under `/api/v1`.
 
-The workspace shows the chart of accounts, audit log, team, and company settings according to your role. The platform workspace shows company registrations and cross-company audit history. These data views are read-only in this release. Company registration and account flows work directly in the app. Use Swagger for administrative updates.
+The platform workspace opens on the approval queue. Review a registration to approve or reject it, or filter the list by status to suspend or reactivate a company. Once approved, the company admin opens the setup wizard, saves the profile and accounting preferences, and applies a starter template or imports a chart.
+
+Company admins can edit settings, manage members and invitations, and maintain the chart from the workspace. Finance members can browse the chart and see the audit entries they are allowed to view. Use the audit log filters and **View changes** to compare before and after values.
+
+CSV import accepts up to 500 accounts and 256 KiB per file. Use UTF-8 with `code`, `name`, and `type` as headings. Optional headings are `subtype`, `parent_code`, and `is_postable`. Set `is_postable` to `false` on header accounts. A parent can appear anywhere in the file or already exist in the company chart. The preview shows row errors and warnings. A confirmation runs validation again and inserts the entire batch only if every row passes.
 
 The sign-in screen uses an [architectural photograph from Unsplash](https://images.unsplash.com/photo-1487958449943-2429e8be8625).
 

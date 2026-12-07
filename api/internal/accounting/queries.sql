@@ -6,6 +6,10 @@ SELECT * FROM accounting.accounts
 WHERE company_id = $1 ORDER BY code
 LIMIT sqlc.arg(page_size)::integer OFFSET sqlc.arg(page_offset)::bigint;
 
+-- name: ChartAccounts :many
+SELECT id, code, type, parent_id, is_postable, is_active
+FROM accounting.accounts WHERE company_id = $1;
+
 -- name: ListAccountTree :many
 WITH RECURSIVE roots AS (
     SELECT a.id, a.company_id FROM accounting.accounts a WHERE a.company_id = $1 AND a.parent_id IS NULL

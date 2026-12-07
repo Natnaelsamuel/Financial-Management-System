@@ -1,5 +1,5 @@
-import { CompanySettings } from "@/components/workspace-pages";
+import { EditableCompanySettings } from "@/components/company-setup";
 
 export default function CompanySettingsPage() {
-  return <CompanySettings />;
+  return <EditableCompanySettings />;
 }

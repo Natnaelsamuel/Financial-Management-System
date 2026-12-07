@@ -64,3 +64,10 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Provide sign-up, sign-in, verification, password recovery, company registration, and company status pages.
 - Add a role-aware workspace shell and company switcher. Centralize English UI text and Gregorian date formatting.
 - Exercise authentication, session renewal, workspace protection, and email links in Playwright against the local API and Mailpit.
+
+## Step 11. Frontend features
+
+- Guide approved company admins through profile, accounting preferences, and chart setup.
+- Add account hierarchy editing and lifecycle controls, starter templates, and a CSV preview with row-level errors and warnings.
+- Expose member and invitation management, company settings, and audit filters with before and after values.
+- Use the platform queue to review registrations and change company status. Test the workflow from signup through setup and audit in Playwright.

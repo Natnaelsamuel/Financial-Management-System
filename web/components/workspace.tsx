@@ -87,10 +87,13 @@ function workspaceRedirect(path: string, data: WorkspaceData) {
   if (path === routes.register) return null;
   if (companyBlocked(data.company))
     return path === routes.approval ? null : routes.approval;
-  if (path === routes.approval || (!data.company && path !== routes.dashboard))
-    return routes.dashboard;
+  if (!data.company && path !== routes.dashboard) return routes.dashboard;
+  if (path === routes.approval)
+    return data.role === "admin" ? routes.setup : routes.dashboard;
   if (
-    (path === routes.team || path === routes.settings) &&
+    (path === routes.team ||
+      path === routes.settings ||
+      path === routes.setup) &&
     data.role !== "admin"
   )
     return routes.dashboard;
@@ -120,6 +123,7 @@ const memberNavigation = [
 const adminNavigation = [
   ...memberNavigation,
   { href: routes.team, label: text.nav.team, icon: Users },
+  { href: routes.setup, label: text.features.setup, icon: ClipboardList },
   { href: routes.settings, label: text.nav.settings, icon: Settings },
 ];
 const platformNavigation = [

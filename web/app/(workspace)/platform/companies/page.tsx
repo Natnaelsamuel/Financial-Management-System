@@ -1,5 +1,5 @@
-import { PlatformDirectory } from "@/components/directory";
+import { PlatformCompanies } from "@/components/platform-companies";
 
 export default function PlatformCompaniesPage() {
-  return <PlatformDirectory />;
+  return <PlatformCompanies />;
 }

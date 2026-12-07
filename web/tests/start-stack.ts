@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { staffCredentials } from "./fixtures";
 
 export default function startStack() {
   const root = resolve(__dirname, "../..");
@@ -52,6 +53,36 @@ export default function startStack() {
   if (started.error || started.status !== 0) {
     stop();
     throw started.error ?? new Error("Could not start the browser test stack");
+  }
+  const staff = spawnSync(
+    "go",
+    [
+      "run",
+      "-buildvcs=false",
+      "./cmd/create-platform-admin",
+      "-email",
+      staffCredentials.email,
+      "-name",
+      "Platform Reviewer",
+      "-password-stdin",
+    ],
+    {
+      cwd: resolve(root, "api"),
+      env: {
+        ...process.env,
+        PLATFORM_ADMIN_DATABASE_URL:
+          "postgres://fin_owner:e2e-owner@127.0.0.1:15433/financial_management_e2e?sslmode=disable",
+      },
+      input: `${staffCredentials.password}\n`,
+      stdio: ["pipe", "inherit", "inherit"],
+      timeout: 120_000,
+    },
+  );
+  if (staff.error || staff.status !== 0) {
+    stop();
+    throw (
+      staff.error ?? new Error("Could not provision the test platform admin")
+    );
   }
   return stop;
 }

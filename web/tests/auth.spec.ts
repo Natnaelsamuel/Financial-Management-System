@@ -1,55 +1,5 @@
-import {
-  expect,
-  test,
-  type APIRequestContext,
-  type Page,
-} from "@playwright/test";
-
-const mailbox = "http://127.0.0.1:18125/api/v1";
-
-async function mailLink(
-  request: APIRequestContext,
-  address: string,
-  subject: string,
-  path: string,
-) {
-  let url: string | undefined;
-  await expect
-    .poll(
-      async () => {
-        const inbox = await request.get(`${mailbox}/messages`);
-        const { messages } = (await inbox.json()) as {
-          messages: {
-            ID: string;
-            Subject: string;
-            To: { Address: string }[];
-          }[];
-        };
-        const message = messages.find(
-          (item) =>
-            item.Subject === subject &&
-            item.To.some((to) => to.Address === address),
-        );
-        if (!message) return false;
-        const full = await request.get(`${mailbox}/message/${message.ID}`);
-        const { Text } = (await full.json()) as { Text: string };
-        url = Text.split(/\s+/).find((value) =>
-          value.startsWith(`http://127.0.0.1:3100${path}#token=`),
-        );
-        return Boolean(url);
-      },
-      { timeout: 20_000 },
-    )
-    .toBe(true);
-  if (!url) throw new Error("Expected email link was missing");
-  return url;
-}
-
-async function signIn(page: Page, email: string, password: string) {
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-}
+import { expect, test } from "@playwright/test";
+import { mailLink, signIn } from "./fixtures";
 
 test("protects workspace routes and persists both color themes", async ({
   page,

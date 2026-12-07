@@ -355,6 +355,48 @@ func (q *Queries) ListMyCompanies(ctx context.Context, arg ListMyCompaniesParams
 	return items, nil
 }
 
+const listOpenInvitations = `-- name: ListOpenInvitations :many
+SELECT id, company_id, email, role, token_hash, invited_by, expires_at, accepted_at, revoked_at FROM company.invitations
+WHERE company_id = $1 AND accepted_at IS NULL AND revoked_at IS NULL
+ORDER BY expires_at DESC, id DESC LIMIT $3::integer OFFSET $2::bigint
+`
+
+type ListOpenInvitationsParams struct {
+	CompanyID  uuid.UUID
+	PageOffset int64
+	PageSize   int32
+}
+
+func (q *Queries) ListOpenInvitations(ctx context.Context, arg ListOpenInvitationsParams) ([]CompanyInvitation, error) {
+	rows, err := q.db.Query(ctx, listOpenInvitations, arg.CompanyID, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CompanyInvitation
+	for rows.Next() {
+		var i CompanyInvitation
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.Email,
+			&i.Role,
+			&i.TokenHash,
+			&i.InvitedBy,
+			&i.ExpiresAt,
+			&i.AcceptedAt,
+			&i.RevokedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlatformCompanies = `-- name: ListPlatformCompanies :many
 SELECT id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension FROM company.companies
 WHERE ($1::text IS NULL OR status = $1)

@@ -28,6 +28,7 @@ export type Company = {
   finance_can_view_all_activity: boolean;
   status: CompanyStatus;
   rejection_reason: string | null;
+  reviewed_at: string | null;
   created_at: string;
 };
 
@@ -35,14 +36,46 @@ export type Registration = Pick<
   Company,
   "name" | "tin" | "address" | "contact_phone" | "registration_notes"
 >;
-export type Account = {
-  id: string;
+export type AccountInput = {
   code: string;
   name: string;
   type: "asset" | "liability" | "equity" | "revenue" | "expense";
-  normal_balance: "debit" | "credit";
+  subtype: string | null;
+  parent_id: string | null;
   is_postable: boolean;
+};
+export type Account = AccountInput & {
+  id: string;
+  normal_balance: "debit" | "credit";
   is_active: boolean;
+  is_system: boolean;
+};
+export type AccountNode = Account & { children: AccountNode[] };
+export type Template = { key: string; name: string; account_count: number };
+export type ImportRow = {
+  line: number;
+  code: string;
+  name: string;
+  errors: string[];
+  warnings: string[];
+};
+export type ImportReport = {
+  rows: ImportRow[];
+  can_import: boolean;
+  imported: number;
+};
+export type Settings = Registration &
+  Pick<
+    Company,
+    | "base_currency"
+    | "fiscal_year_start_month"
+    | "calendar_type"
+    | "accounting_method"
+    | "finance_can_view_all_activity"
+  >;
+export type SetupStatus = {
+  complete: boolean;
+  steps: { company_details: boolean; accounting_settings: boolean };
 };
 
 export type TeamMember = {
@@ -52,6 +85,20 @@ export type TeamMember = {
   role: Role;
   status: "active" | "disabled";
 };
+export type Invitation = {
+  id: string;
+  email: string;
+  role: Role;
+  expires_at: string;
+};
+export type CompanyReview = Company & {
+  member_count: number;
+  active_member_count: number;
+};
+export type ReviewChange =
+  | { action: "approve"; status: "trial" | "active" }
+  | { action: "reject"; reason: string }
+  | { action: "suspend" | "reactivate" };
 export type AuditEntry = {
   id: string;
   company_id: string | null;
@@ -59,7 +106,22 @@ export type AuditEntry = {
   entity_type: string;
   actor_email: string;
   occurred_at: string;
+  entity_id: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
 };
+export type AuditFilters = Partial<
+  Record<
+    | "user_id"
+    | "action"
+    | "entity_type"
+    | "entity_id"
+    | "from"
+    | "to"
+    | "company_id",
+    string
+  >
+>;
 
 export type Page<T> = { items: T[]; page: number; page_size: number };
 
@@ -68,13 +130,15 @@ export class ApiError extends Error {
     public status: number,
     public code: string,
     public requestId?: string,
+    public apiMessage?: string,
+    public details: { field?: string; message?: string }[] = [],
   ) {
     super(code);
   }
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST";
+  method?: "GET" | "POST" | "PATCH" | "DELETE";
   body?: object;
   signal?: AbortSignal;
 };
@@ -84,7 +148,7 @@ async function send<T>(
   { method = "GET", body, signal }: RequestOptions = {},
 ): Promise<T> {
   const headers = new Headers({ Accept: "application/json" });
-  if (method === "POST") headers.set("X-CSRF-Protection", "1");
+  if (method !== "GET") headers.set("X-CSRF-Protection", "1");
   if (body) headers.set("Content-Type", "application/json");
   let response: Response;
   try {
@@ -102,7 +166,12 @@ async function send<T>(
   }
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as {
-      error?: { code?: string; request_id?: string };
+      error?: {
+        code?: string;
+        request_id?: string;
+        message?: string;
+        details?: { field?: string; message?: string }[];
+      };
     } | null;
     throw new ApiError(
       response.status,
@@ -111,6 +180,8 @@ async function send<T>(
       payload?.error?.request_id ??
         response.headers.get("X-Request-ID") ??
         undefined,
+      payload?.error?.message,
+      Array.isArray(payload?.error?.details) ? payload.error.details : [],
     );
   }
   return response.status === 204
@@ -156,10 +227,20 @@ async function authenticated<T>(path: string, options: RequestOptions = {}) {
   }
 }
 
-function paginated<T>(path: string, page: number, signal?: AbortSignal) {
-  return authenticated<Page<T>>(`${path}?page=${page}&page_size=25`, {
-    signal,
+function paginated<T>(
+  path: string,
+  page: number,
+  signal?: AbortSignal,
+  filters: Record<string, string | undefined> = {},
+  size = 25,
+) {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(size),
   });
+  for (const [name, value] of Object.entries(filters))
+    if (value) params.set(name, value);
+  return authenticated<Page<T>>(`${path}?${params}`, { signal });
 }
 
 export const api = {
@@ -214,14 +295,83 @@ export const api = {
     }),
   register: (body: Registration) =>
     authenticated<Company>("/companies", { method: "POST", body }),
+  settings: (body: Partial<Settings>) =>
+    authenticated<Company>("/company", { method: "PATCH", body }),
+  setupStatus: (signal?: AbortSignal) =>
+    authenticated<SetupStatus>("/company/setup-status", { signal }),
   accounts: (page: number, signal?: AbortSignal) =>
     paginated<Account>("/accounts", page, signal),
+  accountTree: (page: number, signal?: AbortSignal) =>
+    paginated<AccountNode>("/accounts", page, signal, { tree: "true" }),
+  async allAccounts(signal?: AbortSignal) {
+    const accounts: Account[] = [];
+    for (let page = 1; ; page++) {
+      const result = await paginated<Account>(
+        "/accounts",
+        page,
+        signal,
+        {},
+        100,
+      );
+      accounts.push(...result.items);
+      if (result.items.length < result.page_size) return accounts;
+    }
+  },
+  createAccount: (body: AccountInput) =>
+    authenticated<Account>("/accounts", { method: "POST", body }),
+  updateAccount: (id: string, body: AccountInput) =>
+    authenticated<Account>(`/accounts/${id}`, { method: "PATCH", body }),
+  changeAccountActivity: (id: string, active: boolean) =>
+    authenticated<Account>(
+      `/accounts/${id}/${active ? "reactivate" : "deactivate"}`,
+      { method: "POST" },
+    ),
+  deleteAccount: (id: string) =>
+    authenticated<void>(`/accounts/${id}`, { method: "DELETE" }),
+  templates: (signal?: AbortSignal) =>
+    authenticated<Template[]>("/account-templates", { signal }),
+  applyTemplate: (key: string) =>
+    authenticated<ImportReport>(
+      `/account-templates/${encodeURIComponent(key)}/apply`,
+      { method: "POST" },
+    ),
+  importPreview: (csv: string) =>
+    authenticated<ImportReport>("/accounts/import/preview", {
+      method: "POST",
+      body: { csv },
+    }),
+  importAccounts: (csv: string) =>
+    authenticated<ImportReport>("/accounts/import", {
+      method: "POST",
+      body: { csv },
+    }),
   team: (page: number, signal?: AbortSignal) =>
     paginated<TeamMember>("/company/users", page, signal),
-  audit: (page: number, signal?: AbortSignal) =>
-    paginated<AuditEntry>("/audit-logs", page, signal),
-  platformCompanies: (page: number, signal?: AbortSignal) =>
-    paginated<Company>("/platform/companies", page, signal),
-  platformAudit: (page: number, signal?: AbortSignal) =>
-    paginated<AuditEntry>("/platform/audit-logs", page, signal),
+  invitations: (page: number, signal?: AbortSignal) =>
+    paginated<Invitation>("/company/invitations", page, signal),
+  invite: (body: { email: string; role: Role }) =>
+    authenticated<Invitation>("/company/invitations", { method: "POST", body }),
+  updateMember: (id: string, body: { role?: Role; status?: "disabled" }) =>
+    authenticated<TeamMember>(`/company/users/${id}`, {
+      method: "PATCH",
+      body,
+    }),
+  revokeInvitation: (id: string) =>
+    authenticated<void>(`/company/invitations/${id}`, { method: "DELETE" }),
+  audit: (page: number, signal?: AbortSignal, filters?: AuditFilters) =>
+    paginated<AuditEntry>("/audit-logs", page, signal, filters),
+  platformCompanies: (
+    page: number,
+    signal?: AbortSignal,
+    status?: CompanyStatus,
+  ) => paginated<Company>("/platform/companies", page, signal, { status }),
+  platformCompany: (id: string, signal?: AbortSignal) =>
+    authenticated<CompanyReview>(`/platform/companies/${id}`, { signal }),
+  reviewCompany: (id: string, { action, ...body }: ReviewChange) =>
+    authenticated<Company>(`/platform/companies/${id}/${action}`, {
+      method: "POST",
+      body,
+    }),
+  platformAudit: (page: number, signal?: AbortSignal, filters?: AuditFilters) =>
+    paginated<AuditEntry>("/platform/audit-logs", page, signal, filters),
 };

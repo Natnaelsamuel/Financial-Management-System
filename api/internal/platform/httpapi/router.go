@@ -62,10 +62,17 @@ type apiError struct {
 }
 
 func WriteError(w http.ResponseWriter, r *http.Request, status int, code, message string) {
+	WriteErrorDetails(w, r, status, code, message, nil)
+}
+
+func WriteErrorDetails(w http.ResponseWriter, r *http.Request, status int, code, message string, details []map[string]any) {
+	if details == nil {
+		details = []map[string]any{}
+	}
 	WriteJSON(w, status, errorResponse{Error: apiError{
 		Code:      code,
 		Message:   message,
-		Details:   []map[string]any{},
+		Details:   details,
 		RequestID: requestID(r.Context()),
 	}})
 }

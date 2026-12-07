@@ -41,7 +41,14 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 		write.Post("/{id}/deactivate", h.setActive(false))
 		write.Post("/{id}/reactivate", h.setActive(true))
 		write.Delete("/{id}", h.delete)
+		write.Post("/import/preview", h.importCSV(false))
+		write.Post("/import", h.importCSV(true))
 	})
+	router.With(authenticate, requireTenantUser, companies.LoadMembership, companies.RequireUsableCompany, companies.RequireRole(company.Admin)).
+		Route("/api/v1/account-templates", func(r chi.Router) {
+			r.Get("/", h.templates)
+			r.With(auth.RequireCSRF).Post("/{key}/apply", h.applyTemplate)
+		})
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -163,7 +170,11 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		case "not_found":
 			status = http.StatusNotFound
 		}
-		httpapi.WriteError(w, r, status, issue.Code, issue.Message)
+		var details []map[string]any
+		if issue.Field != "" {
+			details = []map[string]any{{"field": issue.Field, "message": issue.Message}}
+		}
+		httpapi.WriteErrorDetails(w, r, status, issue.Code, issue.Message, details)
 		return
 	}
 	var access company.Error

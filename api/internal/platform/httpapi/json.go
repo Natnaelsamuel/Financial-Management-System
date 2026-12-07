@@ -8,7 +8,11 @@ import (
 )
 
 func DecodeJSON(w http.ResponseWriter, r *http.Request, value any) error {
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10))
+	return DecodeJSONLimit(w, r, value, 16<<10)
+}
+
+func DecodeJSONLimit(w http.ResponseWriter, r *http.Request, value any, limit int64) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(value); err != nil {
 		return err

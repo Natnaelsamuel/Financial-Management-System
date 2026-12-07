@@ -1,5 +1,5 @@
-import { AuditDirectory } from "@/components/directory";
+import { AuditLog } from "@/components/audit-log";
 
 export default function AuditPage() {
-  return <AuditDirectory />;
+  return <AuditLog />;
 }

@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 export function StatusBadge({
   status,
 }: {
-  status: CompanyStatus | "disabled";
+  status: CompanyStatus | "disabled" | "inactive";
 }) {
   return (
     <span
@@ -42,7 +42,7 @@ export function StatusBadge({
           ? "bg-accent text-accent-foreground"
           : status === "pending_approval"
             ? "bg-warning text-warning-foreground"
-            : status === "disabled"
+            : status === "disabled" || status === "inactive"
               ? "bg-muted text-muted-foreground"
               : "bg-danger text-destructive",
       )}
@@ -371,46 +371,5 @@ export function RegisterCompany() {
         </Button>
       </form>
     </div>
-  );
-}
-
-export function CompanySettings() {
-  const { company } = useWorkspace();
-  if (!company) return null;
-  const fields = [
-    { label: text.companyName, value: company.name },
-    { label: text.tin, value: company.tin },
-    { label: text.address, value: company.address },
-    { label: text.contactPhone, value: company.contact_phone },
-    { label: text.currency, value: company.base_currency },
-    {
-      label: text.fiscalYear,
-      value: formatMonth(company.fiscal_year_start_month),
-    },
-    {
-      label: text.accountingMethod,
-      value: text.methods[company.accounting_method],
-    },
-    { label: text.calendar, value: text.calendars[company.calendar_type] },
-  ];
-  return (
-    <>
-      <PageHeading
-        title={text.nav.settings}
-        description={text.directory.settingsDescription}
-      />
-      <dl className="grid gap-x-8 gap-y-6 rounded-xl border border-border bg-card p-6 sm:grid-cols-2 sm:p-8">
-        {fields.map(({ label, value }) => (
-          <div key={label}>
-            <dt className="text-xs font-medium text-muted-foreground">
-              {label}
-            </dt>
-            <dd className="mt-1 text-sm font-semibold wrap-break-word">
-              {value || text.none}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </>
   );
 }

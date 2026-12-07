@@ -125,6 +125,7 @@ export const text = {
     trial: "Trial",
     active: "Active",
     disabled: "Disabled",
+    inactive: "Inactive",
   },
   roles: {
     admin: "Company admin",
@@ -202,9 +203,125 @@ export const text = {
     companyName: "Enter a company name (up to 200 characters).",
     fieldLength: "This value is too long.",
   },
+  features: {
+    close: "Close",
+    cancel: "Cancel",
+    confirm: "Confirm",
+    save: "Save changes",
+    saveAndContinue: "Save and continue",
+    saved: "Changes saved.",
+    actions: "Actions",
+    details: "Details",
+    setup: "Company setup",
+    setupDescription:
+      "Confirm your company details and prepare your chart of accounts.",
+    setupProfile: "Profile",
+    setupPreferences: "Accounting preferences",
+    setupChart: "Chart of accounts",
+    setupChartDescription:
+      "Start with an account template or import your existing chart.",
+    setupComplete: "Your chart is ready.",
+    finishSetup: "Finish setup",
+    continueSetup: "Continue setup",
+    requiredTin: "Enter the tax identification number.",
+    requiredAddress: "Enter the company address.",
+    currencyValidation: "Enter a three-letter currency code.",
+    financeAuditAccess: "Allow finance members to view all activity",
+    financeAuditDescription:
+      "Finance members can view their own audit entries by default.",
+    accountAdd: "Add account",
+    accountEdit: "Edit account",
+    accountCode: "Account code",
+    accountName: "Account name",
+    accountType: "Account type",
+    accountSubtype: "Subtype",
+    accountParent: "Parent account",
+    accountNoParent: "No parent",
+    accountPostable: "Allow posting to this account",
+    accountHeader: "Header",
+    accountPostableLabel: "Postable",
+    accountCodeValidation: "Use 1 to 20 ASCII letters or digits.",
+    accountNameValidation: "Enter an account name of up to 200 characters.",
+    accountSubtypeValidation:
+      "Use lowercase letters, digits, and underscores, starting with a letter.",
+    accountDelete: "Delete account",
+    accountDeactivate: "Deactivate account",
+    accountReactivate: "Reactivate account",
+    accountDeleteDescription:
+      "Unused accounts without children are deleted. Accounts with postings are deactivated.",
+    accountDeactivateDescription:
+      "The account stays in the chart and can be reactivated later.",
+    accountReactivateDescription: "The account will be marked active again.",
+    templates: "Account templates",
+    applyTemplate: "Apply template",
+    chooseTemplate: "Choose a template",
+    templateSelected: "Chart template applied.",
+    import: "Import CSV",
+    importFile: "CSV file",
+    importDescription:
+      "Use code, name, and type as column headings. You can also include subtype, parent_code, and is_postable. Upload up to 500 accounts in a UTF-8 CSV under 256 KiB.",
+    csvInvalid: "Choose a readable UTF-8 CSV file no larger than 256 KiB.",
+    preview: "Preview import",
+    previewDescription:
+      "Review any errors and warnings before importing the file.",
+    confirmImport: "Confirm import",
+    importDone: "Accounts imported.",
+    rejectedRows: "Correct the rows with errors and preview the file again.",
+    line: "Row",
+    errors: "Errors",
+    warnings: "Warnings",
+    noIssues: "Ready",
+    invite: "Invite user",
+    sendInvite: "Send invitation",
+    inviteDescription: "The recipient will receive an invitation email.",
+    members: "Members",
+    invitations: "Open invitations",
+    invitationsEmpty: "There are no open invitations.",
+    invited: "Invitation sent.",
+    expires: "Expires on",
+    expired: "Expired",
+    revoke: "Revoke invitation",
+    revokeDescription: "The recipient will lose access to this invitation.",
+    roleChange: "Change role",
+    disable: "Disable member",
+    disableDescription:
+      "This member will no longer have access to the selected company.",
+    filters: "Filters",
+    applyFilters: "Apply filters",
+    clearFilters: "Clear filters",
+    userId: "Actor user ID",
+    entityId: "Entity ID",
+    companyId: "Company ID",
+    fromDate: "From date",
+    toDate: "Through date",
+    viewChanges: "View changes",
+    auditDetails: "Audit entry",
+    field: "Field",
+    before: "Before",
+    after: "After",
+    noChanges: "This event has no field changes.",
+    approvalQueue: "Approval queue",
+    approvalQueueEmpty: "There are no registrations with this status.",
+    allStatuses: "All statuses",
+    review: "Review registration",
+    memberCount: "Total members",
+    activeMemberCount: "Active members",
+    reviewedAt: "Reviewed on",
+    approve: "Approve company",
+    approveAs: "Approve as",
+    reject: "Reject company",
+    reason: "Reason",
+    reasonValidation: "Enter a reason of 1 to 2,000 characters.",
+    suspend: "Suspend company",
+    suspendDescription:
+      "Company members will lose access to their workspace while it is suspended.",
+    reactivate: "Reactivate company",
+    reactivateDescription:
+      "The company’s previous status and workspace access will be restored.",
+  },
 } as const;
 
-export function statusLabel(status: CompanyStatus | "disabled") {
+export function statusLabel(status: CompanyStatus | "disabled" | "inactive") {
   return text.status[status];
 }
 
@@ -216,3 +333,7 @@ export function errorMessage(code: string) {
 
 export const numberedPage = (page: number) => `Page ${page}`;
 export const requestReference = (id: string) => `Request ID ${id}`;
+export const accountsCount = (count: number) =>
+  `${count} ${count === 1 ? "account" : "accounts"}`;
+export const expandAccount = (name: string, open: boolean) =>
+  `${open ? "Collapse" : "Expand"} ${name}`;

@@ -10,6 +10,21 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
 )
 
+func (h *Handler) invitations(w http.ResponseWriter, r *http.Request) {
+	page, size, err := httpapi.Pagination(r.URL.Query())
+	if err != nil {
+		h.fail(w, r, ErrValidation)
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.Invitations(r.Context(), identity, page, size)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpapi.WriteJSON(w, http.StatusOK, result)
+}
+
 func (h *Handler) users(w http.ResponseWriter, r *http.Request) {
 	page, size, err := httpapi.Pagination(r.URL.Query())
 	if err != nil {

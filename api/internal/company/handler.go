@@ -46,6 +46,7 @@ func (h *Handler) Register(router chi.Router) {
 			r.Use(h.LoadMembership, h.RequireUsableCompany, h.RequireRole(Admin))
 			r.Get("/api/v1/company/users", h.users)
 			r.Get("/api/v1/company/setup-status", h.setupStatus)
+			r.Get("/api/v1/company/invitations", h.invitations)
 			r.With(auth.RequireCSRF).Post("/api/v1/company/invitations", h.invite)
 			r.With(auth.RequireCSRF).Delete("/api/v1/company/invitations/{id}", h.revoke)
 			r.With(auth.RequireCSRF).Patch("/api/v1/company/users/{id}", h.updateUser)

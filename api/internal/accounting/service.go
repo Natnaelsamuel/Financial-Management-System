@@ -19,11 +19,16 @@ import (
 type Error struct {
 	Code    string
 	Message string
+	Field   string
 }
 
 func (e Error) Error() string { return e.Message }
 
 func problem(code, message string) Error { return Error{Code: code, Message: message} }
+
+func fieldProblem(code, message, field string) Error {
+	return Error{Code: code, Message: message, Field: field}
+}
 
 var errAccountNotFound = problem("not_found", "Account not found")
 
@@ -120,17 +125,23 @@ func (s *Service) Create(ctx context.Context, identity auth.Identity, input NewA
 		if err := validateParent(ctx, q, account, 1); err != nil {
 			return err
 		}
-		row, err := q.CreateAccount(ctx, accountingsql.CreateAccountParams{
-			CompanyID: account.CompanyID, Code: account.Code, Name: account.Name, Type: account.Type,
-			Subtype: account.Subtype, ParentID: account.ParentID, IsPostable: account.IsPostable,
-		})
-		if err != nil {
-			return accountWriteError(err)
-		}
-		account = accountFrom(row)
-		return record(ctx, tx, identity, "account_created", account.ID, nil, snapshot(account))
+		var err error
+		account, err = insertAccount(ctx, tx, q, identity, account)
+		return err
 	})
 	return account, err
+}
+
+func insertAccount(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, identity auth.Identity, account Account) (Account, error) {
+	row, err := q.CreateAccount(ctx, accountingsql.CreateAccountParams{
+		CompanyID: account.CompanyID, Code: account.Code, Name: account.Name, Type: account.Type,
+		Subtype: account.Subtype, ParentID: account.ParentID, IsPostable: account.IsPostable,
+	})
+	if err != nil {
+		return Account{}, accountWriteError(err)
+	}
+	account = accountFrom(row)
+	return account, record(ctx, tx, identity, "account_created", account.ID, nil, snapshot(account))
 }
 
 func (s *Service) Update(ctx context.Context, identity auth.Identity, id uuid.UUID, changes Changes) (Account, error) {
@@ -240,7 +251,7 @@ func getAccount(ctx context.Context, q *accountingsql.Queries, companyID, id uui
 func accountWriteError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "accounts_company_code_key" {
-		return problem("conflict", "An account already uses this code in the selected company")
+		return fieldProblem("conflict", "An account already uses this code in the selected company", "code")
 	}
 	return err
 }

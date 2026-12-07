@@ -57,7 +57,7 @@ func TestCompanySetupAndInvitations(t *testing.T) {
 	other.request(t, "POST", selectCompany, companyID(second.ID), 200)
 
 	protected := []struct{ method, path string }{
-		{"GET", users}, {"GET", setup}, {"POST", invitations},
+		{"GET", users}, {"GET", setup}, {"GET", invitations}, {"POST", invitations},
 		{"DELETE", invitations + "/" + uuid.NewString()}, {"PATCH", users + "/" + uuid.NewString()},
 	}
 	for _, route := range protected {
@@ -75,6 +75,7 @@ func TestCompanySetupAndInvitations(t *testing.T) {
 	require.Equal(t, SetupStatus{Complete: true, Steps: SetupSteps{CompanyDetails: true, AccountingSettings: true}}, status())
 
 	admin.error(t, "GET", users+"?page_size=101", nil, 400, ErrValidation)
+	admin.error(t, "GET", invitations+"?page_size=101", nil, 400, ErrValidation)
 	admin.error(t, "POST", invitations, map[string]string{"email": "invalid", "role": Admin}, 400, ErrValidation)
 	admin.error(t, "DELETE", invitations+"/invalid", nil, 400, ErrValidation)
 	admin.error(t, "PATCH", users+"/invalid", newAccount, 400, ErrValidation)
@@ -132,6 +133,13 @@ func TestCompanySetupAndInvitations(t *testing.T) {
 	}
 
 	invitation, token := invite("new@example.test", Finance)
+	listed := admin.request(t, "GET", invitations, nil, 200)
+	items := decode[InvitationPage](t, listed).Items
+	require.Len(t, items, 1)
+	require.Equal(t, invitation.ID, items[0].ID)
+	require.NotContains(t, listed.Body.String(), token)
+	require.NotContains(t, listed.Body.String(), "token_hash")
+	require.Empty(t, decode[InvitationPage](t, other.request(t, "GET", invitations, nil, 200)).Items)
 	other.error(t, "DELETE", invitations+"/"+invitation.ID.String(), nil, 404, ErrNotFound)
 	other.error(t, "POST", accept(token), nil, 403, ErrInviteEmail)
 	digest := sha256.Sum256([]byte(token))
@@ -151,6 +159,7 @@ func TestCompanySetupAndInvitations(t *testing.T) {
 	guest.error(t, "POST", accept(token), map[string]string{"name": "New User", "password": "short"}, 400, ErrValidation)
 	res := guest.request(t, "POST", accept(token), newAccount, 200)
 	member := decode[CompanyUser](t, res)
+	require.Empty(t, decode[InvitationPage](t, admin.request(t, "GET", invitations, nil, 200)).Items)
 	require.Equal(t, first.ID, member.CompanyID)
 	require.Equal(t, "new@example.test", member.Email)
 	require.Equal(t, Finance, member.Role)
@@ -183,6 +192,7 @@ func TestCompanySetupAndInvitations(t *testing.T) {
 
 	revoked, revokedToken := invite("revoked@example.test", Finance)
 	res = admin.request(t, "DELETE", invitations+"/"+revoked.ID.String(), nil, 204)
+	require.NotContains(t, admin.request(t, "GET", invitations, nil, 200).Body.String(), revoked.ID.String())
 	log = assertAudit(res, "invitation_revoked", revoked.ID)
 	require.Nil(t, log.Before["revoked_at"])
 	require.NotEmpty(t, log.After["revoked_at"])

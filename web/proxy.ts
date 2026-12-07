@@ -63,6 +63,7 @@ export const config = {
     "/accounts",
     "/team",
     "/company-settings",
+    "/company-setup",
     "/audit-log",
     "/companies/:path*",
     "/awaiting-approval",

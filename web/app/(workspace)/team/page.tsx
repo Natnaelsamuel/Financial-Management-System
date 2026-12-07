@@ -1,5 +1,5 @@
-import { TeamDirectory } from "@/components/directory";
+import { TeamManagement } from "@/components/team-management";
 
 export default function TeamPage() {
-  return <TeamDirectory />;
+  return <TeamManagement />;
 }
