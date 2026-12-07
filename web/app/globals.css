@@ -1,1 +1,107 @@
 @import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), Arial, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-canvas: var(--canvas);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-danger: var(--danger);
+}
+
+:root {
+  --background: #ffffff;
+  --foreground: #182320;
+  --card: #ffffff;
+  --canvas: #f6f8f6;
+  --muted: #eef2ef;
+  --muted-foreground: #586660;
+  --primary: #1b503e;
+  --primary-foreground: #ffffff;
+  --accent: #e5f0e9;
+  --accent-foreground: #204e3d;
+  --border: #dfe6e0;
+  --input: #d1dad2;
+  --ring: #45836a;
+  --destructive: #aa3438;
+  --danger: #f9e9e7;
+  --warning: #fbf0d9;
+  --warning-foreground: #775019;
+  color-scheme: light;
+}
+
+.dark {
+  --background: #151c19;
+  --foreground: #e5ece6;
+  --card: #1a2420;
+  --canvas: #111815;
+  --muted: #26322c;
+  --muted-foreground: #a5b5a9;
+  --primary: #a9d8bb;
+  --primary-foreground: #152a20;
+  --accent: #243e31;
+  --accent-foreground: #b9e0c5;
+  --border: #324139;
+  --input: #3b4c43;
+  --ring: #8fc1a5;
+  --destructive: #f4a6a8;
+  --danger: #432a2b;
+  --warning: #463921;
+  --warning-foreground: #efd39b;
+  color-scheme: dark;
+}
+
+.auth-art {
+  background: #123b31;
+  isolation: isolate;
+}
+
+.auth-art::after {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(160deg, #113b32 3%, transparent 50%),
+    linear-gradient(180deg, #103d34aa 0%, #0f453047 37%, #102f27 100%);
+  content: "";
+}
+
+.workspace-banner {
+  background:
+    radial-gradient(ellipse at 90% 0%, #33745a 0%, transparent 68%),
+    linear-gradient(112deg, #173f32, #10352b);
+  isolation: isolate;
+}
+
+.workspace-banner::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-linear-gradient(
+    132deg,
+    transparent 0 32px,
+    #d7f0e415 33px 34px,
+    transparent 35px 56px
+  );
+  mask-image: linear-gradient(90deg, transparent 40%, black);
+  content: "";
+}
+
+::selection {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}

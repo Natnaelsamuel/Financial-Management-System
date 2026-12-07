@@ -260,13 +260,18 @@ func writeSession(w http.ResponseWriter, session Session) {
 }
 
 func setSessionCookies(w http.ResponseWriter, session Session) {
-	writeCookie(w, accessCookie, session.AccessToken, "/api/v1", session.AccessExpires, int(accessTTL.Seconds()))
-	writeCookie(w, refreshCookie, session.RefreshToken, "/api/v1", session.RefreshExpires, int(refreshTTL.Seconds()))
-	// Replace the Step 2 cookie, whose narrower path excluded company switching.
-	writeCookie(w, refreshCookie, "", authPath, time.Unix(0, 0), -1)
+	writeCookie(w, accessCookie, session.AccessToken, "/", session.AccessExpires, int(accessTTL.Seconds()))
+	writeCookie(w, refreshCookie, session.RefreshToken, "/", session.RefreshExpires, int(refreshTTL.Seconds()))
+	clearLegacyCookies(w)
 }
 
 func clearSession(w http.ResponseWriter) {
+	writeCookie(w, accessCookie, "", "/", time.Unix(0, 0), -1)
+	writeCookie(w, refreshCookie, "", "/", time.Unix(0, 0), -1)
+	clearLegacyCookies(w)
+}
+
+func clearLegacyCookies(w http.ResponseWriter) {
 	writeCookie(w, accessCookie, "", "/api/v1", time.Unix(0, 0), -1)
 	writeCookie(w, refreshCookie, "", "/api/v1", time.Unix(0, 0), -1)
 	writeCookie(w, refreshCookie, "", authPath, time.Unix(0, 0), -1)

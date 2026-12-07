@@ -56,3 +56,11 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Approve pending registrations into trial or active, or reject them with a reason. Email the original applicant and keep rejected registrations in history.
 - Suspend and reactivate companies. Enforce the new status on the next protected company request.
 - Audit platform reads and writes and expose cross-company audit history to platform admins.
+
+## Step 10. Frontend foundation
+
+- Use Next.js App Router, TypeScript, Tailwind, shadcn/ui components, and a persistent light and dark theme.
+- Rewrite same-origin API requests to Go. Verify protected page sessions through Next.js Proxy and keep server-side Go authorization on API requests.
+- Provide sign-up, sign-in, verification, password recovery, company registration, and company status pages.
+- Add a role-aware workspace shell and company switcher. Centralize English UI text and Gregorian date formatting.
+- Exercise authentication, session renewal, workspace protection, and email links in Playwright against the local API and Mailpit.

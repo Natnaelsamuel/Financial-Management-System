@@ -51,7 +51,7 @@ func (s *Service) Signup(ctx context.Context, address, password, name string) (U
 		// A delivery failure rolls back signup so the same address can retry.
 		if err := s.mail.Send(ctx, email.Message{
 			To: address, Subject: "Verify your email",
-			Body: "Submit this token to POST /api/v1/auth/verify-email within 24 hours.\r\n\r\n" + token,
+			Body: "Verify your email within 24 hours.\r\n\r\n" + s.webPublicURL + "/verify-email#token=" + token + "\r\n\r\nVerification code:\r\n" + token,
 		}); err != nil {
 			return ErrMailUnavailable
 		}
@@ -90,7 +90,7 @@ func (s *Service) PreparePasswordReset(ctx context.Context, address string) (*em
 		}
 		message = &email.Message{
 			To: user.Email, Subject: "Reset your password",
-			Body: "Submit this token to POST /api/v1/auth/reset-password within one hour.\r\n\r\n" + token,
+			Body: "Reset your password within one hour.\r\n\r\n" + s.webPublicURL + "/reset-password#token=" + token + "\r\n\r\nReset code:\r\n" + token,
 		}
 		return nil
 	})

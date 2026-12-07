@@ -43,12 +43,13 @@ type Service struct {
 	companies         CompanyMemberships
 	now               func() time.Time
 	dummyPasswordHash string
+	webPublicURL      string
 }
 
-func NewService(pool *db.Pool, key []byte, selfSignup bool, mail email.Sender, companies CompanyMemberships) *Service {
+func NewService(pool *db.Pool, key []byte, selfSignup bool, mail email.Sender, companies CompanyMemberships, webPublicURL string) *Service {
 	return &Service{
 		db: pool, key: key, selfSignup: selfSignup, mail: mail, companies: companies, now: time.Now,
-		dummyPasswordHash: hashPassword(newToken()),
+		dummyPasswordHash: hashPassword(newToken()), webPublicURL: webPublicURL,
 	}
 }
 

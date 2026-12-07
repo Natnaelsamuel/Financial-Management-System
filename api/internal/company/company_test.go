@@ -178,7 +178,7 @@ func testRouterWithSignup(pool *db.Pool, approvalRequired, signupEnabled bool) (
 func testRouterWithMail(pool *db.Pool, approvalRequired, signupEnabled bool, mail email.Sender) (http.Handler, *auth.Service) {
 	logger := slog.New(slog.DiscardHandler)
 	companies := NewService(pool, approvalRequired)
-	service := auth.NewService(pool, []byte("test-signing-key-for-company-endpoints"), signupEnabled, mail, companies)
+	service := auth.NewService(pool, []byte("test-signing-key-for-company-endpoints"), signupEnabled, mail, companies, "https://example.test")
 	sessions := auth.NewHandler(service, logger)
 	router := httpapi.New(logger, pool.Ping)
 	sessions.Register(router)

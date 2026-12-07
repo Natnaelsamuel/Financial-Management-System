@@ -997,12 +997,12 @@ components:
       type: apiKey
       in: cookie
       name: access_token
-      description: Browser cookie set by login or refresh
+      description: HttpOnly, Secure, SameSite=Lax browser cookie scoped to the site root
     RefreshCookie:
       type: apiKey
       in: cookie
       name: refresh_token
-      description: Browser cookie set by login or refresh
+      description: HttpOnly, Secure, SameSite=Lax browser cookie scoped to the site root
   headers:
     RequestID:
       description: Server-generated identifier for the request

@@ -315,7 +315,7 @@ func newFixture(t *testing.T) fixture {
 	postings := postingFixture{used: make(map[uuid.UUID]bool)}
 	logger := slog.New(slog.DiscardHandler)
 	companies := company.NewService(pool, false)
-	users := auth.NewService(pool, []byte("chart-test-signing-key-for-test-users"), true, mail, companies)
+	users := auth.NewService(pool, []byte("chart-test-signing-key-for-test-users"), true, mail, companies, "https://example.test")
 	router := httpapi.New(logger, pool.Ping)
 	sessions := auth.NewHandler(users, logger)
 	sessions.Register(router)

@@ -14,6 +14,16 @@ Install Docker with the Compose v2 plugin and GNU Make. From the repository root
 
 `make up` applies pending migrations before starting the API. `make migrate` applies pending migrations separately. Run `make migrate-version` to check the current version while PostgreSQL is running. PostgreSQL initializes its role credentials only when it creates the data volume.
 
+## Use the web app
+
+Open the web app at `http://localhost:3000`. Create an account, open the verification link in Mailpit, and sign in. The app lets you register a company or select an existing membership from the sidebar. Pending, rejected, and suspended companies display their status on a dedicated page. Use the theme button to switch between light and dark appearances.
+
+The web app sends API requests to `/api/v1` on the same origin. Next.js rewrites them to Go. If you run Next.js directly, set `API_PROXY_TARGET` to the API origin when starting it. Compose configures the target automatically. Set `WEB_PUBLIC_URL` for the Go API if verification and password reset links need a different browser-facing origin. Sign in again after upgrading from a version that set cookies only under `/api/v1`.
+
+The workspace shows the chart of accounts, audit log, team, and company settings according to your role. The platform workspace shows company registrations and cross-company audit history. These data views are read-only in this release. Company registration and account flows work directly in the app. Use Swagger for administrative updates.
+
+The sign-in screen uses an [architectural photograph from Unsplash](https://images.unsplash.com/photo-1487958449943-2429e8be8625).
+
 ## Test the API in Swagger
 
 Open Swagger UI while the API is running. Expand `GET /healthz` or `GET /readyz`, click **Try it out**, then click **Execute** to see the response status, body, and headers. Swagger UI reads the [OpenAPI specification](api/openapi.yaml) from the running API at `/openapi.yaml`.
@@ -36,7 +46,7 @@ Edit `api/internal/auth/queries.sql` and run `sqlc generate` from `api/` with sq
 3. Call `GET /api/v1/me/companies` to find the company ID. Submit it as `company_id` to `POST /api/v1/me/active-company`.
 4. Call `GET /api/v1/company` to view the selected company and its status. Its admin can update settings with `PATCH /api/v1/company` when the status is `trial` or `active`.
 
-New companies start as `pending_approval` by default. For a local trial workflow, set `COMPANY_APPROVAL_REQUIRED=false` before running `make up`. This applies to new registrations. If your browser has cookies from Step 2, log in again or refresh the session to update the refresh cookie path before switching companies.
+New companies start as `pending_approval` by default. For a local trial workflow, set `COMPANY_APPROVAL_REQUIRED=false` before running `make up`. This applies to new registrations.
 
 ### Complete setup and invite a teammate
 
@@ -101,6 +111,6 @@ make test
 make build
 ```
 
-`make test` runs the Go tests and the web smoke test. Keep Docker running so Testcontainers can start and clean up a disposable PostgreSQL 16 database. Playwright starts its own Next.js server on port `3100`. Set `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` in your environment to use an installed Google Chrome. `make seed` is available for future development fixtures.
+`make test` runs the Go suite and the browser smoke tests. Keep Docker running so Testcontainers and Playwright can start and clean up their disposable databases. Playwright runs Next.js on port `3100` and starts an isolated Go API and Mailpit on ports `18180` and `18125`. Set `PLAYWRIGHT_CHROMIUM_CHANNEL=chrome` in your environment to use an installed Google Chrome. `make seed` is available for future development fixtures.
 
 For Go unit tests when Docker is stopped, run `(cd api && go test -short ./...)` from Bash.

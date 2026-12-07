@@ -4,8 +4,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"net/mail"
+	"net/url"
 	"os"
 	"strconv"
+	"strings"
 )
 
 type Config struct {
@@ -16,6 +18,7 @@ type Config struct {
 	AuthJWTKey              []byte
 	SMTPAddr                string
 	SMTPFrom                string
+	WebPublicURL            string
 }
 
 func Load() (Config, error) {
@@ -27,6 +30,7 @@ func Load() (Config, error) {
 		AuthJWTKey:              []byte(os.Getenv("AUTH_JWT_SECRET")),
 		SMTPAddr:                os.Getenv("SMTP_ADDR"),
 		SMTPFrom:                os.Getenv("SMTP_FROM"),
+		WebPublicURL:            os.Getenv("WEB_PUBLIC_URL"),
 	}
 	if cfg.HTTPAddr == "" {
 		cfg.HTTPAddr = ":8080"
@@ -64,5 +68,14 @@ func Load() (Config, error) {
 	if err != nil || address.Address != cfg.SMTPFrom {
 		return Config{}, errors.New("SMTP_FROM must be a plain email address")
 	}
+	if cfg.WebPublicURL == "" {
+		cfg.WebPublicURL = "http://localhost:3000"
+	}
+	web, err := url.Parse(cfg.WebPublicURL)
+	if err != nil || (web.Scheme != "http" && web.Scheme != "https") || web.Hostname() == "" || web.User != nil ||
+		web.Path != "" && web.Path != "/" || web.RawQuery != "" || web.Fragment != "" || web.ForceQuery {
+		return Config{}, errors.New("WEB_PUBLIC_URL must be an HTTP or HTTPS origin")
+	}
+	cfg.WebPublicURL = strings.TrimSuffix(cfg.WebPublicURL, "/")
 	return cfg, nil
 }
