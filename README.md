@@ -54,6 +54,16 @@ Select an approved or trial company in Swagger, then call `GET /api/v1/audit-log
 
 Try `action=company_updated` to see settings changes. Use `user_id`, `entity_type`, `entity_id`, `from`, and `to` to narrow the results. Date filters accept UTC dates and RFC3339 timestamps. Results are newest first and support `page` and `page_size`.
 
+### Test the chart of accounts
+
+Select a trial or active company as an admin in Swagger. Set `X-CSRF-Protection` to `1` on writes.
+
+1. Call `POST /api/v1/accounts` with `{"code":"1000","name":"Assets","type":"asset","is_postable":false}`. The response should have `normal_balance` set to `debit`.
+2. Create another account with `code` set to `1010`, `name` set to `Cash on hand`, `type` set to `asset`, and `parent_id` set to the first account's ID. Leave `is_postable` out to use its default of `true`.
+3. Call `GET /api/v1/accounts?tree=true` and check that Cash on hand appears under Assets. Pagination in tree mode counts root accounts and includes each root's full branch. The flat and tree views both include inactive accounts.
+4. Deactivate and reactivate the child using `POST /api/v1/accounts/{id}/deactivate` and `POST /api/v1/accounts/{id}/reactivate`. `DELETE /api/v1/accounts/{id}` removes an unused leaf account. An account with children or postings is deactivated, and system accounts are protected.
+5. Call `GET /api/v1/audit-logs?entity_type=account` to check the account changes. Finance members can read accounts. The API restricts writes to company admins.
+
 ## Run checks
 
 Install Go 1.27.1, Node.js 24 with npm, and golangci-lint 2.15.0. Install the frontend dependencies and Playwright Chromium once per checkout.

@@ -5,6 +5,177 @@ info:
 servers:
   - url: /
 paths:
+  /api/v1/accounts:
+    get:
+      tags: [Accounting]
+      operationId: listAccounts
+      summary: List accounts in the selected company as an admin or finance member
+      description: Both views include inactive accounts. Tree pages count root accounts and include all their descendants.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: tree
+          in: query
+          schema: {type: boolean, default: false}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      responses:
+        "200":
+          description: Accounts in code order. Tree items have a children array.
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      anyOf:
+                        - $ref: "#/components/schemas/AccountNode"
+                        - $ref: "#/components/schemas/Account"
+                  page: {type: integer, minimum: 1}
+                  page_size: {type: integer, minimum: 1, maximum: 100}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Accounting]
+      operationId: createAccount
+      summary: Create an account as a company admin
+      description: Omit is_postable to create a postable account, or set it to false to create a header. The server derives the normal balance from the type.
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AccountFields"
+                - required: [code, name, type]
+            example:
+              code: "1000"
+              name: Assets
+              type: asset
+              is_postable: false
+      responses:
+        "201": {$ref: "#/components/responses/AccountDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/accounts/{id}:
+    parameters:
+      - $ref: "#/components/parameters/AccountID"
+    get:
+      tags: [Accounting]
+      operationId: getAccount
+      summary: View an account as an admin or finance member
+      security:
+        - AccessCookie: []
+      responses:
+        "200": {$ref: "#/components/responses/AccountDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    patch:
+      tags: [Accounting]
+      operationId: updateAccount
+      summary: Edit or move an account as a company admin
+      description: Omitted fields keep their current values. Set parent_id to null to move the account to the root, or subtype to null to clear it.
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/AccountFields"
+                - minProperties: 1
+            example:
+              name: Cash on hand
+      responses:
+        "200": {$ref: "#/components/responses/AccountDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    delete:
+      tags: [Accounting]
+      operationId: deleteAccount
+      summary: Delete an unused leaf account or deactivate an account that must be retained
+      description: Requires a company admin. Accounts with children or postings are deactivated. System accounts are protected.
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Account deleted, deactivated, or already inactive when it must be retained
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/accounts/{id}/deactivate:
+    post:
+      tags: [Accounting]
+      operationId: deactivateAccount
+      summary: Deactivate an account as a company admin
+      description: Deactivation only changes the selected account. System accounts are protected.
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200": {$ref: "#/components/responses/AccountDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/accounts/{id}/reactivate:
+    post:
+      tags: [Accounting]
+      operationId: reactivateAccount
+      summary: Reactivate an account as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/AccountID"
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200": {$ref: "#/components/responses/AccountDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/audit-logs:
     get:
       tags: [Audit]
@@ -589,6 +760,11 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
 components:
   parameters:
+    AccountID:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     CSRF:
       name: X-CSRF-Protection
       in: header
@@ -616,6 +792,24 @@ components:
       schema:
         type: string
   responses:
+    AccountDetails:
+      description: Account in the selected company
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Account"
+    AccountConflict:
+      description: A chart of accounts rule prevents the requested change (conflict)
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestID"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
     OK:
       description: The check passed
       headers:
@@ -836,6 +1030,46 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
+    AccountType:
+      type: string
+      enum: [asset, liability, equity, revenue, expense]
+    Account:
+      type: object
+      required: [id, company_id, code, name, type, subtype, parent_id, normal_balance, is_postable, is_active, is_system, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        type: {$ref: "#/components/schemas/AccountType"}
+        subtype: {type: [string, "null"]}
+        parent_id: {type: [string, "null"], format: uuid}
+        normal_balance: {type: string, enum: [debit, credit]}
+        is_postable: {type: boolean}
+        is_active: {type: boolean}
+        is_system: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    AccountNode:
+      allOf:
+        - $ref: "#/components/schemas/Account"
+        - type: object
+          required: [children]
+          properties:
+            children:
+              type: array
+              items:
+                $ref: "#/components/schemas/AccountNode"
+    AccountFields:
+      type: object
+      additionalProperties: false
+      properties:
+        code: {type: string, pattern: "^[A-Za-z0-9]{1,20}$", description: Case-sensitive code unique within the company}
+        name: {type: string, minLength: 1, maxLength: 200}
+        type: {$ref: "#/components/schemas/AccountType"}
+        subtype: {type: [string, "null"], pattern: "^[a-z][a-z0-9_]{0,63}$", example: cash}
+        parent_id: {type: [string, "null"], format: uuid}
+        is_postable: {type: boolean}
     AuditPage:
       type: object
       required: [items, page, page_size]

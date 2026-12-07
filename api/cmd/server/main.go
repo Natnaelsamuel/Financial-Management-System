@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
@@ -51,6 +52,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	companyHandler := company.NewHandler(companies, sessions, authService, mailer, logger)
 	companyHandler.Register(router)
 	companyHandler.RegisterAudit(router, audit.NewHandler(pool, logger))
+	accounts := accounting.NewService(pool, companies, accounting.NoPostings{})
+	accounting.NewHandler(accounts, logger).Register(router, sessions.Authenticate, companyHandler)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           router,

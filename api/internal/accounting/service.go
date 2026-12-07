@@ -1,0 +1,254 @@
+package accounting
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
+)
+
+type Error struct {
+	Code    string
+	Message string
+}
+
+func (e Error) Error() string { return e.Message }
+
+func problem(code, message string) Error { return Error{Code: code, Message: message} }
+
+var errAccountNotFound = problem("not_found", "Account not found")
+
+// PostingChecker checks for any postings using the account's transaction.
+type PostingChecker interface {
+	HasPostings(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID) (bool, error)
+}
+
+// NoPostings is used until the ledger is implemented.
+type NoPostings struct{}
+
+func (NoPostings) HasPostings(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) (bool, error) {
+	return false, nil
+}
+
+type CompanyTransactions interface {
+	WithAdminTx(context.Context, auth.Identity, func(pgx.Tx) error) error
+}
+
+type Service struct {
+	db        *db.Pool
+	companies CompanyTransactions
+	postings  PostingChecker
+}
+
+func NewService(pool *db.Pool, companies CompanyTransactions, postings PostingChecker) *Service {
+	return &Service{db: pool, companies: companies, postings: postings}
+}
+
+func (s *Service) Get(ctx context.Context, identity auth.Identity, id uuid.UUID) (Account, error) {
+	var account Account
+	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+		var err error
+		account, err = getAccount(ctx, accountingsql.New(tx), identity.CompanyID, id)
+		return err
+	})
+	return account, err
+}
+
+func (s *Service) List(ctx context.Context, identity auth.Identity, page, size int32) (Page[Account], error) {
+	result := Page[Account]{Items: []Account{}, Page: page, PageSize: size}
+	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+		rows, err := accountingsql.New(tx).ListAccounts(ctx, accountingsql.ListAccountsParams{
+			CompanyID: identity.CompanyID, PageSize: size, PageOffset: int64(page-1) * int64(size),
+		})
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			result.Items = append(result.Items, accountFrom(row))
+		}
+		return nil
+	})
+	return result, err
+}
+
+func (s *Service) Tree(ctx context.Context, identity auth.Identity, page, size int32) (Page[*AccountNode], error) {
+	result := Page[*AccountNode]{Items: []*AccountNode{}, Page: page, PageSize: size}
+	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+		rows, err := accountingsql.New(tx).ListAccountTree(ctx, accountingsql.ListAccountTreeParams{
+			CompanyID: identity.CompanyID, PageSize: size, PageOffset: int64(page-1) * int64(size),
+		})
+		if err != nil {
+			return err
+		}
+		nodes := make(map[uuid.UUID]*AccountNode, len(rows))
+		for _, row := range rows {
+			nodes[row.ID] = &AccountNode{Account: accountFrom(row), Children: []*AccountNode{}}
+		}
+		for _, row := range rows {
+			node := nodes[row.ID]
+			if node.ParentID == nil {
+				result.Items = append(result.Items, node)
+				continue
+			}
+			parent := nodes[*node.ParentID]
+			parent.Children = append(parent.Children, node)
+		}
+		return nil
+	})
+	return result, err
+}
+
+func (s *Service) Create(ctx context.Context, identity auth.Identity, input NewAccount) (Account, error) {
+	account := Account{
+		CompanyID: identity.CompanyID, Code: input.Code, Name: strings.TrimSpace(input.Name), Type: input.Type,
+		Subtype: input.Subtype, ParentID: input.ParentID, IsPostable: input.IsPostable == nil || *input.IsPostable,
+	}
+	if err := validate(account); err != nil {
+		return Account{}, err
+	}
+	err := s.companies.WithAdminTx(ctx, identity, func(tx pgx.Tx) error {
+		q := accountingsql.New(tx)
+		if err := validateParent(ctx, q, account, 1); err != nil {
+			return err
+		}
+		row, err := q.CreateAccount(ctx, accountingsql.CreateAccountParams{
+			CompanyID: account.CompanyID, Code: account.Code, Name: account.Name, Type: account.Type,
+			Subtype: account.Subtype, ParentID: account.ParentID, IsPostable: account.IsPostable,
+		})
+		if err != nil {
+			return accountWriteError(err)
+		}
+		account = accountFrom(row)
+		return record(ctx, tx, identity, "account_created", account.ID, nil, snapshot(account))
+	})
+	return account, err
+}
+
+func (s *Service) Update(ctx context.Context, identity auth.Identity, id uuid.UUID, changes Changes) (Account, error) {
+	if changes == (Changes{}) {
+		return Account{}, problem("validation_failed", "Provide at least one editable account field")
+	}
+	var result Account
+	err := s.companies.WithAdminTx(ctx, identity, func(tx pgx.Tx) error {
+		q := accountingsql.New(tx)
+		before, err := getAccount(ctx, q, identity.CompanyID, id)
+		if err != nil {
+			return err
+		}
+		after := changes.apply(before)
+		if err := validate(after); err != nil {
+			return err
+		}
+		if err := s.validateUpdate(ctx, tx, q, before, after); err != nil {
+			return err
+		}
+		row, err := q.UpdateAccount(ctx, accountingsql.UpdateAccountParams{
+			CompanyID: after.CompanyID, ID: id, Code: after.Code, Name: after.Name, Type: after.Type,
+			Subtype: after.Subtype, ParentID: after.ParentID, IsPostable: after.IsPostable,
+		})
+		if err != nil {
+			return accountWriteError(err)
+		}
+		result = accountFrom(row)
+		return record(ctx, tx, identity, "account_updated", id, snapshot(before), snapshot(result))
+	})
+	return result, err
+}
+
+func (s *Service) SetActive(ctx context.Context, identity auth.Identity, id uuid.UUID, active bool) (Account, error) {
+	var result Account
+	err := s.companies.WithAdminTx(ctx, identity, func(tx pgx.Tx) error {
+		q := accountingsql.New(tx)
+		before, err := getAccount(ctx, q, identity.CompanyID, id)
+		if err != nil {
+			return err
+		}
+		if before.IsSystem && !active {
+			return problem("conflict", "System accounts cannot be deactivated")
+		}
+		result, err = setActive(ctx, tx, q, identity, before, active)
+		return err
+	})
+	return result, err
+}
+
+func (s *Service) Delete(ctx context.Context, identity auth.Identity, id uuid.UUID) error {
+	return s.companies.WithAdminTx(ctx, identity, func(tx pgx.Tx) error {
+		q := accountingsql.New(tx)
+		before, err := getAccount(ctx, q, identity.CompanyID, id)
+		if err != nil {
+			return err
+		}
+		if before.IsSystem {
+			return problem("conflict", "System accounts cannot be deleted")
+		}
+		hasChildren, err := q.HasChildren(ctx, accountingsql.HasChildrenParams{CompanyID: before.CompanyID, ParentID: id})
+		if err != nil {
+			return err
+		}
+		if !hasChildren {
+			hasPostings, err := s.postings.HasPostings(ctx, tx, before.CompanyID, id)
+			if err != nil {
+				return err
+			}
+			if !hasPostings {
+				if err := q.DeleteAccount(ctx, accountingsql.DeleteAccountParams{CompanyID: before.CompanyID, ID: id}); err != nil {
+					return err
+				}
+				return record(ctx, tx, identity, "account_deleted", id, snapshot(before), nil)
+			}
+		}
+		_, err = setActive(ctx, tx, q, identity, before, false)
+		return err
+	})
+}
+
+func setActive(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, identity auth.Identity, before Account, active bool) (Account, error) {
+	if before.IsActive == active {
+		return before, nil
+	}
+	row, err := q.SetAccountActive(ctx, accountingsql.SetAccountActiveParams{CompanyID: before.CompanyID, ID: before.ID, IsActive: active})
+	if err != nil {
+		return Account{}, err
+	}
+	action := "account_deactivated"
+	if active {
+		action = "account_reactivated"
+	}
+	after := accountFrom(row)
+	err = record(ctx, tx, identity, action, before.ID, snapshot(before), snapshot(after))
+	return after, err
+}
+
+func getAccount(ctx context.Context, q *accountingsql.Queries, companyID, id uuid.UUID) (Account, error) {
+	row, err := q.GetAccount(ctx, accountingsql.GetAccountParams{CompanyID: companyID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Account{}, errAccountNotFound
+	}
+	return accountFrom(row), err
+}
+
+func accountWriteError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "accounts_company_code_key" {
+		return problem("conflict", "An account already uses this code in the selected company")
+	}
+	return err
+}
+
+func record(ctx context.Context, tx pgx.Tx, identity auth.Identity, action string, id uuid.UUID, before, after audit.Snapshot) error {
+	actor := audit.ActorFrom(ctx)
+	actor.Role = company.Admin
+	return audit.Record(audit.WithActor(ctx, actor), tx, audit.Entry{
+		CompanyID: identity.CompanyID, Action: action, EntityType: "account", EntityID: id, Before: before, After: after,
+	})
+}

@@ -1,0 +1,176 @@
+package accounting
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
+
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
+)
+
+type CompanyMiddleware interface {
+	LoadMembership(http.Handler) http.Handler
+	RequireUsableCompany(http.Handler) http.Handler
+	RequireRole(...string) func(http.Handler) http.Handler
+}
+
+type Handler struct {
+	service *Service
+	logger  *slog.Logger
+}
+
+func NewHandler(service *Service, logger *slog.Logger) *Handler {
+	return &Handler{service: service, logger: logger}
+}
+
+func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) http.Handler, companies CompanyMiddleware) {
+	router.Route("/api/v1/accounts", func(r chi.Router) {
+		r.Use(authenticate, requireTenantUser, companies.LoadMembership, companies.RequireUsableCompany)
+		read := r.With(companies.RequireRole(company.Admin, company.Finance))
+		read.Get("/", h.list)
+		read.Get("/{id}", h.get)
+		write := r.With(companies.RequireRole(company.Admin), auth.RequireCSRF)
+		write.Post("/", h.create)
+		write.Patch("/{id}", h.update)
+		write.Post("/{id}/deactivate", h.setActive(false))
+		write.Post("/{id}/reactivate", h.setActive(true))
+		write.Delete("/{id}", h.delete)
+	})
+}
+
+func requireTenantUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if audit.ActorFrom(r.Context()).IsPlatform {
+			httpapi.WriteError(w, r, http.StatusForbidden, "forbidden", "Platform admins cannot access company accounts")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	page, size, err := httpapi.Pagination(query)
+	tree := query.Get("tree")
+	if err != nil || (tree != "" && tree != "true" && tree != "false") {
+		h.fail(w, r, problem("validation_failed", "Provide valid pagination and tree parameters"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	if tree == "true" {
+		result, err := h.service.Tree(r.Context(), identity, page, size)
+		h.respond(w, r, http.StatusOK, result, err)
+		return
+	}
+	result, err := h.service.List(r.Context(), identity, page, size)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.Get(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) create(w http.ResponseWriter, r *http.Request) {
+	var input NewAccount
+	if !h.decode(w, r, &input) {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.Create(r.Context(), identity, input)
+	h.respond(w, r, http.StatusCreated, result, err)
+}
+
+func (h *Handler) update(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	var input Changes
+	if !ok || !h.decode(w, r, &input) {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.Update(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) setActive(active bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, ok := h.id(w, r)
+		if !ok {
+			return
+		}
+		identity, _ := auth.IdentityFrom(r.Context())
+		result, err := h.service.SetActive(r.Context(), identity, id, active)
+		h.respond(w, r, http.StatusOK, result, err)
+	}
+}
+
+func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	if err := h.service.Delete(r.Context(), identity, id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) respond(w http.ResponseWriter, r *http.Request, status int, result any, err error) {
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpapi.WriteJSON(w, status, result)
+}
+
+func (h *Handler) id(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
+	id, err := uuid.Parse(chi.URLParam(r, "id"))
+	if err != nil || id == uuid.Nil {
+		h.fail(w, r, problem("validation_failed", "Provide a valid account ID"))
+		return uuid.Nil, false
+	}
+	return id, true
+}
+
+func (h *Handler) decode(w http.ResponseWriter, r *http.Request, dst any) bool {
+	if httpapi.DecodeJSON(w, r, dst) != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid account fields"))
+		return false
+	}
+	return true
+}
+
+func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
+	var issue Error
+	if errors.As(err, &issue) {
+		status := http.StatusBadRequest
+		switch issue.Code {
+		case "conflict":
+			status = http.StatusConflict
+		case "not_found":
+			status = http.StatusNotFound
+		}
+		httpapi.WriteError(w, r, status, issue.Code, issue.Message)
+		return
+	}
+	var access company.Error
+	if errors.As(err, &access) {
+		httpapi.WriteError(w, r, http.StatusForbidden, string(access), "Company access is unavailable")
+		return
+	}
+	h.logger.ErrorContext(r.Context(), "accounting request failed", "request_id", w.Header().Get("X-Request-ID"))
+	httpapi.WriteError(w, r, http.StatusInternalServerError, "internal_error", "An unexpected error occurred")
+}

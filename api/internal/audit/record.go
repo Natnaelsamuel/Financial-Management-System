@@ -70,8 +70,10 @@ var allowedFields = map[string][]string{
 	"user": {"id", "email", "name", "is_active", "is_platform_admin", "email_verified_at", "failed_login_count", "locked_until", "created_at", "updated_at", "password_changed"},
 	"company": {"id", "name", "tin", "address", "contact_phone", "registration_notes", "base_currency", "fiscal_year_start_month", "calendar_type",
 		"accounting_method", "language", "finance_can_view_all_activity", "status", "reviewed_by", "reviewed_at", "rejection_reason", "plan_id", "created_at", "updated_at", "accounting_settings_complete"},
-	"invitation":  {"id", "email", "role", "invited_by", "expires_at", "accepted_at", "revoked_at", "membership_id", "user_id", "account_created"},
-	"membership":  {"id", "company_id", "user_id", "role", "status", "created_at"},
+	"invitation": {"id", "email", "role", "invited_by", "expires_at", "accepted_at", "revoked_at", "membership_id", "user_id", "account_created"},
+	"membership": {"id", "company_id", "user_id", "role", "status", "created_at"},
+	"account": {"id", "company_id", "code", "name", "type", "subtype", "parent_id", "normal_balance",
+		"is_postable", "is_active", "is_system", "created_at", "updated_at"},
 	"session":     {"active_company_id", "expires_at", "revoked"},
 	"email_token": {"purpose", "expires_at"},
 }

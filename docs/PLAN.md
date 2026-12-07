@@ -41,3 +41,10 @@ Step 0 is done when `make up` starts the stack, `make test` runs the suite, and 
 - Email seven-day invitations. Require the existing verified account to match the invited email, or create and verify the invited account even when public signup is disabled.
 - Let admins list users, revoke invitations, change membership roles, and disable memberships. Keep at least one active admin in each company.
 - Audit invitation and membership changes in their transactions and verify setup gating, tenant isolation, and invitation expiry and revocation against PostgreSQL.
+
+## Step 7. Chart of accounts
+
+- Store accounts under forced company RLS with unique codes, derived normal balances, and same-company parent references.
+- Expose flat and tree reads to company admins and finance members. Restrict account writes to company admins.
+- Enforce header, type, cycle, and depth rules when adding or moving accounts. Protect system accounts and check for postings before changing a code or type or deleting an account.
+- Audit account changes in their transactions and verify hierarchy, roles, tenant isolation, deletion, and deactivation against PostgreSQL.

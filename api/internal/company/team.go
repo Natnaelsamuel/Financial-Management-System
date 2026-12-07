@@ -13,6 +13,16 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company/companysql"
 )
 
+// WithAdminTx locks the selected company and checks the user's current access before a write.
+func (s *Service) WithAdminTx(ctx context.Context, identity auth.Identity, fn func(pgx.Tx) error) error {
+	return s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+		if err := lockAdmin(ctx, companysql.New(tx), identity); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+}
+
 const (
 	ErrNotFound  Error = "not_found"
 	ErrLastAdmin Error = "last_active_admin"
