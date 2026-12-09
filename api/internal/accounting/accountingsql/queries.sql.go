@@ -9,6 +9,7 @@ import (
 	"context"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 const accountAncestors = `-- name: AccountAncestors :one
@@ -130,6 +131,82 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (A
 	return i, err
 }
 
+const createFiscalPeriod = `-- name: CreateFiscalPeriod :one
+INSERT INTO accounting.fiscal_periods (company_id, fiscal_year_id, number, name, start_date, end_date)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, company_id, fiscal_year_id, number, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at
+`
+
+type CreateFiscalPeriodParams struct {
+	CompanyID    uuid.UUID
+	FiscalYearID uuid.UUID
+	Number       int32
+	Name         string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+}
+
+func (q *Queries) CreateFiscalPeriod(ctx context.Context, arg CreateFiscalPeriodParams) (AccountingFiscalPeriod, error) {
+	row := q.db.QueryRow(ctx, createFiscalPeriod,
+		arg.CompanyID,
+		arg.FiscalYearID,
+		arg.Number,
+		arg.Name,
+		arg.StartDate,
+		arg.EndDate,
+	)
+	var i AccountingFiscalPeriod
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.FiscalYearID,
+		&i.Number,
+		&i.Name,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.ClosedBy,
+		&i.ClosedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const createFiscalYear = `-- name: CreateFiscalYear :one
+INSERT INTO accounting.fiscal_years (company_id, name, start_date, end_date)
+VALUES ($1, $2, $3, $4) RETURNING id, company_id, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at
+`
+
+type CreateFiscalYearParams struct {
+	CompanyID uuid.UUID
+	Name      string
+	StartDate pgtype.Date
+	EndDate   pgtype.Date
+}
+
+func (q *Queries) CreateFiscalYear(ctx context.Context, arg CreateFiscalYearParams) (AccountingFiscalYear, error) {
+	row := q.db.QueryRow(ctx, createFiscalYear,
+		arg.CompanyID,
+		arg.Name,
+		arg.StartDate,
+		arg.EndDate,
+	)
+	var i AccountingFiscalYear
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Name,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.ClosedBy,
+		&i.ClosedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const deleteAccount = `-- name: DeleteAccount :exec
 DELETE FROM accounting.accounts WHERE company_id = $1 AND id = $2
 `
@@ -228,6 +305,33 @@ func (q *Queries) GetAccountTemplateID(ctx context.Context, key string) (uuid.UU
 	return id, err
 }
 
+const getFiscalYear = `-- name: GetFiscalYear :one
+SELECT id, company_id, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at FROM accounting.fiscal_years WHERE company_id = $1 AND id = $2
+`
+
+type GetFiscalYearParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) GetFiscalYear(ctx context.Context, arg GetFiscalYearParams) (AccountingFiscalYear, error) {
+	row := q.db.QueryRow(ctx, getFiscalYear, arg.CompanyID, arg.ID)
+	var i AccountingFiscalYear
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Name,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.ClosedBy,
+		&i.ClosedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const hasAccounts = `-- name: HasAccounts :one
 SELECT EXISTS (SELECT FROM accounting.accounts WHERE company_id = $1)
 `
@@ -253,6 +357,18 @@ func (q *Queries) HasChildren(ctx context.Context, arg HasChildrenParams) (bool,
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const latestFiscalYearEnd = `-- name: LatestFiscalYearEnd :one
+SELECT end_date FROM accounting.fiscal_years
+WHERE company_id = $1 ORDER BY start_date DESC LIMIT 1
+`
+
+func (q *Queries) LatestFiscalYearEnd(ctx context.Context, companyID uuid.UUID) (pgtype.Date, error) {
+	row := q.db.QueryRow(ctx, latestFiscalYearEnd, companyID)
+	var end_date pgtype.Date
+	err := row.Scan(&end_date)
+	return end_date, err
 }
 
 const listAccountTemplateLines = `-- name: ListAccountTemplateLines :many
@@ -427,6 +543,100 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]A
 			&i.IsPostable,
 			&i.IsActive,
 			&i.IsSystem,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFiscalPeriods = `-- name: ListFiscalPeriods :many
+SELECT id, company_id, fiscal_year_id, number, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at FROM accounting.fiscal_periods
+WHERE company_id = $1 AND fiscal_year_id = $2 ORDER BY number
+LIMIT $4::integer OFFSET $3::bigint
+`
+
+type ListFiscalPeriodsParams struct {
+	CompanyID    uuid.UUID
+	FiscalYearID uuid.UUID
+	PageOffset   int64
+	PageSize     *int32
+}
+
+func (q *Queries) ListFiscalPeriods(ctx context.Context, arg ListFiscalPeriodsParams) ([]AccountingFiscalPeriod, error) {
+	rows, err := q.db.Query(ctx, listFiscalPeriods,
+		arg.CompanyID,
+		arg.FiscalYearID,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccountingFiscalPeriod
+	for rows.Next() {
+		var i AccountingFiscalPeriod
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.FiscalYearID,
+			&i.Number,
+			&i.Name,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.ClosedBy,
+			&i.ClosedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFiscalYears = `-- name: ListFiscalYears :many
+SELECT id, company_id, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at FROM accounting.fiscal_years
+WHERE company_id = $1 ORDER BY start_date
+LIMIT $3::integer OFFSET $2::bigint
+`
+
+type ListFiscalYearsParams struct {
+	CompanyID  uuid.UUID
+	PageOffset int64
+	PageSize   int32
+}
+
+func (q *Queries) ListFiscalYears(ctx context.Context, arg ListFiscalYearsParams) ([]AccountingFiscalYear, error) {
+	rows, err := q.db.Query(ctx, listFiscalYears, arg.CompanyID, arg.PageOffset, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AccountingFiscalYear
+	for rows.Next() {
+		var i AccountingFiscalYear
+		if err := rows.Scan(
+			&i.ID,
+			&i.CompanyID,
+			&i.Name,
+			&i.StartDate,
+			&i.EndDate,
+			&i.Status,
+			&i.ClosedBy,
+			&i.ClosedAt,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {

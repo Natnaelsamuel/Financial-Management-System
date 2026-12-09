@@ -31,3 +31,11 @@ The audit table stores both company history and global account events. Company e
 Platform transactions use the verified user's ID and a transaction-local platform flag. Their RLS policies check the user's active, verified platform-admin record and require an empty tenant scope. They allow cross-company reads of company metadata, membership counts, and audit history. Guarded company functions lock and update status fields while the API role retains its existing column-level update privileges.
 
 The create-platform-admin CLI connects separately as `fin_owner`. Its audit rows identify the source as `platform_cli` and record the affected user's ID. HTTP platform actions record the authenticated staff user as the actor.
+
+## Fiscal years and periods
+
+Fiscal years and periods use inclusive Gregorian dates. The 13-month cap uses the date 13 months after the start as the exclusive limit, clamped to the last day of the target month. Monthly periods use Gregorian month names and end the final period on the fiscal year's end date. Companies enter Ethiopian-calendar schedules in `custom` mode by supplying all periods in date order, including the short 13th period. The server assigns period numbers from 1.
+
+The year list starts with the earliest year. Creating or fetching a year returns all its periods. The paginated period list requires `fiscal_year_id` and returns `not_found` when that year is unavailable in the selected company.
+
+Creation uses the existing company-row lock to serialize the check that each year starts the day after the preceding year ends. PostgreSQL exclusion constraints enforce non-overlapping years and periods per company. The year and each period have their own audit entry in the same transaction as creation.

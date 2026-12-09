@@ -83,3 +83,28 @@ WHERE company_id = $1 AND id = $2 RETURNING *;
 
 -- name: DeleteAccount :exec
 DELETE FROM accounting.accounts WHERE company_id = $1 AND id = $2;
+
+-- name: ListFiscalYears :many
+SELECT * FROM accounting.fiscal_years
+WHERE company_id = $1 ORDER BY start_date
+LIMIT sqlc.arg(page_size)::integer OFFSET sqlc.arg(page_offset)::bigint;
+
+-- name: GetFiscalYear :one
+SELECT * FROM accounting.fiscal_years WHERE company_id = $1 AND id = $2;
+
+-- name: LatestFiscalYearEnd :one
+SELECT end_date FROM accounting.fiscal_years
+WHERE company_id = $1 ORDER BY start_date DESC LIMIT 1;
+
+-- name: ListFiscalPeriods :many
+SELECT * FROM accounting.fiscal_periods
+WHERE company_id = $1 AND fiscal_year_id = $2 ORDER BY number
+LIMIT sqlc.narg(page_size)::integer OFFSET sqlc.arg(page_offset)::bigint;
+
+-- name: CreateFiscalYear :one
+INSERT INTO accounting.fiscal_years (company_id, name, start_date, end_date)
+VALUES ($1, $2, $3, $4) RETURNING *;
+
+-- name: CreateFiscalPeriod :one
+INSERT INTO accounting.fiscal_periods (company_id, fiscal_year_id, number, name, start_date, end_date)
+VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;

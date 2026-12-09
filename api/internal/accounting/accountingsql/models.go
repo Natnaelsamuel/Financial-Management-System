@@ -24,3 +24,31 @@ type AccountingAccount struct {
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
 }
+
+type AccountingFiscalPeriod struct {
+	ID           uuid.UUID
+	CompanyID    uuid.UUID
+	FiscalYearID uuid.UUID
+	Number       int32
+	Name         string
+	StartDate    pgtype.Date
+	EndDate      pgtype.Date
+	Status       string
+	ClosedBy     *uuid.UUID
+	ClosedAt     pgtype.Timestamptz
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+}
+
+type AccountingFiscalYear struct {
+	ID        uuid.UUID
+	CompanyID uuid.UUID
+	Name      string
+	StartDate pgtype.Date
+	EndDate   pgtype.Date
+	Status    string
+	ClosedBy  *uuid.UUID
+	ClosedAt  pgtype.Timestamptz
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}

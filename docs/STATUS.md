@@ -1,5 +1,11 @@
 # Project status
 
+## Phase 2
+
+- Step 2.1 adds tenant-scoped fiscal years and periods with forced RLS and database overlap constraints.
+- Company admins create consecutive fiscal years using Gregorian months or custom periods. Admins and finance members can list fiscal years and periods and read year details.
+- Creation records a year audit entry and one entry per period in the same transaction. Integration tests cover calendar rules, roles, isolation, concurrency, and rollback.
+
 ## Phase 1 (Steps 0–12)
 
 Phase 1 delivered company registration and approval, user access, company setup, audit history, and a chart of accounts. The changes run from the repository foundation (`67f2676`) through database-backed draft templates and CSV export (`bb4a914`).

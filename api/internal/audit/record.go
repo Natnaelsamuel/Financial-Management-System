@@ -76,6 +76,9 @@ var allowedFields = map[string][]string{
 	"membership": {"id", "company_id", "user_id", "role", "status", "created_at"},
 	"account": {"id", "company_id", "code", "name", "type", "subtype", "parent_id", "normal_balance",
 		"is_postable", "is_active", "is_system", "created_at", "updated_at"},
+	"fiscal_year": {"id", "company_id", "name", "start_date", "end_date", "status", "closed_by", "closed_at", "created_at", "updated_at"},
+	"fiscal_period": {"id", "company_id", "fiscal_year_id", "number", "name", "start_date", "end_date", "status",
+		"closed_by", "closed_at", "created_at", "updated_at"},
 	"session":     {"active_company_id", "expires_at", "revoked"},
 	"email_token": {"purpose", "expires_at"},
 }

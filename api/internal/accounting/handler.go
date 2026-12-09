@@ -51,12 +51,18 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 			r.Get("/", h.templates)
 			r.With(auth.RequireCSRF).Post("/{key}/apply", h.applyLegacyTemplate)
 		})
+	fiscal := router.With(authenticate, requireTenantUser, companies.LoadMembership, companies.RequireUsableCompany)
+	readFiscal := fiscal.With(companies.RequireRole(company.Admin, company.Finance))
+	readFiscal.Get("/api/v1/fiscal-years", h.listFiscalYears)
+	readFiscal.Get("/api/v1/fiscal-years/{id}", h.getFiscalYear)
+	readFiscal.Get("/api/v1/fiscal-periods", h.listFiscalPeriods)
+	fiscal.With(companies.RequireRole(company.Admin), auth.RequireCSRF).Post("/api/v1/fiscal-years", h.createFiscalYear)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if audit.ActorFrom(r.Context()).IsPlatform {
-			httpapi.WriteError(w, r, http.StatusForbidden, "forbidden", "Platform admins cannot access company accounts")
+			httpapi.WriteError(w, r, http.StatusForbidden, "forbidden", "Company accounting data is unavailable to platform admins")
 			return
 		}
 		next.ServeHTTP(w, r)
