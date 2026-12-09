@@ -73,13 +73,13 @@ func prepareFiscalYear(input NewFiscalYear) (fiscalYearSpec, error) {
 }
 
 func parseFiscalDates(startValue, endValue, fieldPrefix string) (fiscalDates, error) {
-	start, err := time.Parse(time.DateOnly, startValue)
-	if err != nil || start.Year() == 0 {
-		return fiscalDates{}, fieldProblem("validation_failed", "Provide a Gregorian date in YYYY-MM-DD format", fieldPrefix+"start_date")
+	start, err := parseGregorianDate(startValue, fieldPrefix+"start_date")
+	if err != nil {
+		return fiscalDates{}, err
 	}
-	end, err := time.Parse(time.DateOnly, endValue)
-	if err != nil || end.Year() == 0 {
-		return fiscalDates{}, fieldProblem("validation_failed", "Provide a Gregorian date in YYYY-MM-DD format", fieldPrefix+"end_date")
+	end, err := parseGregorianDate(endValue, fieldPrefix+"end_date")
+	if err != nil {
+		return fiscalDates{}, err
 	}
 	if end.Before(start) {
 		return fiscalDates{}, fieldProblem("validation_failed", "End date must be on or after the start date", fieldPrefix+"end_date")

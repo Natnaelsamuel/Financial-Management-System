@@ -3,6 +3,7 @@ package company
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,11 +16,17 @@ import (
 
 // WithAdminTx locks the selected company and checks the user's current access before a write.
 func (s *Service) WithAdminTx(ctx context.Context, identity auth.Identity, fn func(pgx.Tx) error) error {
+	return s.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, _ string) error { return fn(tx) }, Admin)
+}
+
+// WithMemberWriteTx locks the company, rechecks current access, and passes the live role to fn.
+func (s *Service) WithMemberWriteTx(ctx context.Context, identity auth.Identity, fn func(pgx.Tx, string) error, roles ...string) error {
 	return s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
-		if err := lockAdmin(ctx, companysql.New(tx), identity); err != nil {
+		role, err := lockMember(ctx, companysql.New(tx), identity, roles...)
+		if err != nil {
 			return err
 		}
-		return fn(tx)
+		return fn(tx, role)
 	})
 }
 
@@ -145,32 +152,42 @@ func (s *Service) UpdateUser(ctx context.Context, identity auth.Identity, accoun
 }
 
 func requireAdmin(ctx context.Context, q *companysql.Queries, identity auth.Identity) error {
-	member, err := q.CompanyForMember(ctx, companysql.CompanyForMemberParams{ID: identity.CompanyID, UserID: identity.UserID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrMembership
-	}
-	if err != nil {
-		return err
-	}
-	if err := usableCompany(member.CompanyCompany.Status); err != nil {
-		return err
-	}
-	if member.Role != Admin {
-		return ErrForbidden
-	}
-	return nil
+	_, err := requireMemberRole(ctx, q, identity, Admin)
+	return err
 }
 
-// Serialize changes to the team's admins, then recheck membership after waiting for the lock.
-func lockAdmin(ctx context.Context, q *companysql.Queries, identity auth.Identity) error {
-	_, err := q.LockCompanyForMember(ctx, companysql.LockCompanyForMemberParams{ID: identity.CompanyID, UserID: identity.UserID})
+func requireMemberRole(ctx context.Context, q *companysql.Queries, identity auth.Identity, roles ...string) (string, error) {
+	member, err := q.CompanyForMember(ctx, companysql.CompanyForMemberParams{ID: identity.CompanyID, UserID: identity.UserID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrMembership
+		return "", ErrMembership
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
-	return requireAdmin(ctx, q, identity)
+	if err := usableCompany(member.CompanyCompany.Status); err != nil {
+		return "", err
+	}
+	if !slices.Contains(roles, member.Role) {
+		return "", ErrForbidden
+	}
+	return member.Role, nil
+}
+
+func lockAdmin(ctx context.Context, q *companysql.Queries, identity auth.Identity) error {
+	_, err := lockMember(ctx, q, identity, Admin)
+	return err
+}
+
+// Recheck membership after waiting for the company lock.
+func lockMember(ctx context.Context, q *companysql.Queries, identity auth.Identity, roles ...string) (string, error) {
+	_, err := q.LockCompanyForMember(ctx, companysql.LockCompanyForMemberParams{ID: identity.CompanyID, UserID: identity.UserID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrMembership
+	}
+	if err != nil {
+		return "", err
+	}
+	return requireMemberRole(ctx, q, identity, roles...)
 }
 
 func adminActor(ctx context.Context, userID uuid.UUID) context.Context {

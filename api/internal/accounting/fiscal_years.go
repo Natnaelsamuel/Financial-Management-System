@@ -183,7 +183,7 @@ func fiscalYearFrom(row accountingsql.AccountingFiscalYear) FiscalYear {
 	return FiscalYear{
 		ID: row.ID, CompanyID: row.CompanyID, Name: row.Name, Status: row.Status,
 		StartDate: row.StartDate.Time.Format(time.DateOnly), EndDate: row.EndDate.Time.Format(time.DateOnly),
-		ClosedBy: row.ClosedBy, ClosedAt: fiscalClosedAt(row.ClosedAt), CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
+		ClosedBy: row.ClosedBy, ClosedAt: nullableUTCTime(row.ClosedAt), CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}
 }
 
@@ -191,16 +191,8 @@ func fiscalPeriodFrom(row accountingsql.AccountingFiscalPeriod) FiscalPeriod {
 	return FiscalPeriod{
 		ID: row.ID, CompanyID: row.CompanyID, FiscalYearID: row.FiscalYearID, Number: row.Number, Name: row.Name, Status: row.Status,
 		StartDate: row.StartDate.Time.Format(time.DateOnly), EndDate: row.EndDate.Time.Format(time.DateOnly),
-		ClosedBy: row.ClosedBy, ClosedAt: fiscalClosedAt(row.ClosedAt), CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
+		ClosedBy: row.ClosedBy, ClosedAt: nullableUTCTime(row.ClosedAt), CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 	}
-}
-
-func fiscalClosedAt(value pgtype.Timestamptz) *time.Time {
-	if !value.Valid {
-		return nil
-	}
-	utc := value.Time.UTC()
-	return &utc
 }
 
 func (year FiscalYear) snapshot() audit.Snapshot {

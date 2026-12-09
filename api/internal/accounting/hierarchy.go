@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 
-	"github.com/jackc/pgx/v5"
-
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
 )
 
@@ -47,18 +45,18 @@ func validateParentType(parent, account Account) error {
 	return nil
 }
 
-func (s *Service) validateUpdate(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, before, after Account) error {
+func validateUpdate(ctx context.Context, q *accountingsql.Queries, before, after Account) error {
 	typeChanged := before.Type != after.Type
 	if before.IsSystem && typeChanged {
 		return fieldProblem("conflict", "System accounts cannot be retyped", "type")
 	}
-	if typeChanged || before.Code != after.Code {
-		posted, err := s.postings.HasPostings(ctx, tx, before.CompanyID, before.ID)
+	if typeChanged || before.Code != after.Code || (before.IsPostable && !after.IsPostable) {
+		posted, err := q.AccountHasPostings(ctx, accountingsql.AccountHasPostingsParams{CompanyID: before.CompanyID, AccountID: before.ID})
 		if err != nil {
 			return err
 		}
 		if posted {
-			return problem("conflict", "Accounts with postings cannot change code or type")
+			return problem("conflict", "Accounts with postings cannot change code or type or become headers")
 		}
 	}
 	if typeChanged || (!before.IsPostable && after.IsPostable) {

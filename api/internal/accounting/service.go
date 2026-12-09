@@ -32,30 +32,18 @@ func fieldProblem(code, message, field string) Error {
 
 var errAccountNotFound = problem("not_found", "Account not found")
 
-// PostingChecker checks for any postings using the account's transaction.
-type PostingChecker interface {
-	HasPostings(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID) (bool, error)
-}
-
-// NoPostings is used until the ledger is implemented.
-type NoPostings struct{}
-
-func (NoPostings) HasPostings(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) (bool, error) {
-	return false, nil
-}
-
 type CompanyTransactions interface {
 	WithAdminTx(context.Context, auth.Identity, func(pgx.Tx) error) error
+	WithMemberWriteTx(context.Context, auth.Identity, func(pgx.Tx, string) error, ...string) error
 }
 
 type Service struct {
 	db        *db.Pool
 	companies CompanyTransactions
-	postings  PostingChecker
 }
 
-func NewService(pool *db.Pool, companies CompanyTransactions, postings PostingChecker) *Service {
-	return &Service{db: pool, companies: companies, postings: postings}
+func NewService(pool *db.Pool, companies CompanyTransactions) *Service {
+	return &Service{db: pool, companies: companies}
 }
 
 func (s *Service) Get(ctx context.Context, identity auth.Identity, id uuid.UUID) (Account, error) {
@@ -159,7 +147,7 @@ func (s *Service) Update(ctx context.Context, identity auth.Identity, id uuid.UU
 		if err := validate(after); err != nil {
 			return err
 		}
-		if err := s.validateUpdate(ctx, tx, q, before, after); err != nil {
+		if err := validateUpdate(ctx, q, before, after); err != nil {
 			return err
 		}
 		row, err := q.UpdateAccount(ctx, accountingsql.UpdateAccountParams{
@@ -207,11 +195,11 @@ func (s *Service) Delete(ctx context.Context, identity auth.Identity, id uuid.UU
 			return err
 		}
 		if !hasChildren {
-			hasPostings, err := s.postings.HasPostings(ctx, tx, before.CompanyID, id)
+			used, err := q.AccountHasJournalLines(ctx, accountingsql.AccountHasJournalLinesParams{CompanyID: before.CompanyID, AccountID: id})
 			if err != nil {
 				return err
 			}
-			if !hasPostings {
+			if !used {
 				if err := q.DeleteAccount(ctx, accountingsql.DeleteAccountParams{CompanyID: before.CompanyID, ID: id}); err != nil {
 					return err
 				}

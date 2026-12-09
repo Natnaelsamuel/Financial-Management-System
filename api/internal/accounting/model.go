@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
@@ -133,4 +134,20 @@ func snapshot(a Account) audit.Snapshot {
 		"is_postable": a.IsPostable, "is_active": a.IsActive, "is_system": a.IsSystem,
 		"created_at": a.CreatedAt, "updated_at": a.UpdatedAt,
 	}
+}
+
+func parseGregorianDate(value, field string) (time.Time, error) {
+	date, err := time.Parse(time.DateOnly, value)
+	if err != nil || date.Year() == 0 {
+		return time.Time{}, fieldProblem("validation_failed", "Provide a Gregorian date in YYYY-MM-DD format", field)
+	}
+	return date, nil
+}
+
+func nullableUTCTime(value pgtype.Timestamptz) *time.Time {
+	if !value.Valid {
+		return nil
+	}
+	utc := value.Time.UTC()
+	return &utc
 }

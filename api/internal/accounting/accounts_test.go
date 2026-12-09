@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -191,7 +190,7 @@ func TestChartOfAccounts(t *testing.T) {
 		reactivated := admin.request(t, "POST", path+"/reactivate", nil, 200)
 		require.True(t, decode[accounting.Account](t, reactivated).IsActive)
 		require.Equal(t, "account_reactivated", fixture.audit(t, firstCompany, reactivated).Action)
-		fixture.postings.used[a.ID] = true
+		fixture.seedPostedJournal(t, admin, firstCompany, a.ID)
 		admin.failure(t, "PATCH", path, map[string]any{"code": "POSTED"}, 409, "conflict")
 		admin.failure(t, "PATCH", path, map[string]any{"type": "equity"}, 409, "conflict")
 		admin.request(t, "PATCH", path, map[string]string{"name": "Posted"}, 200)
@@ -283,19 +282,6 @@ func TestChartOfAccounts(t *testing.T) {
 	})
 }
 
-type postingFixture struct{ used map[uuid.UUID]bool }
-
-func (p postingFixture) HasPostings(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID) (bool, error) {
-	var scoped bool
-	if err := tx.QueryRow(ctx, `SELECT current_setting('app.company_id', true) = $1`, companyID.String()).Scan(&scoped); err != nil {
-		return false, err
-	}
-	if !scoped {
-		return false, errors.New("posting check used the wrong company scope")
-	}
-	return p.used[accountID], nil
-}
-
 type mailInbox chan email.Message
 
 func (m mailInbox) Send(_ context.Context, message email.Message) error {
@@ -304,11 +290,10 @@ func (m mailInbox) Send(_ context.Context, message email.Message) error {
 }
 
 type fixture struct {
-	pool     *db.Pool
-	owner    *pgx.Conn
-	router   http.Handler
-	mail     mailInbox
-	postings postingFixture
+	pool   *db.Pool
+	owner  *pgx.Conn
+	router http.Handler
+	mail   mailInbox
 }
 
 func newFixture(t *testing.T) fixture {
@@ -321,7 +306,6 @@ func newFixture(t *testing.T) fixture {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = owner.Close(context.Background()) })
 	mail := make(mailInbox, 1)
-	postings := postingFixture{used: make(map[uuid.UUID]bool)}
 	logger := slog.New(slog.DiscardHandler)
 	companies := company.NewService(pool, false)
 	users := auth.NewService(pool, []byte("chart-test-signing-key-for-test-users"), true, mail, companies, "https://example.test")
@@ -331,8 +315,8 @@ func newFixture(t *testing.T) fixture {
 	companyHandler := company.NewHandler(companies, sessions, users, mail, logger)
 	companyHandler.Register(router)
 	companyHandler.RegisterAudit(router, audit.NewHandler(pool, logger))
-	accounting.NewHandler(accounting.NewService(pool, companies, postings), logger).Register(router, sessions.Authenticate, companyHandler)
-	return fixture{pool: pool, owner: owner, router: router, mail: mail, postings: postings}
+	accounting.NewHandler(accounting.NewService(pool, companies), logger).Register(router, sessions.Authenticate, companyHandler)
+	return fixture{pool: pool, owner: owner, router: router, mail: mail}
 }
 
 func (f fixture) user(t *testing.T, address string) (*client, uuid.UUID) {

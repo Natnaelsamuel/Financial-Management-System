@@ -51,12 +51,19 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 			r.Get("/", h.templates)
 			r.With(auth.RequireCSRF).Post("/{key}/apply", h.applyLegacyTemplate)
 		})
-	fiscal := router.With(authenticate, requireTenantUser, companies.LoadMembership, companies.RequireUsableCompany)
-	readFiscal := fiscal.With(companies.RequireRole(company.Admin, company.Finance))
-	readFiscal.Get("/api/v1/fiscal-years", h.listFiscalYears)
-	readFiscal.Get("/api/v1/fiscal-years/{id}", h.getFiscalYear)
-	readFiscal.Get("/api/v1/fiscal-periods", h.listFiscalPeriods)
-	fiscal.With(companies.RequireRole(company.Admin), auth.RequireCSRF).Post("/api/v1/fiscal-years", h.createFiscalYear)
+	tenant := router.With(authenticate, requireTenantUser, companies.LoadMembership, companies.RequireUsableCompany)
+	members := tenant.With(companies.RequireRole(company.Admin, company.Finance))
+	members.Get("/api/v1/fiscal-years", h.listFiscalYears)
+	members.Get("/api/v1/fiscal-years/{id}", h.getFiscalYear)
+	members.Get("/api/v1/fiscal-periods", h.listFiscalPeriods)
+	tenant.With(companies.RequireRole(company.Admin), auth.RequireCSRF).Post("/api/v1/fiscal-years", h.createFiscalYear)
+
+	members.Get("/api/v1/journal-entries", h.listJournalEntries)
+	members.Get("/api/v1/journal-entries/{id}", h.getJournalEntry)
+	journalWrites := members.With(auth.RequireCSRF)
+	journalWrites.Post("/api/v1/journal-entries", h.createJournalDraft)
+	journalWrites.Put("/api/v1/journal-entries/{id}", h.replaceJournalDraft)
+	journalWrites.Delete("/api/v1/journal-entries/{id}", h.deleteJournalDraft)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -173,7 +180,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &issue) {
 		status := http.StatusBadRequest
 		switch issue.Code {
-		case "conflict":
+		case "conflict", "version_conflict":
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound

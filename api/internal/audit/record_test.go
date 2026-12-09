@@ -20,3 +20,18 @@ func TestRedact(t *testing.T) {
 	require.NoError(t, err)
 	require.Nil(t, encoded)
 }
+
+func TestRedactJournalEntry(t *testing.T) {
+	encoded, err := redact("journal_entry", Snapshot{
+		"description": "Journal entry",
+		"token":       "header secret",
+		"lines": []Snapshot{
+			{"line_number": int32(1), "debit": "1.00", "credit": "0.00", "memo": "Receipt", "token": "line secret"},
+			{"line_number": int32(2), "debit": "0.00", "credit": "1.00", "memo": Snapshot{"token": "nested secret"}},
+		},
+	})
+	require.NoError(t, err)
+	require.JSONEq(t, `{"description":"Journal entry","lines":[
+		{"line_number":1,"debit":"1.00","credit":"0.00","memo":"Receipt"},
+		{"line_number":2,"debit":"0.00","credit":"1.00"}]}`, string(encoded))
+}

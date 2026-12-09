@@ -42,6 +42,42 @@ func (q *Queries) AccountAncestors(ctx context.Context, arg AccountAncestorsPara
 	return i, err
 }
 
+const accountHasJournalLines = `-- name: AccountHasJournalLines :one
+SELECT EXISTS (SELECT FROM accounting.journal_lines WHERE company_id = $1 AND account_id = $2)
+`
+
+type AccountHasJournalLinesParams struct {
+	CompanyID uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) AccountHasJournalLines(ctx context.Context, arg AccountHasJournalLinesParams) (bool, error) {
+	row := q.db.QueryRow(ctx, accountHasJournalLines, arg.CompanyID, arg.AccountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const accountHasPostings = `-- name: AccountHasPostings :one
+SELECT EXISTS (
+    SELECT FROM accounting.journal_lines l
+    JOIN accounting.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
+    WHERE l.company_id = $1 AND l.account_id = $2 AND e.status = 'posted'
+)
+`
+
+type AccountHasPostingsParams struct {
+	CompanyID uuid.UUID
+	AccountID uuid.UUID
+}
+
+func (q *Queries) AccountHasPostings(ctx context.Context, arg AccountHasPostingsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, accountHasPostings, arg.CompanyID, arg.AccountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const chartAccounts = `-- name: ChartAccounts :many
 SELECT id, code, type, subtype, parent_id, is_postable, is_active
 FROM accounting.accounts WHERE company_id = $1
@@ -207,6 +243,58 @@ func (q *Queries) CreateFiscalYear(ctx context.Context, arg CreateFiscalYearPara
 	return i, err
 }
 
+const createJournalDraft = `-- name: CreateJournalDraft :one
+INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by)
+VALUES ($1, $2, $3, $4, $4) RETURNING id
+`
+
+type CreateJournalDraftParams struct {
+	CompanyID   uuid.UUID
+	EntryDate   pgtype.Date
+	Description string
+	UserID      uuid.UUID
+}
+
+func (q *Queries) CreateJournalDraft(ctx context.Context, arg CreateJournalDraftParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, createJournalDraft,
+		arg.CompanyID,
+		arg.EntryDate,
+		arg.Description,
+		arg.UserID,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const createJournalLine = `-- name: CreateJournalLine :exec
+INSERT INTO accounting.journal_lines (company_id, entry_id, line_number, account_id, debit, credit, memo)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type CreateJournalLineParams struct {
+	CompanyID  uuid.UUID
+	EntryID    uuid.UUID
+	LineNumber int32
+	AccountID  uuid.UUID
+	Debit      pgtype.Numeric
+	Credit     pgtype.Numeric
+	Memo       string
+}
+
+func (q *Queries) CreateJournalLine(ctx context.Context, arg CreateJournalLineParams) error {
+	_, err := q.db.Exec(ctx, createJournalLine,
+		arg.CompanyID,
+		arg.EntryID,
+		arg.LineNumber,
+		arg.AccountID,
+		arg.Debit,
+		arg.Credit,
+		arg.Memo,
+	)
+	return err
+}
+
 const deleteAccount = `-- name: DeleteAccount :exec
 DELETE FROM accounting.accounts WHERE company_id = $1 AND id = $2
 `
@@ -218,6 +306,37 @@ type DeleteAccountParams struct {
 
 func (q *Queries) DeleteAccount(ctx context.Context, arg DeleteAccountParams) error {
 	_, err := q.db.Exec(ctx, deleteAccount, arg.CompanyID, arg.ID)
+	return err
+}
+
+const deleteJournalDraft = `-- name: DeleteJournalDraft :execrows
+DELETE FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 AND status = 'draft'
+`
+
+type DeleteJournalDraftParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) DeleteJournalDraft(ctx context.Context, arg DeleteJournalDraftParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteJournalDraft, arg.CompanyID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const deleteJournalLines = `-- name: DeleteJournalLines :exec
+DELETE FROM accounting.journal_lines WHERE company_id = $1 AND entry_id = $2
+`
+
+type DeleteJournalLinesParams struct {
+	CompanyID uuid.UUID
+	EntryID   uuid.UUID
+}
+
+func (q *Queries) DeleteJournalLines(ctx context.Context, arg DeleteJournalLinesParams) error {
+	_, err := q.db.Exec(ctx, deleteJournalLines, arg.CompanyID, arg.EntryID)
 	return err
 }
 
@@ -328,6 +447,67 @@ func (q *Queries) GetFiscalYear(ctx context.Context, arg GetFiscalYearParams) (A
 		&i.ClosedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getJournalEntry = `-- name: GetJournalEntry :one
+SELECT e.id, e.company_id, e.entry_number, e.number_seq, e.entry_date, e.fiscal_period_id, e.description, e.source_type, e.source_id, e.status, e.version, e.reverses_entry_id, e.reversed_by_entry_id, e.created_by, e.created_at, e.updated_by, e.updated_at, e.posted_by, e.posted_at, COALESCE(t.total_debit, 0.00)::text AS total_debit,
+       COALESCE(t.total_credit, 0.00)::text AS total_credit,
+       COALESCE(t.total_debit > 0 AND t.total_debit = t.total_credit, false)::boolean AS is_balanced,
+       COALESCE(t.lines, '[]'::jsonb)::jsonb AS lines
+FROM accounting.journal_entries e
+CROSS JOIN LATERAL (
+    SELECT sum(l.debit) AS total_debit, sum(l.credit) AS total_credit,
+           jsonb_agg(jsonb_build_object(
+               'id', l.id, 'company_id', l.company_id, 'entry_id', l.entry_id, 'line_number', l.line_number,
+               'account_id', l.account_id, 'debit', l.debit::text, 'credit', l.credit::text, 'memo', l.memo
+           ) ORDER BY l.line_number) AS lines
+    FROM accounting.journal_lines l WHERE l.company_id = e.company_id AND l.entry_id = e.id
+) t
+WHERE e.company_id = $1 AND e.id = $2
+`
+
+type GetJournalEntryParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+type GetJournalEntryRow struct {
+	AccountingJournalEntry AccountingJournalEntry
+	TotalDebit             string
+	TotalCredit            string
+	IsBalanced             bool
+	Lines                  []byte
+}
+
+func (q *Queries) GetJournalEntry(ctx context.Context, arg GetJournalEntryParams) (GetJournalEntryRow, error) {
+	row := q.db.QueryRow(ctx, getJournalEntry, arg.CompanyID, arg.ID)
+	var i GetJournalEntryRow
+	err := row.Scan(
+		&i.AccountingJournalEntry.ID,
+		&i.AccountingJournalEntry.CompanyID,
+		&i.AccountingJournalEntry.EntryNumber,
+		&i.AccountingJournalEntry.NumberSeq,
+		&i.AccountingJournalEntry.EntryDate,
+		&i.AccountingJournalEntry.FiscalPeriodID,
+		&i.AccountingJournalEntry.Description,
+		&i.AccountingJournalEntry.SourceType,
+		&i.AccountingJournalEntry.SourceID,
+		&i.AccountingJournalEntry.Status,
+		&i.AccountingJournalEntry.Version,
+		&i.AccountingJournalEntry.ReversesEntryID,
+		&i.AccountingJournalEntry.ReversedByEntryID,
+		&i.AccountingJournalEntry.CreatedBy,
+		&i.AccountingJournalEntry.CreatedAt,
+		&i.AccountingJournalEntry.UpdatedBy,
+		&i.AccountingJournalEntry.UpdatedAt,
+		&i.AccountingJournalEntry.PostedBy,
+		&i.AccountingJournalEntry.PostedAt,
+		&i.TotalDebit,
+		&i.TotalCredit,
+		&i.IsBalanced,
+		&i.Lines,
 	)
 	return i, err
 }
@@ -650,6 +830,134 @@ func (q *Queries) ListFiscalYears(ctx context.Context, arg ListFiscalYearsParams
 	return items, nil
 }
 
+const listJournalAccounts = `-- name: ListJournalAccounts :many
+SELECT id FROM accounting.accounts
+WHERE company_id = $1 AND id = ANY($2::uuid[]) AND is_active AND is_postable
+`
+
+type ListJournalAccountsParams struct {
+	CompanyID  uuid.UUID
+	AccountIds []uuid.UUID
+}
+
+func (q *Queries) ListJournalAccounts(ctx context.Context, arg ListJournalAccountsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listJournalAccounts, arg.CompanyID, arg.AccountIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listJournalEntries = `-- name: ListJournalEntries :many
+SELECT e.id, e.company_id, e.entry_number, e.number_seq, e.entry_date, e.fiscal_period_id, e.description, e.source_type, e.source_id, e.status, e.version, e.reverses_entry_id, e.reversed_by_entry_id, e.created_by, e.created_at, e.updated_by, e.updated_at, e.posted_by, e.posted_at, COALESCE(t.total_debit, 0.00)::text AS total_debit,
+       COALESCE(t.total_credit, 0.00)::text AS total_credit,
+       COALESCE(t.total_debit > 0 AND t.total_debit = t.total_credit, false)::boolean AS is_balanced
+FROM accounting.journal_entries e
+CROSS JOIN LATERAL (
+    SELECT sum(l.debit) AS total_debit, sum(l.credit) AS total_credit
+    FROM accounting.journal_lines l WHERE l.company_id = e.company_id AND l.entry_id = e.id
+) t
+WHERE e.company_id = $1
+  AND ($2::text = '' OR e.status = $2)
+  AND ($3::date IS NULL OR e.entry_date >= $3)
+  AND ($4::date IS NULL OR e.entry_date <= $4)
+  AND ($5::uuid IS NULL OR EXISTS (
+      SELECT FROM accounting.journal_lines l
+      WHERE l.company_id = e.company_id AND l.entry_id = e.id AND l.account_id = $5
+  ))
+  AND ($6::text = ''
+      OR strpos(lower(e.description), lower($6)) > 0
+      OR strpos(lower(e.entry_number), lower($6)) > 0
+      OR EXISTS (
+          SELECT FROM accounting.journal_lines l WHERE l.company_id = e.company_id AND l.entry_id = e.id
+            AND strpos(lower(l.memo), lower($6)) > 0
+      ))
+ORDER BY e.entry_date DESC, e.id DESC
+LIMIT $8::integer OFFSET $7::bigint
+`
+
+type ListJournalEntriesParams struct {
+	CompanyID  uuid.UUID
+	Status     string
+	FromDate   pgtype.Date
+	ToDate     pgtype.Date
+	AccountID  *uuid.UUID
+	SearchText string
+	PageOffset int64
+	PageSize   int32
+}
+
+type ListJournalEntriesRow struct {
+	AccountingJournalEntry AccountingJournalEntry
+	TotalDebit             string
+	TotalCredit            string
+	IsBalanced             bool
+}
+
+func (q *Queries) ListJournalEntries(ctx context.Context, arg ListJournalEntriesParams) ([]ListJournalEntriesRow, error) {
+	rows, err := q.db.Query(ctx, listJournalEntries,
+		arg.CompanyID,
+		arg.Status,
+		arg.FromDate,
+		arg.ToDate,
+		arg.AccountID,
+		arg.SearchText,
+		arg.PageOffset,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListJournalEntriesRow
+	for rows.Next() {
+		var i ListJournalEntriesRow
+		if err := rows.Scan(
+			&i.AccountingJournalEntry.ID,
+			&i.AccountingJournalEntry.CompanyID,
+			&i.AccountingJournalEntry.EntryNumber,
+			&i.AccountingJournalEntry.NumberSeq,
+			&i.AccountingJournalEntry.EntryDate,
+			&i.AccountingJournalEntry.FiscalPeriodID,
+			&i.AccountingJournalEntry.Description,
+			&i.AccountingJournalEntry.SourceType,
+			&i.AccountingJournalEntry.SourceID,
+			&i.AccountingJournalEntry.Status,
+			&i.AccountingJournalEntry.Version,
+			&i.AccountingJournalEntry.ReversesEntryID,
+			&i.AccountingJournalEntry.ReversedByEntryID,
+			&i.AccountingJournalEntry.CreatedBy,
+			&i.AccountingJournalEntry.CreatedAt,
+			&i.AccountingJournalEntry.UpdatedBy,
+			&i.AccountingJournalEntry.UpdatedAt,
+			&i.AccountingJournalEntry.PostedBy,
+			&i.AccountingJournalEntry.PostedAt,
+			&i.TotalDebit,
+			&i.TotalCredit,
+			&i.IsBalanced,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setAccountActive = `-- name: SetAccountActive :one
 UPDATE accounting.accounts SET is_active = $3, updated_at = now()
 WHERE company_id = $1 AND id = $2 RETURNING id, company_id, code, name, type, subtype, parent_id, normal_balance, is_postable, is_active, is_system, created_at, updated_at
@@ -750,4 +1058,34 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) (A
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const updateJournalDraft = `-- name: UpdateJournalDraft :execrows
+UPDATE accounting.journal_entries
+SET entry_date = $3, description = $4, updated_by = $5, updated_at = now(), version = version + 1
+WHERE company_id = $1 AND id = $2 AND status = 'draft' AND version = $6
+`
+
+type UpdateJournalDraftParams struct {
+	CompanyID   uuid.UUID
+	ID          uuid.UUID
+	EntryDate   pgtype.Date
+	Description string
+	UpdatedBy   uuid.UUID
+	OldVersion  int32
+}
+
+func (q *Queries) UpdateJournalDraft(ctx context.Context, arg UpdateJournalDraftParams) (int64, error) {
+	result, err := q.db.Exec(ctx, updateJournalDraft,
+		arg.CompanyID,
+		arg.ID,
+		arg.EntryDate,
+		arg.Description,
+		arg.UpdatedBy,
+		arg.OldVersion,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

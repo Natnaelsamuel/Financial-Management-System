@@ -108,3 +108,79 @@ VALUES ($1, $2, $3, $4) RETURNING *;
 -- name: CreateFiscalPeriod :one
 INSERT INTO accounting.fiscal_periods (company_id, fiscal_year_id, number, name, start_date, end_date)
 VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+
+-- name: ListJournalEntries :many
+SELECT sqlc.embed(e), COALESCE(t.total_debit, 0.00)::text AS total_debit,
+       COALESCE(t.total_credit, 0.00)::text AS total_credit,
+       COALESCE(t.total_debit > 0 AND t.total_debit = t.total_credit, false)::boolean AS is_balanced
+FROM accounting.journal_entries e
+CROSS JOIN LATERAL (
+    SELECT sum(l.debit) AS total_debit, sum(l.credit) AS total_credit
+    FROM accounting.journal_lines l WHERE l.company_id = e.company_id AND l.entry_id = e.id
+) t
+WHERE e.company_id = sqlc.arg(company_id)
+  AND (sqlc.arg(status)::text = '' OR e.status = sqlc.arg(status))
+  AND (sqlc.narg(from_date)::date IS NULL OR e.entry_date >= sqlc.narg(from_date))
+  AND (sqlc.narg(to_date)::date IS NULL OR e.entry_date <= sqlc.narg(to_date))
+  AND (sqlc.narg(account_id)::uuid IS NULL OR EXISTS (
+      SELECT FROM accounting.journal_lines l
+      WHERE l.company_id = e.company_id AND l.entry_id = e.id AND l.account_id = sqlc.narg(account_id)
+  ))
+  AND (sqlc.arg(search_text)::text = ''
+      OR strpos(lower(e.description), lower(sqlc.arg(search_text))) > 0
+      OR strpos(lower(e.entry_number), lower(sqlc.arg(search_text))) > 0
+      OR EXISTS (
+          SELECT FROM accounting.journal_lines l WHERE l.company_id = e.company_id AND l.entry_id = e.id
+            AND strpos(lower(l.memo), lower(sqlc.arg(search_text))) > 0
+      ))
+ORDER BY e.entry_date DESC, e.id DESC
+LIMIT sqlc.arg(page_size)::integer OFFSET sqlc.arg(page_offset)::bigint;
+
+-- name: GetJournalEntry :one
+SELECT sqlc.embed(e), COALESCE(t.total_debit, 0.00)::text AS total_debit,
+       COALESCE(t.total_credit, 0.00)::text AS total_credit,
+       COALESCE(t.total_debit > 0 AND t.total_debit = t.total_credit, false)::boolean AS is_balanced,
+       COALESCE(t.lines, '[]'::jsonb)::jsonb AS lines
+FROM accounting.journal_entries e
+CROSS JOIN LATERAL (
+    SELECT sum(l.debit) AS total_debit, sum(l.credit) AS total_credit,
+           jsonb_agg(jsonb_build_object(
+               'id', l.id, 'company_id', l.company_id, 'entry_id', l.entry_id, 'line_number', l.line_number,
+               'account_id', l.account_id, 'debit', l.debit::text, 'credit', l.credit::text, 'memo', l.memo
+           ) ORDER BY l.line_number) AS lines
+    FROM accounting.journal_lines l WHERE l.company_id = e.company_id AND l.entry_id = e.id
+) t
+WHERE e.company_id = $1 AND e.id = $2;
+
+-- name: ListJournalAccounts :many
+SELECT id FROM accounting.accounts
+WHERE company_id = $1 AND id = ANY(sqlc.arg(account_ids)::uuid[]) AND is_active AND is_postable;
+
+-- name: CreateJournalDraft :one
+INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by)
+VALUES ($1, $2, $3, sqlc.arg(user_id), sqlc.arg(user_id)) RETURNING id;
+
+-- name: UpdateJournalDraft :execrows
+UPDATE accounting.journal_entries
+SET entry_date = $3, description = $4, updated_by = $5, updated_at = now(), version = version + 1
+WHERE company_id = $1 AND id = $2 AND status = 'draft' AND version = sqlc.arg(old_version);
+
+-- name: DeleteJournalDraft :execrows
+DELETE FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 AND status = 'draft';
+
+-- name: CreateJournalLine :exec
+INSERT INTO accounting.journal_lines (company_id, entry_id, line_number, account_id, debit, credit, memo)
+VALUES ($1, $2, $3, $4, $5, $6, $7);
+
+-- name: DeleteJournalLines :exec
+DELETE FROM accounting.journal_lines WHERE company_id = $1 AND entry_id = $2;
+
+-- name: AccountHasJournalLines :one
+SELECT EXISTS (SELECT FROM accounting.journal_lines WHERE company_id = $1 AND account_id = $2);
+
+-- name: AccountHasPostings :one
+SELECT EXISTS (
+    SELECT FROM accounting.journal_lines l
+    JOIN accounting.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
+    WHERE l.company_id = $1 AND l.account_id = $2 AND e.status = 'posted'
+);

@@ -39,3 +39,13 @@ Fiscal years and periods use inclusive Gregorian dates. The 13-month cap uses th
 The year list starts with the earliest year. Creating or fetching a year returns all its periods. The paginated period list requires `fiscal_year_id` and returns `not_found` when that year is unavailable in the selected company.
 
 Creation uses the existing company-row lock to serialize the check that each year starts the day after the preceding year ends. PostgreSQL exclusion constraints enforce non-overlapping years and periods per company. The year and each period have their own audit entry in the same transaction as creation.
+
+## Journal entry drafts
+
+Manual drafts accept zero lines and an optional description. Each supplied line must use an active postable account and exactly one positive decimal amount. Go validates amounts with `pgtype.Numeric`, and PostgreSQL computes the totals returned as two-decimal strings. `is_balanced` requires equal, positive totals.
+
+The journal list sorts by entry date descending, breaking ties by descending ID. Date filters `from` and `to` are inclusive. `account_id` matches any line while totals include all lines. `q` searches descriptions, entry numbers, and line memos by case-insensitive substring.
+
+Draft writes go through `accounting.Poster` under the company lock shared with account changes. A replacement uses the current version and replaces the entire line list in request order. An omitted line list clears the draft's lines. Each create, replace, or delete records one audit event with the full applicable header and line snapshots and the writer's current role.
+
+Deleting an account with journal lines deactivates it under the existing account API behavior. Accounts with posted lines keep their code, type, and postable status. Each draft save checks current account eligibility.

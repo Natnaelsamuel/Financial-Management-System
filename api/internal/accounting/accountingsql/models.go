@@ -52,3 +52,25 @@ type AccountingFiscalYear struct {
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
 }
+
+type AccountingJournalEntry struct {
+	ID                uuid.UUID
+	CompanyID         uuid.UUID
+	EntryNumber       *string
+	NumberSeq         *int64
+	EntryDate         pgtype.Date
+	FiscalPeriodID    *uuid.UUID
+	Description       string
+	SourceType        string
+	SourceID          *uuid.UUID
+	Status            string
+	Version           int32
+	ReversesEntryID   *uuid.UUID
+	ReversedByEntryID *uuid.UUID
+	CreatedBy         uuid.UUID
+	CreatedAt         pgtype.Timestamptz
+	UpdatedBy         uuid.UUID
+	UpdatedAt         pgtype.Timestamptz
+	PostedBy          *uuid.UUID
+	PostedAt          pgtype.Timestamptz
+}

@@ -5,6 +5,9 @@
 - Step 2.1 adds tenant-scoped fiscal years and periods with forced RLS and database overlap constraints.
 - Company admins create consecutive fiscal years using Gregorian months or custom periods. Admins and finance members can list fiscal years and periods and read year details.
 - Creation records a year audit entry and one entry per period in the same transaction. Integration tests cover calendar rules, roles, isolation, concurrency, and rollback.
+- Step 2.2 adds tenant-scoped journal entries and lines with forced RLS, same-company foreign keys, and exact decimal amounts.
+- Company admins and finance members can list and filter entries, read details, and create, replace, or delete any company draft. Replacements check the current version.
+- Draft writes record the full header and lines in the same transaction. Account lifecycle rules now check journal usage in PostgreSQL.
 
 ## Phase 1 (Steps 0–12)
 

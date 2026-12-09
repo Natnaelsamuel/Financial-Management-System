@@ -54,8 +54,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	logs := audit.NewHandler(pool, logger)
 	companyHandler.RegisterAudit(router, logs)
 	companyHandler.RegisterPlatform(router, logs)
-	accounts := accounting.NewService(pool, companies, accounting.NoPostings{})
-	accounting.NewHandler(accounts, logger).Register(router, sessions.Authenticate, companyHandler)
+	accounting.NewHandler(accounting.NewService(pool, companies), logger).Register(router, sessions.Authenticate, companyHandler)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           router,

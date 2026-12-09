@@ -79,25 +79,42 @@ var allowedFields = map[string][]string{
 	"fiscal_year": {"id", "company_id", "name", "start_date", "end_date", "status", "closed_by", "closed_at", "created_at", "updated_at"},
 	"fiscal_period": {"id", "company_id", "fiscal_year_id", "number", "name", "start_date", "end_date", "status",
 		"closed_by", "closed_at", "created_at", "updated_at"},
-	"session":     {"active_company_id", "expires_at", "revoked"},
-	"email_token": {"purpose", "expires_at"},
+	"journal_entry": {"id", "company_id", "entry_number", "number_seq", "entry_date", "fiscal_period_id", "description", "source_type", "source_id",
+		"status", "version", "reverses_entry_id", "reversed_by_entry_id", "created_by", "created_at", "updated_by", "updated_at", "posted_by", "posted_at",
+		"total_debit", "total_credit", "is_balanced", "lines"},
+	"journal_line": {"id", "company_id", "entry_id", "line_number", "account_id", "debit", "credit", "memo"},
+	"session":      {"active_company_id", "expires_at", "revoked"},
+	"email_token":  {"purpose", "expires_at"},
 }
 
 func redact(entity string, state Snapshot) ([]byte, error) {
 	if state == nil {
 		return nil, nil
 	}
-	safe := make(map[string]any)
+	return json.Marshal(safeSnapshot(entity, state))
+}
+
+func safeSnapshot(entity string, state Snapshot) Snapshot {
+	safe := make(Snapshot)
 	for _, key := range allowedFields[entity] {
 		value, present := state[key]
 		if !present {
 			continue
 		}
-		// Map and slice values are excluded, even under an allowed field name.
+		if entity == "journal_entry" && key == "lines" {
+			if lines, ok := value.([]Snapshot); ok {
+				safeLines := make([]Snapshot, 0, len(lines))
+				for _, line := range lines {
+					safeLines = append(safeLines, safeSnapshot("journal_line", line))
+				}
+				safe[key] = safeLines
+			}
+			continue
+		}
 		switch value.(type) {
-		case nil, string, *string, bool, int, int32, uuid.UUID, *uuid.UUID, time.Time, *time.Time:
+		case nil, string, *string, bool, int, int32, *int64, uuid.UUID, *uuid.UUID, time.Time, *time.Time:
 			safe[key] = value
 		}
 	}
-	return json.Marshal(safe)
+	return safe
 }
