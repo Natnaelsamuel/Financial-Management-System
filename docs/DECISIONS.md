@@ -79,3 +79,11 @@ Status changes return `200` with the updated period or the updated year and its 
 Closing and reopening use the company lock shared with draft and posting operations. Each status change and its audit event commit in the same transaction. Fiscal year details read the year and its periods from one repeatable-read snapshot.
 
 Closing sets `closed_by` and `closed_at`. Reopening clears both and records the trimmed reason as `reopen_reason` in the audit event. Reopening a year keeps its periods closed.
+
+## Account ledger and trial balance
+
+Report dates are optional inclusive Gregorian bounds. Omitting `from` starts at the beginning of the books with a zero opening balance. Omitting `to` includes all later posted dates. A ledger shows lines booked directly to its account and sorts by entry date, posting sequence, then line number. Every page returns the same whole-range opening and closing balances. Running balances include earlier pages.
+
+The trial balance retains rows with a nonzero opening balance or any period activity by default. Historical postings on inactive accounts still count. Header rollups use the current chart and sum all descendant activity, netting the opening and closing balances before choosing a debit or credit column. Totals use postable accounts once. The `balanced` flag compares debit and credit totals for opening, period activity, and closing.
+
+Each report reads one repeatable-read snapshot. Draft and open batch counts cover the selected company across all accounts and dates.

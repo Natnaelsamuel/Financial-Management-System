@@ -2,6 +2,7 @@ package accounting
 
 import (
 	"encoding/json"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -142,6 +143,32 @@ func parseGregorianDate(value, field string) (time.Time, error) {
 		return time.Time{}, fieldProblem("validation_failed", "Provide a Gregorian date in YYYY-MM-DD format", field)
 	}
 	return date, nil
+}
+
+type dateRange struct {
+	from, to pgtype.Date
+}
+
+func parseDateRange(query url.Values) (dateRange, error) {
+	var dates dateRange
+	if value := query.Get("from"); value != "" {
+		date, err := parseGregorianDate(value, "from")
+		if err != nil {
+			return dateRange{}, err
+		}
+		dates.from = pgtype.Date{Time: date, Valid: true}
+	}
+	if value := query.Get("to"); value != "" {
+		date, err := parseGregorianDate(value, "to")
+		if err != nil {
+			return dateRange{}, err
+		}
+		dates.to = pgtype.Date{Time: date, Valid: true}
+	}
+	if dates.from.Valid && dates.to.Valid && dates.to.Time.Before(dates.from.Time) {
+		return dateRange{}, fieldProblem("validation_failed", "End date must be on or after the start date", "to")
+	}
+	return dates, nil
 }
 
 func nullableUTCTime(value pgtype.Timestamptz) *time.Time {

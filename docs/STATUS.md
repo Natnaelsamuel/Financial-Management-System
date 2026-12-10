@@ -18,6 +18,9 @@
 - Admins and finance members can copy an entry into a new draft. Tests cover net-zero balances, closed periods, tenant access, and audit rollback.
 - Step 2.5 adds audited fiscal closing and reopening for admins. Drafts block period closing, and the error lists the draft and batch IDs.
 - All periods must close before their year can close. Reopening requires a reason, and the year must be reopened before any of its periods.
+- Step 2.6 adds the account ledger and trial balance API endpoints for admins and finance members.
+- Both reports use posted lines across fiscal years and return company-wide draft and open batch counts. The ledger carries running balances across pages, and the trial balance offers header rollups.
+- Integration tests cover the four-entry example, reversals, pagination, validation, roles, and tenant isolation.
 
 ## Phase 1 (Steps 0–12)
 

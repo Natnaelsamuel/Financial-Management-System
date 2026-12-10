@@ -9,15 +9,14 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 )
 
 type journalFilters struct {
+	dateRange
 	status    string
-	from, to  pgtype.Date
 	accountID *uuid.UUID
 	search    string
 }
@@ -31,23 +30,11 @@ func parseJournalFilters(query url.Values) (journalFilters, error) {
 	default:
 		return journalFilters{}, fieldProblem("validation_failed", "Status must be draft or posted", "status")
 	}
-	if value := query.Get("from"); value != "" {
-		date, err := parseGregorianDate(value, "from")
-		if err != nil {
-			return journalFilters{}, err
-		}
-		filters.from = pgtype.Date{Time: date, Valid: true}
+	dates, err := parseDateRange(query)
+	if err != nil {
+		return journalFilters{}, err
 	}
-	if value := query.Get("to"); value != "" {
-		date, err := parseGregorianDate(value, "to")
-		if err != nil {
-			return journalFilters{}, err
-		}
-		filters.to = pgtype.Date{Time: date, Valid: true}
-	}
-	if filters.from.Valid && filters.to.Valid && filters.to.Time.Before(filters.from.Time) {
-		return journalFilters{}, fieldProblem("validation_failed", "End date must be on or after the start date", "to")
-	}
+	filters.dateRange = dates
 	if value := query.Get("account_id"); value != "" {
 		id, err := uuid.Parse(value)
 		if err != nil || id == uuid.Nil {
