@@ -97,3 +97,11 @@ Preview returns `200` with row errors, totals for valid rows, and the signed dif
 Confirmation returns `201` with an unassigned opening-balance draft. The company lock covers date and chart validation through the `Poster` save and its audit event. A partial unique index enforces one current entry per company and a duplicate confirmation returns `409 conflict`.
 
 `GET /opening-balances` returns the current draft or posted entry with its lines and totals from one repeatable-read snapshot. With no current entry it returns `404 not_found`. Normal journal deletion or reversal frees the slot for another import. The normal journal post endpoint handles balance checks and posts the unassigned draft in either mode.
+
+## Fiscal setup and journal screens
+
+Fiscal setup uses Gregorian dates for both schedules. Custom periods are entered in date order. A new journal entry defaults to today's UTC date. The editor keeps amounts as text for the API and calculates totals in integer cents. Empty lines are skipped. Tab or Enter in the memo of the last populated line adds a row and focuses the account picker.
+
+New real-time entries use the API's atomic create-and-post path. Posting an edited draft saves its loaded version first, then posts through the normal journal endpoint. A failed post leaves the saved draft available for retry. When a version conflict occurs, explicit reload replaces the local edits and loads the server version.
+
+New batch-mode entries select an open batch when saved. Existing unassigned drafts can be added from the batch page. The control total is saved explicitly, and the difference is total debits minus that amount. Batch failures use the server's per-entry issues and link to the drafts. Entry audit history uses the existing company audit endpoint filtered by journal entry ID.

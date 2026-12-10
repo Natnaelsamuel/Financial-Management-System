@@ -24,6 +24,10 @@
 - Step 2.7 lets company admins preview opening-balance CSVs and import them as one audited journal draft dated in an open fiscal period.
 - The current entry can post individually in either mode. Deleting its draft or reversing its posting allows a replacement.
 - Integration tests cover row errors, decimal totals, concurrent imports, audit rollback, roles, and tenant isolation.
+- Step 2.8 adds fiscal-year and period views with monthly or custom year creation for admins.
+- Journal screens include filters, a keyboard-friendly line editor, exact live totals, draft conflict recovery, reversal links, and entry audit history.
+- Company admins can set the posting mode and second-poster rule. Batch screens support draft selection, control totals, and linked posting failures.
+- Playwright covers the fiscal setup and posting flow, reversal permissions, batch validation, and draft reload after a version conflict.
 
 ## Phase 1 (Steps 0–12)
 

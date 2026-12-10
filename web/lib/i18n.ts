@@ -54,6 +54,9 @@ export const text = {
   nav: {
     overview: "Overview",
     accounts: "Chart of accounts",
+    fiscalYears: "Fiscal years",
+    journalEntries: "Journal entries",
+    journalBatches: "Journal batches",
     audit: "Audit log",
     team: "Team",
     settings: "Company settings",

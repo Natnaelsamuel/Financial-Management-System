@@ -156,34 +156,68 @@ export function AuditLog({ platform = false }: { platform?: boolean }) {
   const { company, user } = useWorkspace();
   const scope = platform ? user.id : company?.id;
   return scope ? (
-    <AuditRows key={scope} scope={scope} platform={platform} />
+    <AuditHistory key={scope} scope={scope} platform={platform} />
   ) : null;
 }
 
-function AuditRows({ scope, platform }: { scope: string; platform: boolean }) {
+export function JournalAuditHistory({
+  scope,
+  entryId,
+}: {
+  scope: string;
+  entryId: string;
+}) {
+  return (
+    <AuditHistory
+      key={entryId}
+      scope={scope}
+      platform={false}
+      entryId={entryId}
+    />
+  );
+}
+
+function AuditHistory({
+  scope,
+  platform,
+  entryId,
+}: {
+  scope: string;
+  platform: boolean;
+  entryId?: string;
+}) {
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<AuditFilters>({});
   const [selected, setSelected] = useState<AuditEntry | null>(null);
+  const currentFilters = entryId
+    ? { entity_type: "journal_entry", entity_id: entryId }
+    : filters;
   const query = useQuery({
-    queryKey: ["tenant", scope, "audit", page, filters],
+    queryKey: ["tenant", scope, "audit", page, currentFilters],
     queryFn: ({ signal }) =>
-      (platform ? api.platformAudit : api.audit)(page, signal, filters),
+      (platform ? api.platformAudit : api.audit)(page, signal, currentFilters),
   });
   return (
     <>
-      <PageHeading
-        title={text.nav.audit}
-        description={
-          platform ? label.platformAuditDescription : label.auditDescription
-        }
-      />
-      <AuditFilterForm
-        platform={platform}
-        update={(next) => {
-          setFilters(next);
-          setPage(1);
-        }}
-      />
+      {entryId ? (
+        <h2 className="mb-3 text-lg font-semibold">Audit history</h2>
+      ) : (
+        <>
+          <PageHeading
+            title={text.nav.audit}
+            description={
+              platform ? label.platformAuditDescription : label.auditDescription
+            }
+          />
+          <AuditFilterForm
+            platform={platform}
+            update={(next) => {
+              setFilters(next);
+              setPage(1);
+            }}
+          />
+        </>
+      )}
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (

@@ -36,17 +36,21 @@ export function Panel({
 export function Field({
   id,
   label,
+  labelClassName,
   error,
   children,
 }: {
   id: string;
   label: string;
+  labelClassName?: string;
   error?: string;
   children: ReactNode;
 }) {
   return (
     <div className="min-w-0 space-y-2">
-      <Label htmlFor={id}>{label}</Label>
+      <Label htmlFor={id} className={labelClassName}>
+        {label}
+      </Label>
       {children}
       {error && (
         <p id={`${id}-error`} className="text-xs text-destructive" role="alert">

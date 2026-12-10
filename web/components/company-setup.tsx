@@ -20,6 +20,7 @@ import {
 } from "@/components/feature-ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PostingSettingsForm } from "@/components/posting-settings";
 import { useWorkspace } from "@/components/workspace";
 import { PageHeading } from "@/components/workspace-pages";
 import { api, type Company, type Settings } from "@/lib/api";
@@ -406,9 +407,12 @@ export function EditableCompanySettings() {
         title={text.nav.settings}
         description={text.directory.settingsDescription}
       />
-      <Panel>
-        <SettingsForm key={company.id} company={company} section="all" />
-      </Panel>
+      <div className="space-y-5">
+        <Panel>
+          <SettingsForm key={company.id} company={company} section="all" />
+        </Panel>
+        <PostingSettingsForm key={company.id} company={company} />
+      </div>
     </div>
   );
 }

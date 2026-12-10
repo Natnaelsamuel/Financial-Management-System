@@ -1,3 +1,18 @@
+import type {
+  FiscalYear,
+  FiscalYearDetail,
+  JournalBatch,
+  JournalBatchDetail,
+  JournalDraftInput,
+  JournalEntry,
+  JournalEntryDetail,
+  JournalFilters,
+  JournalIssue,
+  NewFiscalYear,
+  NewJournalBatch,
+  PostingSettings,
+} from "./accounting";
+
 export type User = {
   id: string;
   email: string;
@@ -30,7 +45,7 @@ export type Company = {
   rejection_reason: string | null;
   reviewed_at: string | null;
   created_at: string;
-};
+} & PostingSettings;
 
 export type Registration = Pick<
   Company,
@@ -133,20 +148,30 @@ export type AuditFilters = Partial<
 
 export type Page<T> = { items: T[]; page: number; page_size: number };
 
+type ApiErrorDetail = {
+  field?: string;
+  message?: string;
+  entry_id?: string;
+  issues?: JournalIssue[];
+  expected?: string;
+  actual?: string;
+  difference?: string;
+};
+
 export class ApiError extends Error {
   constructor(
     public status: number,
     public code: string,
     public requestId?: string,
     public apiMessage?: string,
-    public details: { field?: string; message?: string }[] = [],
+    public details: ApiErrorDetail[] = [],
   ) {
     super(code);
   }
 }
 
 type RequestOptions = {
-  method?: "GET" | "POST" | "PATCH" | "DELETE";
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: object;
   signal?: AbortSignal;
   accept?: string;
@@ -186,7 +211,7 @@ async function send<T>(
         code?: string;
         request_id?: string;
         message?: string;
-        details?: { field?: string; message?: string }[];
+        details?: ApiErrorDetail[];
       };
     } | null;
     throw new ApiError(
@@ -261,6 +286,19 @@ function paginated<T>(
   return authenticated<Page<T>>(`${path}?${params}`, { signal });
 }
 
+async function allPaginated<T>(
+  path: string,
+  signal?: AbortSignal,
+  filters?: Record<string, string | undefined>,
+) {
+  const items: T[] = [];
+  for (let page = 1; ; page++) {
+    const result = await paginated<T>(path, page, signal, filters, 100);
+    items.push(...result.items);
+    if (result.items.length < result.page_size) return items;
+  }
+}
+
 function uploadAccounts(file: File, dryRun: boolean) {
   const body = new FormData();
   body.append("file", file);
@@ -322,7 +360,7 @@ export const api = {
     }),
   register: (body: Registration) =>
     authenticated<Company>("/companies", { method: "POST", body }),
-  settings: (body: Partial<Settings>) =>
+  settings: (body: Partial<Settings & PostingSettings>) =>
     authenticated<Company>("/company", { method: "PATCH", body }),
   setupStatus: (signal?: AbortSignal) =>
     authenticated<SetupStatus>("/company/setup-status", { signal }),
@@ -330,20 +368,8 @@ export const api = {
     paginated<Account>("/accounts", page, signal),
   accountTree: (page: number, signal?: AbortSignal) =>
     paginated<AccountNode>("/accounts", page, signal, { tree: "true" }),
-  async allAccounts(signal?: AbortSignal) {
-    const accounts: Account[] = [];
-    for (let page = 1; ; page++) {
-      const result = await paginated<Account>(
-        "/accounts",
-        page,
-        signal,
-        {},
-        100,
-      );
-      accounts.push(...result.items);
-      if (result.items.length < result.page_size) return accounts;
-    }
-  },
+  allAccounts: (signal?: AbortSignal) =>
+    allPaginated<Account>("/accounts", signal),
   createAccount: (body: AccountInput) =>
     authenticated<Account>("/accounts", { method: "POST", body }),
   updateAccount: (id: string, body: AccountInput) =>
@@ -368,6 +394,91 @@ export const api = {
     authenticated("/accounts/export", { accept: "text/csv" }, (response) =>
       response.blob(),
     ),
+  fiscalYears: (page: number, signal?: AbortSignal) =>
+    paginated<FiscalYear>("/fiscal-years", page, signal),
+  fiscalYear: (id: string, signal?: AbortSignal) =>
+    authenticated<FiscalYearDetail>(`/fiscal-years/${id}`, { signal }),
+  createFiscalYear: (body: NewFiscalYear) =>
+    authenticated<FiscalYearDetail>("/fiscal-years", { method: "POST", body }),
+  journalEntries: (
+    page: number,
+    signal?: AbortSignal,
+    filters?: JournalFilters,
+  ) => paginated<JournalEntry>("/journal-entries", page, signal, filters),
+  journalEntry: (id: string, signal?: AbortSignal) =>
+    authenticated<JournalEntryDetail>(`/journal-entries/${id}`, { signal }),
+  createJournalEntry: (
+    body: JournalDraftInput & { save_as_draft: boolean; batch_id?: string },
+  ) =>
+    authenticated<JournalEntryDetail>("/journal-entries", {
+      method: "POST",
+      body,
+    }),
+  replaceJournalDraft: (
+    id: string,
+    body: JournalDraftInput & { version: number },
+  ) =>
+    authenticated<JournalEntryDetail>(`/journal-entries/${id}`, {
+      method: "PUT",
+      body,
+    }),
+  deleteJournalDraft: (id: string) =>
+    authenticated<void>(`/journal-entries/${id}`, { method: "DELETE" }),
+  postJournalEntry: (id: string) =>
+    authenticated<JournalEntryDetail>(`/journal-entries/${id}/post`, {
+      method: "POST",
+    }),
+  copyJournalEntry: (id: string) =>
+    authenticated<JournalEntryDetail>(`/journal-entries/${id}/copy`, {
+      method: "POST",
+    }),
+  reverseJournalEntry: (
+    id: string,
+    body: { reason: string; reversal_date?: string },
+  ) =>
+    authenticated<JournalEntryDetail>(`/journal-entries/${id}/reverse`, {
+      method: "POST",
+      body,
+    }),
+  journalBatches: (page: number, signal?: AbortSignal) =>
+    paginated<JournalBatch>("/journal-batches", page, signal),
+  openJournalBatches: (signal?: AbortSignal) =>
+    allPaginated<JournalBatch>("/journal-batches", signal, { status: "open" }),
+  journalBatch: (id: string, signal?: AbortSignal) =>
+    authenticated<JournalBatchDetail>(`/journal-batches/${id}`, { signal }),
+  createJournalBatch: (body: NewJournalBatch) =>
+    authenticated<JournalBatch>("/journal-batches", { method: "POST", body }),
+  setJournalBatchControl: (
+    id: string,
+    body: { version: number; control_total: string | null },
+  ) =>
+    authenticated<JournalBatch>(`/journal-batches/${id}`, {
+      method: "PATCH",
+      body,
+    }),
+  deleteJournalBatch: (id: string) =>
+    authenticated<void>(`/journal-batches/${id}`, { method: "DELETE" }),
+  async unassignedJournalDrafts(signal?: AbortSignal) {
+    const drafts = await allPaginated<JournalEntry>(
+      "/journal-entries",
+      signal,
+      { status: "draft" },
+    );
+    return drafts.filter((entry) => !entry.batch_id);
+  },
+  addJournalBatchEntry: (id: string, entryId: string) =>
+    authenticated<void>(`/journal-batches/${id}/entries`, {
+      method: "POST",
+      body: { entry_ids: [entryId] },
+    }),
+  removeJournalBatchEntry: (id: string, entryId: string) =>
+    authenticated<void>(`/journal-batches/${id}/entries/${entryId}`, {
+      method: "DELETE",
+    }),
+  postJournalBatch: (id: string) =>
+    authenticated<JournalBatchDetail>(`/journal-batches/${id}/post`, {
+      method: "POST",
+    }),
   team: (page: number, signal?: AbortSignal) =>
     paginated<TeamMember>("/company/users", page, signal),
   invitations: (page: number, signal?: AbortSignal) =>

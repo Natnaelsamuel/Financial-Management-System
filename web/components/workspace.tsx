@@ -13,11 +13,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BookOpen,
   Building2,
+  CalendarRange,
   ChevronDown,
   ClipboardList,
   LayoutDashboard,
+  Layers,
   LogOut,
   Menu,
+  NotebookPen,
   Plus,
   Settings,
   Users,
@@ -118,6 +121,17 @@ const application = {
 const memberNavigation = [
   overview,
   { href: routes.accounts, label: text.nav.accounts, icon: BookOpen },
+  {
+    href: routes.fiscalYears,
+    label: text.nav.fiscalYears,
+    icon: CalendarRange,
+  },
+  {
+    href: routes.journalEntries,
+    label: text.nav.journalEntries,
+    icon: NotebookPen,
+  },
+  { href: routes.journalBatches, label: text.nav.journalBatches, icon: Layers },
   { href: routes.audit, label: text.nav.audit, icon: ClipboardList },
 ];
 const adminNavigation = [
@@ -248,8 +262,10 @@ export function Workspace({ children }: { children: ReactNode }) {
 
   const data = query.data;
   const items = navigation(data);
-  const heading =
-    items.find((item) => item.href === path)?.label ?? text.nav.section;
+  const currentItem = items.find(
+    (item) => item.href === path || path.startsWith(`${item.href}/`),
+  );
+  const heading = currentItem?.label ?? text.nav.section;
   const initials = data.user.name
     .trim()
     .split(/\s+/)
@@ -359,17 +375,26 @@ export function Workspace({ children }: { children: ReactNode }) {
               )}
             </div>
           )}
-          <nav aria-label={text.nav.menu} className="mt-7 space-y-1">
+          <nav
+            aria-label={text.nav.menu}
+            className="mt-7 min-h-0 space-y-1 overflow-y-auto"
+          >
             {items.map(({ href, label, icon: Icon }) => (
               <Link
                 key={href}
                 href={href}
                 prefetch={false}
-                aria-current={path === href ? "page" : undefined}
+                aria-current={
+                  path === href
+                    ? "page"
+                    : currentItem?.href === href
+                      ? "location"
+                      : undefined
+                }
                 onClick={() => setDrawer(false)}
                 className={cn(
                   "flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  path === href
+                  currentItem?.href === href
                     ? "bg-accent font-semibold text-accent-foreground"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
                 )}
