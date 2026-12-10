@@ -53,29 +53,45 @@ func chartEntryFrom(line int, code, name, kind, parentCode string, postable bool
 	}
 }
 
-func readCSV(content string) ([]chartEntry, error) {
+func openCSV(content string) (*csv.Reader, []string, error) {
 	if len(content) > maxCSVBytes {
-		return nil, errCSVTooLarge
+		return nil, nil, errCSVTooLarge
 	}
 	if !utf8.ValidString(content) {
-		return nil, problem("validation_failed", "CSV must be encoded as UTF-8")
+		return nil, nil, problem("validation_failed", "CSV must be encoded as UTF-8")
 	}
 	reader := csv.NewReader(strings.NewReader(strings.TrimPrefix(content, "\ufeff")))
 	reader.TrimLeadingSpace = true
 	header, err := reader.Read()
 	if err != nil {
-		return nil, problem("validation_failed", "Provide a CSV with a header row")
+		return nil, nil, problem("validation_failed", "Provide a CSV with a header row")
 	}
+	return reader, header, nil
+}
+
+func csvColumnPositions(header, supported []string) (map[string]int, error) {
 	columns := make(map[string]int, len(header))
 	for index, value := range header {
 		key := strings.ToLower(strings.TrimSpace(value))
-		if !slices.Contains(csvColumns, key) {
+		if !slices.Contains(supported, key) {
 			return nil, problem("validation_failed", "Use the supported CSV column names")
 		}
 		if _, found := columns[key]; found {
 			return nil, problem("validation_failed", "CSV column names must be unique")
 		}
 		columns[key] = index
+	}
+	return columns, nil
+}
+
+func readCSV(content string) ([]chartEntry, error) {
+	reader, header, err := openCSV(content)
+	if err != nil {
+		return nil, err
+	}
+	columns, err := csvColumnPositions(header, csvColumns)
+	if err != nil {
+		return nil, err
 	}
 	for _, key := range []string{"code", "name", "type"} {
 		if _, found := columns[key]; !found {

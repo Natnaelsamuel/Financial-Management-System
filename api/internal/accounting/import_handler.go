@@ -13,15 +13,15 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/httpapi"
 )
 
+const maxCSVRequestBytes = maxCSVBytes + (64 << 10)
+
+var errCSVFile = problem("validation_failed", "Upload one CSV file in the file field")
+
 func (h *Handler) importCSV(preview bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		query, err := url.ParseQuery(r.URL.RawQuery)
+		dryRun, err := parseCSVDryRun(r.URL.RawQuery)
 		if err != nil {
-			h.fail(w, r, problem("validation_failed", "Provide valid query parameters"))
-			return
-		}
-		if values, ok := query["dry_run"]; ok && (len(values) != 1 || (values[0] != "true" && values[0] != "false")) {
-			h.fail(w, r, fieldProblem("validation_failed", "dry_run must be true or false", "dry_run"))
+			h.fail(w, r, err)
 			return
 		}
 		content, err := readCSVUpload(w, r)
@@ -35,9 +35,20 @@ func (h *Handler) importCSV(preview bool) http.HandlerFunc {
 			return
 		}
 		identity, _ := auth.IdentityFrom(r.Context())
-		report, err := h.service.importChart(r.Context(), identity, entries, !preview && query.Get("dry_run") != "true")
+		report, err := h.service.importChart(r.Context(), identity, entries, !preview && !dryRun)
 		h.respond(w, r, http.StatusOK, report, err)
 	}
+}
+
+func parseCSVDryRun(rawQuery string) (bool, error) {
+	query, err := url.ParseQuery(rawQuery)
+	if err != nil {
+		return false, problem("validation_failed", "Provide valid query parameters")
+	}
+	if values, ok := query["dry_run"]; ok && (len(values) != 1 || (values[0] != "true" && values[0] != "false")) {
+		return false, fieldProblem("validation_failed", "dry_run must be true or false", "dry_run")
+	}
+	return query.Get("dry_run") == "true", nil
 }
 
 func readCSVUpload(w http.ResponseWriter, r *http.Request) (string, error) {
@@ -68,25 +79,32 @@ func readCSVUpload(w http.ResponseWriter, r *http.Request) (string, error) {
 
 func readCSVFile(w http.ResponseWriter, r *http.Request) (string, error) {
 	// Allow space for the multipart headers and boundaries outside the file limit.
-	r.Body = http.MaxBytesReader(w, r.Body, maxCSVBytes+(64<<10))
-	invalidFile := problem("validation_failed", "Upload one CSV file in the file field")
+	r.Body = http.MaxBytesReader(w, r.Body, maxCSVRequestBytes)
 	form, err := r.MultipartReader()
 	if err != nil {
-		return "", invalidFile
+		return "", errCSVFile
 	}
 	file, err := form.NextPart()
 	if err != nil || file.FormName() != "file" || file.FileName() == "" {
-		return "", invalidFile
+		return "", errCSVFile
 	}
+	content, err := readCSVPart(file)
+	if err != nil {
+		return "", err
+	}
+	if _, err := form.NextPart(); !errors.Is(err, io.EOF) {
+		return "", errCSVFile
+	}
+	return content, nil
+}
+
+func readCSVPart(file io.Reader) (string, error) {
 	content, err := io.ReadAll(io.LimitReader(file, maxCSVBytes+1))
 	if len(content) > maxCSVBytes {
 		return "", errCSVTooLarge
 	}
 	if err != nil {
-		return "", invalidFile
-	}
-	if _, err := form.NextPart(); !errors.Is(err, io.EOF) {
-		return "", invalidFile
+		return "", errCSVFile
 	}
 	return string(content), nil
 }

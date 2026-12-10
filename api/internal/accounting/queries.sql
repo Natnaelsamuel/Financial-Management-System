@@ -179,6 +179,10 @@ CROSS JOIN LATERAL (
 ) t
 WHERE e.company_id = $1 AND e.id = $2;
 
+-- name: GetCurrentOpeningBalanceID :one
+SELECT id FROM accounting.journal_entries
+WHERE company_id = $1 AND source_type = 'opening_balance' AND reversed_by_entry_id IS NULL;
+
 -- name: LockJournalAccounts :many
 SELECT id FROM accounting.accounts
 WHERE company_id = $1 AND id = ANY(sqlc.arg(account_ids)::uuid[]) AND is_active AND is_postable

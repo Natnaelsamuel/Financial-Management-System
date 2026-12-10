@@ -83,6 +83,7 @@ type NewJournalLine struct {
 type journalDraft struct {
 	batchID         *uuid.UUID
 	reversesEntryID *uuid.UUID
+	sourceType      string
 	date            pgtype.Date
 	description     string
 	lines           []journalDraftLine
@@ -95,6 +96,8 @@ type journalDraftLine struct {
 	memo      string
 }
 
+const maxJournalLines = 200
+
 var journalAmountPattern = regexp.MustCompile(`^[0-9]{1,16}(\.[0-9]{1,2})?$`)
 
 func prepareJournalDraft(input NewJournalDraft) (journalDraft, error) {
@@ -105,11 +108,11 @@ func prepareJournalDraft(input NewJournalDraft) (journalDraft, error) {
 	if strings.ContainsRune(input.Description, 0) {
 		return journalDraft{}, fieldProblem("validation_failed", "Description must be valid text", "description")
 	}
-	if len(input.Lines) > 200 {
+	if len(input.Lines) > maxJournalLines {
 		return journalDraft{}, fieldProblem("validation_failed", "A journal entry may contain up to 200 lines", "lines")
 	}
 	draft := journalDraft{
-		date: pgtype.Date{Time: date, Valid: true}, description: input.Description,
+		sourceType: "manual", date: pgtype.Date{Time: date, Valid: true}, description: input.Description,
 		lines: make([]journalDraftLine, 0, len(input.Lines)),
 	}
 	for i, line := range input.Lines {

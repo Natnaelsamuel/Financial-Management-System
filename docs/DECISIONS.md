@@ -87,3 +87,13 @@ Report dates are optional inclusive Gregorian bounds. Omitting `from` starts at 
 The trial balance retains rows with a nonzero opening balance or any period activity by default. Historical postings on inactive accounts still count. Header rollups use the current chart and sum all descendant activity, netting the opening and closing balances before choosing a debit or credit column. Totals use postable accounts once. The `balanced` flag compares debit and credit totals for opening, period activity, and closing.
 
 Each report reads one repeatable-read snapshot. Draft and open batch counts cover the selected company across all accounts and dates.
+
+## Opening balance imports
+
+Preview and confirmation accept multipart `file` and `opening_date` fields. Both require an open fiscal period. The UTF-8 CSV contains 1 to 200 data rows with `account_code`, `debit`, and `credit` columns in any order. Blank amounts count as zero. Each row needs one positive amount and an active postable account. Repeated codes create separate lines in file order.
+
+Preview returns `200` with row errors, totals for valid rows, and the signed difference of debits minus credits. It is read-only and available while a current entry exists. An imbalance adds a warning and still allows a draft. Confirmation with row errors returns `400 validation_failed` with the affected rows in `details`.
+
+Confirmation returns `201` with an unassigned opening-balance draft. The company lock covers date and chart validation through the `Poster` save and its audit event. A partial unique index enforces one current entry per company and a duplicate confirmation returns `409 conflict`.
+
+`GET /opening-balances` returns the current draft or posted entry with its lines and totals from one repeatable-read snapshot. With no current entry it returns `404 not_found`. Normal journal deletion or reversal frees the slot for another import. The normal journal post endpoint handles balance checks and posts the unassigned draft in either mode.

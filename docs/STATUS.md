@@ -21,6 +21,9 @@
 - Step 2.6 adds the account ledger and trial balance API endpoints for admins and finance members.
 - Both reports use posted lines across fiscal years and return company-wide draft and open batch counts. The ledger carries running balances across pages, and the trial balance offers header rollups.
 - Integration tests cover the four-entry example, reversals, pagination, validation, roles, and tenant isolation.
+- Step 2.7 lets company admins preview opening-balance CSVs and import them as one audited journal draft dated in an open fiscal period.
+- The current entry can post individually in either mode. Deleting its draft or reversing its posting allows a replacement.
+- Integration tests cover row errors, decimal totals, concurrent imports, audit rollback, roles, and tenant isolation.
 
 ## Phase 1 (Steps 0–12)
 

@@ -483,6 +483,18 @@ func (q *Queries) GetAccountTemplateID(ctx context.Context, key string) (uuid.UU
 	return id, err
 }
 
+const getCurrentOpeningBalanceID = `-- name: GetCurrentOpeningBalanceID :one
+SELECT id FROM accounting.journal_entries
+WHERE company_id = $1 AND source_type = 'opening_balance' AND reversed_by_entry_id IS NULL
+`
+
+func (q *Queries) GetCurrentOpeningBalanceID(ctx context.Context, companyID uuid.UUID) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, getCurrentOpeningBalanceID, companyID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const getFiscalPeriod = `-- name: GetFiscalPeriod :one
 SELECT id, company_id, fiscal_year_id, number, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at FROM accounting.fiscal_periods WHERE company_id = $1 AND id = $2
 `

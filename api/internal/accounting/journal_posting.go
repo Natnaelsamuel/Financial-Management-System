@@ -74,7 +74,10 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 			if err != nil {
 				return err
 			}
-			draft.reversesEntryID = input.reversesEntryID
+			if input.reversesEntryID != nil {
+				draft.sourceType = "reversal"
+				draft.reversesEntryID = input.reversesEntryID
+			}
 			created, err := p.saveDraft(ctx, tx, identity, uuid.Nil, 0, draft)
 			if err != nil {
 				return err
