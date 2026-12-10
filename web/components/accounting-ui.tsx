@@ -93,9 +93,19 @@ export function journalEntryKey(companyId: string, entryId: string) {
   return ["tenant", companyId, "journal-entries", "detail", entryId] as const;
 }
 
+export function fiscalYearKey(companyId: string, id: string) {
+  return ["tenant", companyId, "fiscal-years", "detail", id] as const;
+}
+
 export function refreshJournal(client: QueryClient, companyId: string) {
   return Promise.all(
-    ["journal-entries", "journal-batches", "audit"].map((resource) =>
+    [
+      "journal-entries",
+      "journal-batches",
+      "audit",
+      "reports",
+      "opening-balances",
+    ].map((resource) =>
       client.invalidateQueries({ queryKey: ["tenant", companyId, resource] }),
     ),
   );

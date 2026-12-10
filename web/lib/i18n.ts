@@ -57,6 +57,8 @@ export const text = {
     fiscalYears: "Fiscal years",
     journalEntries: "Journal entries",
     journalBatches: "Journal batches",
+    trialBalance: "Trial balance",
+    openingBalances: "Opening balances",
     audit: "Audit log",
     team: "Team",
     settings: "Company settings",

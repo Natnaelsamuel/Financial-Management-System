@@ -28,6 +28,10 @@
 - Journal screens include filters, a keyboard-friendly line editor, exact live totals, draft conflict recovery, reversal links, and entry audit history.
 - Company admins can set the posting mode and second-poster rule. Batch screens support draft selection, control totals, and linked posting failures.
 - Playwright covers the fiscal setup and posting flow, reversal permissions, batch validation, and draft reload after a version conflict.
+- Step 2.9 adds account ledgers with date filters and journal links, plus a filterable trial balance with header rollups and CSV export.
+- Both reports link to unposted drafts and open batches when the company uses batch posting.
+- Admins can preview opening-balance CSVs and review the imported draft before posting. Fiscal closing and reopening are available with links to any blocking drafts and batches.
+- Playwright covers import through posting and reporting, closed-period rejection, closing blockers, reopening, and finance access.
 
 ## Phase 1 (Steps 0–12)
 

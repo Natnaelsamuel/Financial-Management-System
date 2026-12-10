@@ -29,6 +29,9 @@ export function useRefreshChart() {
         queryKey: ["tenant", company?.id, "accounts"],
       }),
       client.invalidateQueries({ queryKey: ["tenant", company?.id, "audit"] }),
+      client.invalidateQueries({
+        queryKey: ["tenant", company?.id, "reports"],
+      }),
     ]);
 }
 

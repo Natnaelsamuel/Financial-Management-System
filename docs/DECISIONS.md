@@ -105,3 +105,13 @@ Fiscal setup uses Gregorian dates for both schedules. Custom periods are entered
 New real-time entries use the API's atomic create-and-post path. Posting an edited draft saves its loaded version first, then posts through the normal journal endpoint. A failed post leaves the saved draft available for retry. When a version conflict occurs, explicit reload replaces the local edits and loads the server version.
 
 New batch-mode entries select an open batch when saved. Existing unassigned drafts can be added from the batch page. The control total is saved explicitly, and the difference is total debits minus that amount. Batch failures use the server's per-entry issues and link to the drafts. Entry audit history uses the existing company audit endpoint filtered by journal entry ID.
+
+## Report and fiscal management screens
+
+Ledger and trial balance use inclusive Gregorian date filters. Trial balance CSV export uses the applied date range and rollup setting. It includes the displayed accounts and takes totals and exact decimal strings from the API. Account names that start like spreadsheet formulas are escaped.
+
+In batch mode, both reports show company-wide unposted activity counts and link to lists filtered to drafts or open batches. Ledger lines link to their source journal entries.
+
+Opening balance confirmation uses the file and date from the successful preview. Editing either field clears the preview. The wizard sends users to the normal journal detail to review and post the imported draft.
+
+Admins confirm before closing a fiscal period or year and enter a reason when reopening. A closed year must reopen before its periods. A blocked close links directly to the draft and batch IDs in the API response.

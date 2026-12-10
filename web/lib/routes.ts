@@ -14,6 +14,8 @@ export const routes = {
   journalEntries: "/journal-entries",
   newJournalEntry: "/journal-entries/new",
   journalBatches: "/journal-batches",
+  trialBalance: "/trial-balance",
+  openingBalances: "/opening-balances",
   team: "/team",
   settings: "/company-settings",
   audit: "/audit-log",
@@ -29,9 +31,13 @@ export function journalBatchPath(id: string) {
   return `${routes.journalBatches}/${encodeURIComponent(id)}`;
 }
 
+export function accountLedgerPath(id: string) {
+  return `${routes.accounts}/${encodeURIComponent(id)}/ledger`;
+}
+
 const idPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
-const journalDetailPath = new RegExp(
-  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern})$`,
+const accountingDetailPath = new RegExp(
+  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger)$`,
   "i",
 );
 
@@ -50,13 +56,15 @@ export function returnPath(value: string | null) {
         routes.journalEntries,
         routes.newJournalEntry,
         routes.journalBatches,
+        routes.trialBalance,
+        routes.openingBalances,
         routes.team,
         routes.settings,
         routes.audit,
         routes.platformCompanies,
         routes.platformAudit,
       ].some((allowed) => allowed === path) ||
-        journalDetailPath.test(path))
+        accountingDetailPath.test(path))
     ) {
       return value;
     }

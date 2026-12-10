@@ -6,7 +6,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import { z } from "zod";
-import { AccountingBadge, accountingLink } from "@/components/accounting-ui";
+import {
+  AccountingBadge,
+  accountingLink,
+  fiscalYearKey,
+} from "@/components/accounting-ui";
 import { Loading } from "@/components/chrome";
 import {
   ErrorNotice,
@@ -17,10 +21,14 @@ import {
   Table,
 } from "@/components/feature-ui";
 import { Button } from "@/components/ui/button";
+import {
+  FiscalStatusDialog,
+  type FiscalStatusTarget,
+} from "@/components/fiscal-status-dialog";
 import { Input } from "@/components/ui/input";
 import { ErrorState, useWorkspace } from "@/components/workspace";
 import { PageHeading } from "@/components/workspace-pages";
-import type { FiscalYearDetail } from "@/lib/accounting";
+import type { FiscalPeriod, FiscalYearDetail } from "@/lib/accounting";
 import { api } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { cn } from "@/lib/utils";
@@ -226,13 +234,19 @@ function FiscalYearForm({
   );
 }
 
-function yearKey(companyId: string, id: string) {
-  return ["tenant", companyId, "fiscal-years", "detail", id] as const;
-}
-
-function FiscalPeriods({ companyId, id }: { companyId: string; id: string }) {
+function FiscalPeriods({
+  companyId,
+  id,
+  canManage,
+  transition,
+}: {
+  companyId: string;
+  id: string;
+  canManage: boolean;
+  transition: (period: FiscalPeriod) => void;
+}) {
   const query = useQuery({
-    queryKey: yearKey(companyId, id),
+    queryKey: fiscalYearKey(companyId, id),
     queryFn: ({ signal }) => api.fiscalYear(id, signal),
   });
   if (query.isPending) return <Loading />;
@@ -245,7 +259,20 @@ function FiscalPeriods({ companyId, id }: { companyId: string; id: string }) {
       <h2 className="px-4 py-4 text-lg font-semibold">
         Periods in {query.data.name}
       </h2>
-      <Table columns={["Period", "Start date", "End date", "Status"]}>
+      {canManage && query.data.status === "closed" && (
+        <p className="px-4 pb-3 text-sm text-muted-foreground">
+          Reopen the fiscal year before reopening a period.
+        </p>
+      )}
+      <Table
+        columns={[
+          "Period",
+          "Start date",
+          "End date",
+          "Status",
+          ...(canManage ? ["Actions"] : []),
+        ]}
+      >
         {query.data.periods.map((period) => (
           <tr key={period.id}>
             <td className="font-medium">
@@ -261,6 +288,18 @@ function FiscalPeriods({ companyId, id }: { companyId: string; id: string }) {
             <td>
               <AccountingBadge status={period.status} />
             </td>
+            {canManage && (
+              <td>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={query.data.status === "closed"}
+                  onClick={() => transition(period)}
+                >
+                  {period.status === "open" ? "Close period" : "Reopen period"}
+                </Button>
+              </td>
+            )}
           </tr>
         ))}
       </Table>
@@ -274,22 +313,23 @@ export function FiscalYears() {
     <FiscalYearsContent
       key={company.id}
       companyId={company.id}
-      canCreate={role === "admin"}
+      canManage={role === "admin"}
     />
   ) : null;
 }
 
 function FiscalYearsContent({
   companyId,
-  canCreate,
+  canManage,
 }: {
   companyId: string;
-  canCreate: boolean;
+  canManage: boolean;
 }) {
   const client = useQueryClient();
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const [target, setTarget] = useState<FiscalStatusTarget | null>(null);
   const listKey = ["tenant", companyId, "fiscal-years", "list"] as const;
   const query = useQuery({
     queryKey: [...listKey, page],
@@ -301,7 +341,7 @@ function FiscalYearsContent({
       <PageHeading
         title="Fiscal years"
         aside={
-          canCreate && (
+          canManage && (
             <Button onClick={() => setCreating(true)}>
               <Plus aria-hidden="true" />
               New fiscal year
@@ -318,7 +358,13 @@ function FiscalYearsContent({
           <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
             {query.data.items.length ? (
               <Table
-                columns={["Fiscal year", "Start date", "End date", "Status"]}
+                columns={[
+                  "Fiscal year",
+                  "Start date",
+                  "End date",
+                  "Status",
+                  ...(canManage ? ["Actions"] : []),
+                ]}
               >
                 {query.data.items.map((year) => (
                   <tr
@@ -356,6 +402,25 @@ function FiscalYearsContent({
                     <td>
                       <AccountingBadge status={year.status} />
                     </td>
+                    {canManage && (
+                      <td>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() =>
+                            setTarget({
+                              kind: "year",
+                              item: year,
+                              yearId: year.id,
+                            })
+                          }
+                        >
+                          {year.status === "open"
+                            ? "Close year"
+                            : "Reopen year"}
+                        </Button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </Table>
@@ -375,13 +440,22 @@ function FiscalYearsContent({
             />
           </div>
         )}
-        {selected && <FiscalPeriods companyId={companyId} id={selected} />}
+        {selected && (
+          <FiscalPeriods
+            companyId={companyId}
+            id={selected}
+            canManage={canManage}
+            transition={(period) =>
+              setTarget({ kind: "period", item: period, yearId: selected })
+            }
+          />
+        )}
       </div>
       {creating && (
         <FiscalYearForm
           close={() => setCreating(false)}
           created={(year) => {
-            client.setQueryData(yearKey(companyId, year.id), year);
+            client.setQueryData(fiscalYearKey(companyId, year.id), year);
             setSelected(year.id);
             setCreating(false);
             void client.invalidateQueries({ queryKey: listKey });
@@ -389,6 +463,13 @@ function FiscalYearsContent({
               queryKey: ["tenant", companyId, "audit"],
             });
           }}
+        />
+      )}
+      {target && (
+        <FiscalStatusDialog
+          companyId={companyId}
+          target={target}
+          close={() => setTarget(null)}
         />
       )}
     </>

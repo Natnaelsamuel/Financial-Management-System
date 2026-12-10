@@ -34,7 +34,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ErrorState, useWorkspace } from "@/components/workspace";
 import { PageHeading } from "@/components/workspace-pages";
-import type { JournalEntryDetail, JournalFilters } from "@/lib/accounting";
+import type {
+  JournalEntry,
+  JournalEntryDetail,
+  JournalFilters,
+} from "@/lib/accounting";
 import { api, type Company } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
@@ -46,16 +50,33 @@ const filterFields = [
   ["to", "To date", "date"],
 ] as const;
 
-export function JournalEntries() {
+export function JournalEntries({
+  initialStatus,
+}: {
+  initialStatus?: JournalEntry["status"];
+}) {
   const { company } = useWorkspace();
   return company ? (
-    <JournalList key={company.id} companyId={company.id} />
+    <JournalList
+      key={`${company.id}-${initialStatus ?? "all"}`}
+      companyId={company.id}
+      initialStatus={initialStatus}
+    />
   ) : null;
 }
 
-function JournalList({ companyId }: { companyId: string }) {
+function JournalList({
+  companyId,
+  initialStatus,
+}: {
+  companyId: string;
+  initialStatus?: JournalEntry["status"];
+}) {
   const id = useId();
-  const [filters, setFilters] = useState<JournalFilters>({});
+  const [filters, setFilters] = useState<JournalFilters>({
+    status: initialStatus,
+  });
+  const [status, setStatus] = useState(initialStatus ?? "");
   const [page, setPage] = useState(1);
   const accounts = useChartAccounts(companyId);
   const query = useQuery({
@@ -95,7 +116,10 @@ function JournalList({ companyId }: { companyId: string }) {
               ),
             );
           }}
-          onReset={() => updateFilters({})}
+          onReset={() => {
+            setStatus("");
+            updateFilters({});
+          }}
         >
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             {filterFields.map(([name, label, type]) => (
@@ -118,7 +142,14 @@ function JournalList({ companyId }: { companyId: string }) {
               </Select>
             </Field>
             <Field id={`${id}-status`} label="Status">
-              <Select id={`${id}-status`} name="status">
+              <Select
+                id={`${id}-status`}
+                name="status"
+                value={status}
+                onChange={(event) =>
+                  setStatus(event.target.value as typeof status)
+                }
+              >
                 <option value="">All statuses</option>
                 <option value="draft">Draft</option>
                 <option value="posted">Posted</option>

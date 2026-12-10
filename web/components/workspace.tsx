@@ -16,12 +16,14 @@ import {
   CalendarRange,
   ChevronDown,
   ClipboardList,
+  FileInput,
   LayoutDashboard,
   Layers,
   LogOut,
   Menu,
   NotebookPen,
   Plus,
+  Scale,
   Settings,
   Users,
   X,
@@ -96,6 +98,7 @@ function workspaceRedirect(path: string, data: WorkspaceData) {
   if (
     (path === routes.team ||
       path === routes.settings ||
+      path === routes.openingBalances ||
       path === routes.setup) &&
     data.role !== "admin"
   )
@@ -132,10 +135,16 @@ const memberNavigation = [
     icon: NotebookPen,
   },
   { href: routes.journalBatches, label: text.nav.journalBatches, icon: Layers },
+  { href: routes.trialBalance, label: text.nav.trialBalance, icon: Scale },
   { href: routes.audit, label: text.nav.audit, icon: ClipboardList },
 ];
 const adminNavigation = [
   ...memberNavigation,
+  {
+    href: routes.openingBalances,
+    label: text.nav.openingBalances,
+    icon: FileInput,
+  },
   { href: routes.team, label: text.nav.team, icon: Users },
   { href: routes.setup, label: text.features.setup, icon: ClipboardList },
   { href: routes.settings, label: text.nav.settings, icon: Settings },

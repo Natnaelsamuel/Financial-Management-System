@@ -61,29 +61,49 @@ const batchSchema = controlSchema.extend({
   description: z.string(),
 });
 
-export function JournalBatches() {
+export function JournalBatches({ initialStatus }: { initialStatus?: "open" }) {
   const { company } = useWorkspace();
-  return company ? <BatchList key={company.id} companyId={company.id} /> : null;
+  return company ? (
+    <BatchList
+      key={`${company.id}-${initialStatus ?? "all"}`}
+      companyId={company.id}
+      status={initialStatus}
+    />
+  ) : null;
 }
 
-function BatchList({ companyId }: { companyId: string }) {
+function BatchList({
+  companyId,
+  status,
+}: {
+  companyId: string;
+  status?: "open";
+}) {
   const client = useQueryClient();
   const router = useRouter();
   const [page, setPage] = useState(1);
   const [creating, setCreating] = useState(false);
   const query = useQuery({
-    queryKey: ["tenant", companyId, "journal-batches", "list", page],
-    queryFn: ({ signal }) => api.journalBatches(page, signal),
+    queryKey: ["tenant", companyId, "journal-batches", "list", page, status],
+    queryFn: ({ signal }) => api.journalBatches(page, signal, status),
   });
   return (
     <>
       <PageHeading
         title="Journal batches"
+        description={status === "open" ? "Open batches" : undefined}
         aside={
-          <Button onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" />
-            New batch
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {status && (
+              <Button asChild variant="outline">
+                <Link href={routes.journalBatches}>Show all batches</Link>
+              </Button>
+            )}
+            <Button onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" />
+              New batch
+            </Button>
+          </div>
         }
       />
       {query.isPending ? (

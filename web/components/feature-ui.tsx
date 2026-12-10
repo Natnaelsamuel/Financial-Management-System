@@ -221,9 +221,11 @@ export function Pagination({
 export function Table({
   columns,
   children,
+  footer,
 }: {
   columns: string[];
   children: ReactNode;
+  footer?: ReactNode;
 }) {
   return (
     <div className="overflow-x-auto">
@@ -240,6 +242,11 @@ export function Table({
         <tbody className="divide-y divide-border [&_td]:px-4 [&_td]:py-3 [&_td]:align-middle">
           {children}
         </tbody>
+        {footer && (
+          <tfoot className="border-t border-border bg-muted/65 [&_td]:px-4 [&_td]:py-3 [&_th]:px-4 [&_th]:py-3">
+            {footer}
+          </tfoot>
+        )}
       </table>
     </div>
   );

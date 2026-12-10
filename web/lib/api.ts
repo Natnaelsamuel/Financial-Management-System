@@ -1,4 +1,6 @@
 import type {
+  FiscalPeriod,
+  FiscalTransition,
   FiscalYear,
   FiscalYearDetail,
   JournalBatch,
@@ -8,9 +10,14 @@ import type {
   JournalEntryDetail,
   JournalFilters,
   JournalIssue,
+  LedgerBalances,
+  LedgerLine,
   NewFiscalYear,
   NewJournalBatch,
+  OpeningBalancePreview,
   PostingSettings,
+  ReportDates,
+  TrialBalance,
 } from "./accounting";
 
 export type User = {
@@ -156,6 +163,11 @@ type ApiErrorDetail = {
   expected?: string;
   actual?: string;
   difference?: string;
+  draft_ids?: string[];
+  batch_ids?: string[];
+  line?: number;
+  account_code?: string;
+  errors?: JournalIssue[];
 };
 
 export class ApiError extends Error {
@@ -308,6 +320,13 @@ function uploadAccounts(file: File, dryRun: boolean) {
   );
 }
 
+function openingBalanceUpload(file: File, date: string) {
+  const body = new FormData();
+  body.append("file", file);
+  body.append("opening_date", date);
+  return body;
+}
+
 export const api = {
   signup: (body: { email: string; name: string; password: string }) =>
     send<User>("/auth/signup", { method: "POST", body }),
@@ -366,6 +385,8 @@ export const api = {
     authenticated<SetupStatus>("/company/setup-status", { signal }),
   accounts: (page: number, signal?: AbortSignal) =>
     paginated<Account>("/accounts", page, signal),
+  account: (id: string, signal?: AbortSignal) =>
+    authenticated<Account>(`/accounts/${encodeURIComponent(id)}`, { signal }),
   accountTree: (page: number, signal?: AbortSignal) =>
     paginated<AccountNode>("/accounts", page, signal, { tree: "true" }),
   allAccounts: (signal?: AbortSignal) =>
@@ -400,6 +421,64 @@ export const api = {
     authenticated<FiscalYearDetail>(`/fiscal-years/${id}`, { signal }),
   createFiscalYear: (body: NewFiscalYear) =>
     authenticated<FiscalYearDetail>("/fiscal-years", { method: "POST", body }),
+  changeFiscalYear: (
+    id: string,
+    action: FiscalTransition,
+    body?: { reason: string },
+  ) =>
+    authenticated<FiscalYearDetail>(`/fiscal-years/${id}/${action}`, {
+      method: "POST",
+      body,
+    }),
+  changeFiscalPeriod: (
+    id: string,
+    action: FiscalTransition,
+    body?: { reason: string },
+  ) =>
+    authenticated<FiscalPeriod>(`/fiscal-periods/${id}/${action}`, {
+      method: "POST",
+      body,
+    }),
+  accountLedger: (
+    id: string,
+    page: number,
+    dates: ReportDates,
+    signal?: AbortSignal,
+  ) =>
+    authenticated<Page<LedgerLine> & LedgerBalances>(
+      `/accounts/${encodeURIComponent(id)}/ledger?${new URLSearchParams({ ...dates, page: String(page) })}`,
+      { signal },
+    ),
+  trialBalance: (dates: ReportDates, rollup: boolean, signal?: AbortSignal) =>
+    authenticated<TrialBalance>(
+      `/reports/trial-balance?${new URLSearchParams({ ...dates, rollup: String(rollup) })}`,
+      { signal },
+    ),
+  async openingBalance(signal?: AbortSignal) {
+    try {
+      return await authenticated<JournalEntryDetail>("/opening-balances", {
+        signal,
+      });
+    } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.status === 404 &&
+        error.code === "not_found"
+      )
+        return null;
+      throw error;
+    }
+  },
+  previewOpeningBalance: (file: File, date: string) =>
+    authenticated<OpeningBalancePreview>(
+      "/opening-balances/import?dry_run=true",
+      { method: "POST", body: openingBalanceUpload(file, date) },
+    ),
+  importOpeningBalance: (file: File, date: string) =>
+    authenticated<JournalEntryDetail>("/opening-balances/import", {
+      method: "POST",
+      body: openingBalanceUpload(file, date),
+    }),
   journalEntries: (
     page: number,
     signal?: AbortSignal,
@@ -440,8 +519,11 @@ export const api = {
       method: "POST",
       body,
     }),
-  journalBatches: (page: number, signal?: AbortSignal) =>
-    paginated<JournalBatch>("/journal-batches", page, signal),
+  journalBatches: (
+    page: number,
+    signal?: AbortSignal,
+    status?: JournalBatch["status"],
+  ) => paginated<JournalBatch>("/journal-batches", page, signal, { status }),
   openJournalBatches: (signal?: AbortSignal) =>
     allPaginated<JournalBatch>("/journal-batches", signal, { status: "open" }),
   journalBatch: (id: string, signal?: AbortSignal) =>

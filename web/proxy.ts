@@ -60,10 +60,12 @@ export const config = {
   matcher: [
     "/",
     "/dashboard",
-    "/accounts",
+    "/accounts/:path*",
     "/fiscal-years",
     "/journal-entries/:path*",
     "/journal-batches/:path*",
+    "/trial-balance",
+    "/opening-balances",
     "/team",
     "/company-settings",
     "/company-setup",

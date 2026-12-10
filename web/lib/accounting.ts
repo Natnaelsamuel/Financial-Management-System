@@ -18,6 +18,7 @@ export type FiscalYear = PeriodInput & {
 };
 export type FiscalPeriod = FiscalYear & { number: number };
 export type FiscalYearDetail = FiscalYear & { periods: FiscalPeriod[] };
+export type FiscalTransition = "close" | "reopen";
 
 export type JournalLineInput = {
   account_id: string;
@@ -68,6 +69,60 @@ export type JournalBatchDetail = JournalBatch & {
   total_debit: string;
   total_credit: string;
   entries: (JournalEntryDetail & { validation_issues: JournalIssue[] })[];
+};
+
+export type ReportDates = { from: string; to: string };
+export type ReportWarnings = {
+  unposted_draft_count: number;
+  open_batch_count: number;
+};
+export type LedgerLine = {
+  entry_id: string;
+  entry_number: string;
+  entry_date: string;
+  line_number: number;
+  description: string;
+  memo: string;
+  debit: string;
+  credit: string;
+  running_balance: string;
+};
+export type LedgerBalances = ReportWarnings & {
+  opening_balance: string;
+  closing_balance: string;
+};
+export type TrialBalanceAmounts = {
+  opening_debit: string;
+  opening_credit: string;
+  period_debit: string;
+  period_credit: string;
+  closing_debit: string;
+  closing_credit: string;
+};
+export type TrialBalance = ReportWarnings & {
+  items: (TrialBalanceAmounts & {
+    account_id: string;
+    code: string;
+    name: string;
+    is_postable: boolean;
+  })[];
+  totals: TrialBalanceAmounts;
+  balanced: boolean;
+};
+export type OpeningBalancePreview = {
+  opening_date: string;
+  rows: {
+    line: number;
+    account_code: string;
+    debit: string;
+    credit: string;
+    errors: JournalIssue[];
+  }[];
+  total_debit: string;
+  total_credit: string;
+  difference: string;
+  can_import: boolean;
+  warnings: string[];
 };
 
 const hundred = BigInt(100);

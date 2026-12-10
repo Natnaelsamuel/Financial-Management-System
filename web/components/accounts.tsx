@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -39,6 +40,8 @@ import {
   type AccountNode,
 } from "@/lib/api";
 import { expandAccount, text } from "@/lib/i18n";
+import { accountLedgerPath } from "@/lib/routes";
+import { downloadFile } from "@/lib/utils";
 
 const copy = text.features;
 const label = text.directory;
@@ -333,45 +336,52 @@ function ChartRow({
         <td>
           <StatusBadge status={node.is_active ? "active" : "inactive"} />
         </td>
-        {admin && (
-          <td>
-            <div className="flex flex-wrap gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => openAction({ kind: "edit", account: node })}
-              >
-                {copy.accountEdit}
-              </Button>
-              {!node.is_system && (
+        <td>
+          <div className="flex flex-wrap gap-1">
+            <Button asChild size="sm" variant="ghost">
+              <Link href={accountLedgerPath(node.id)}>View ledger</Link>
+            </Button>
+            {admin && (
+              <>
                 <Button
                   size="sm"
                   variant="ghost"
-                  onClick={() =>
-                    openAction({
-                      kind: node.is_active ? "deactivate" : "reactivate",
-                      account: node,
-                    })
-                  }
+                  onClick={() => openAction({ kind: "edit", account: node })}
                 >
-                  {node.is_active
-                    ? copy.accountDeactivate
-                    : copy.accountReactivate}
+                  {copy.accountEdit}
                 </Button>
-              )}
-              {!node.is_system && !node.children.length && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-destructive"
-                  onClick={() => openAction({ kind: "delete", account: node })}
-                >
-                  {copy.accountDelete}
-                </Button>
-              )}
-            </div>
-          </td>
-        )}
+                {!node.is_system && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() =>
+                      openAction({
+                        kind: node.is_active ? "deactivate" : "reactivate",
+                        account: node,
+                      })
+                    }
+                  >
+                    {node.is_active
+                      ? copy.accountDeactivate
+                      : copy.accountReactivate}
+                  </Button>
+                )}
+                {!node.is_system && !node.children.length && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-destructive"
+                    onClick={() =>
+                      openAction({ kind: "delete", account: node })
+                    }
+                  >
+                    {copy.accountDelete}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        </td>
       </tr>
       {expanded && (
         <ChartRows
@@ -441,14 +451,7 @@ function Chart({ companyId, admin }: { companyId: string; admin: boolean }) {
   });
   const download = useMutation({
     mutationFn: api.exportAccounts,
-    onSuccess: (file) => {
-      const url = URL.createObjectURL(file);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "chart-of-accounts.csv";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 0);
-    },
+    onSuccess: (file) => downloadFile(file, "chart-of-accounts.csv"),
   });
   const close = () => setAction(null);
   return (
@@ -509,7 +512,7 @@ function Chart({ companyId, admin }: { companyId: string; admin: boolean }) {
                     copy.accountPostableLabel,
                     label.normalBalance,
                     label.status,
-                    ...(admin ? [copy.actions] : []),
+                    copy.actions,
                   ]}
                 >
                   <ChartRows
