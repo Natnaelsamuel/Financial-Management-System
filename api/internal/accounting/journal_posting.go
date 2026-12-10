@@ -1,0 +1,152 @@
+package accounting
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
+)
+
+// NewEntry selects an existing draft by ID or supplies the data to create and post a new entry.
+type NewEntry struct {
+	CompanyID uuid.UUID
+	DraftID   uuid.UUID
+	NewJournalDraft
+}
+
+var (
+	errPostingNotDraft = problem("conflict", "Only draft journal entries can be posted")
+	errPostingBalance  = fieldProblem("validation_failed", "Posting requires at least two lines with equal, positive debit and credit totals", "lines")
+	errPostingNoPeriod = fieldProblem("validation_failed", "A fiscal period must contain the journal entry date", "entry_date")
+	errPostingClosed   = fieldProblem("period_closed", "The fiscal period is closed", "entry_date")
+)
+
+func (s *Service) PostJournalEntry(ctx context.Context, identity auth.Identity, id uuid.UUID) (JournalEntryDetail, error) {
+	var result JournalEntryDetail
+	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+		var err error
+		result, err = (Poster{}).Post(ctx, tx, NewEntry{CompanyID: identity.CompanyID, DraftID: id})
+		return err
+	})
+	return result, err
+}
+
+// Post uses the caller's company-scoped transaction and audit actor. A savepoint makes each call atomic.
+func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEntryDetail, error) {
+	actor := audit.ActorFrom(ctx)
+	if input.CompanyID == uuid.Nil || actor.UserID == uuid.Nil || actor.IsPlatform {
+		return JournalEntryDetail{}, company.ErrForbidden
+	}
+	var result JournalEntryDetail
+	err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
+		identity := auth.Identity{CompanyID: input.CompanyID, UserID: actor.UserID}
+		role, err := company.LockMemberForWrite(ctx, tx, identity, company.Admin, company.Finance)
+		if err != nil {
+			return err
+		}
+		actor.Role = role
+		ctx := audit.WithActor(ctx, actor)
+		id := input.DraftID
+		if id == uuid.Nil {
+			draft, err := prepareJournalDraft(input.NewJournalDraft)
+			if err != nil {
+				return err
+			}
+			created, err := p.saveDraft(ctx, tx, identity, uuid.Nil, 0, draft)
+			if err != nil {
+				return err
+			}
+			id = created.ID
+		}
+		result, err = postDraft(ctx, tx, input.CompanyID, id, actor.UserID)
+		return err
+	})
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	return result, nil
+}
+
+func postDraft(ctx context.Context, tx pgx.Tx, companyID, id, userID uuid.UUID) (JournalEntryDetail, error) {
+	q := accountingsql.New(tx)
+	locked, err := q.LockJournalEntryForPosting(ctx, accountingsql.LockJournalEntryForPostingParams{CompanyID: companyID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return JournalEntryDetail{}, errJournalNotFound
+	}
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	if locked.Status != "draft" {
+		return JournalEntryDetail{}, errPostingNotDraft
+	}
+	before, err := getJournalEntry(ctx, q, companyID, id)
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	if len(before.Lines) < 2 || !before.IsBalanced {
+		return JournalEntryDetail{}, errPostingBalance
+	}
+	accountIDs := make([]uuid.UUID, 0, len(before.Lines))
+	for _, line := range before.Lines {
+		accountIDs = append(accountIDs, line.AccountID)
+	}
+	if err := validateJournalAccounts(ctx, q, companyID, accountIDs); err != nil {
+		return JournalEntryDetail{}, err
+	}
+	period, err := q.FindPostingPeriod(ctx, accountingsql.FindPostingPeriodParams{CompanyID: companyID, EntryDate: locked.EntryDate})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return JournalEntryDetail{}, errPostingNoPeriod
+	}
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	if period.Status != "open" {
+		return JournalEntryDetail{}, errPostingClosed
+	}
+
+	number, err := q.TakeJournalNumber(ctx, companyID)
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	updated, err := q.MarkJournalPosted(ctx, accountingsql.MarkJournalPostedParams{
+		CompanyID: companyID, ID: id, FiscalPeriodID: period.ID,
+		EntryNumber: fmt.Sprintf("JE-%06d", number), NumberSeq: number, PostedBy: userID,
+	})
+	if err != nil {
+		return JournalEntryDetail{}, postingWriteError(err)
+	}
+	if updated != 1 {
+		return JournalEntryDetail{}, errPostingNotDraft
+	}
+	after, err := getJournalEntry(ctx, q, companyID, id)
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	return after, audit.Record(ctx, tx, audit.Entry{
+		CompanyID: companyID, EntityType: "journal_entry", EntityID: id,
+		Action: "journal_entry_posted", Before: before.snapshot(), After: after.snapshot(),
+	})
+}
+
+func postingWriteError(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23514" {
+		switch pgErr.ConstraintName {
+		case "journal_posting_balance":
+			return errPostingBalance
+		case "journal_posting_period":
+			return errPostingNoPeriod
+		case "journal_posting_period_closed":
+			return errPostingClosed
+		}
+	}
+	return err
+}

@@ -78,7 +78,11 @@ func (Poster) saveDraft(ctx context.Context, tx pgx.Tx, identity auth.Identity, 
 		}
 		before = current.snapshot()
 	}
-	if err := validateJournalAccounts(ctx, q, companyID, draft.lines); err != nil {
+	accountIDs := make([]uuid.UUID, 0, len(draft.lines))
+	for _, line := range draft.lines {
+		accountIDs = append(accountIDs, line.accountID)
+	}
+	if err := validateJournalAccounts(ctx, q, companyID, accountIDs); err != nil {
 		return JournalEntryDetail{}, err
 	}
 
@@ -144,15 +148,11 @@ func (Poster) deleteDraft(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUI
 	})
 }
 
-func validateJournalAccounts(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, lines []journalDraftLine) error {
-	if len(lines) == 0 {
+func validateJournalAccounts(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, accountIDs []uuid.UUID) error {
+	if len(accountIDs) == 0 {
 		return nil
 	}
-	ids := make([]uuid.UUID, 0, len(lines))
-	for _, line := range lines {
-		ids = append(ids, line.accountID)
-	}
-	accounts, err := q.ListJournalAccounts(ctx, accountingsql.ListJournalAccountsParams{CompanyID: companyID, AccountIds: ids})
+	accounts, err := q.LockJournalAccounts(ctx, accountingsql.LockJournalAccountsParams{CompanyID: companyID, AccountIds: accountIDs})
 	if err != nil {
 		return err
 	}
@@ -160,8 +160,8 @@ func validateJournalAccounts(ctx context.Context, q *accountingsql.Queries, comp
 	for _, id := range accounts {
 		eligible[id] = struct{}{}
 	}
-	for i, line := range lines {
-		if _, ok := eligible[line.accountID]; !ok {
+	for i, id := range accountIDs {
+		if _, ok := eligible[id]; !ok {
 			return fieldProblem("validation_failed", "Select an active postable account in this company", fmt.Sprintf("lines[%d].account_id", i))
 		}
 	}

@@ -22,6 +22,8 @@ type journalFilters struct {
 	search    string
 }
 
+var errJournalNotFound = problem("not_found", "Journal entry not found")
+
 func parseJournalFilters(query url.Values) (journalFilters, error) {
 	filters := journalFilters{status: query.Get("status"), search: strings.TrimSpace(query.Get("q"))}
 	switch filters.status {
@@ -91,7 +93,7 @@ func getJournalEntry(ctx context.Context, q *accountingsql.Queries, companyID, i
 	// One statement keeps the header, lines, and totals on the same snapshot during draft replacement.
 	row, err := q.GetJournalEntry(ctx, accountingsql.GetJournalEntryParams{CompanyID: companyID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return JournalEntryDetail{}, problem("not_found", "Journal entry not found")
+		return JournalEntryDetail{}, errJournalNotFound
 	}
 	if err != nil {
 		return JournalEntryDetail{}, err

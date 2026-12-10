@@ -74,6 +74,16 @@ func (h *Handler) deleteJournalDraft(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *Handler) postJournalEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.journalID(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.PostJournalEntry(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
 func (h *Handler) journalID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil || id == uuid.Nil {

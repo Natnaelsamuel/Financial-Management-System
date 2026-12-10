@@ -383,6 +383,28 @@ func (q *Queries) ExportAccounts(ctx context.Context, companyID uuid.UUID) ([]Ex
 	return items, nil
 }
 
+const findPostingPeriod = `-- name: FindPostingPeriod :one
+SELECT id, status FROM accounting.fiscal_periods
+WHERE company_id = $1 AND $2::date BETWEEN start_date AND end_date
+`
+
+type FindPostingPeriodParams struct {
+	CompanyID uuid.UUID
+	EntryDate pgtype.Date
+}
+
+type FindPostingPeriodRow struct {
+	ID     uuid.UUID
+	Status string
+}
+
+func (q *Queries) FindPostingPeriod(ctx context.Context, arg FindPostingPeriodParams) (FindPostingPeriodRow, error) {
+	row := q.db.QueryRow(ctx, findPostingPeriod, arg.CompanyID, arg.EntryDate)
+	var i FindPostingPeriodRow
+	err := row.Scan(&i.ID, &i.Status)
+	return i, err
+}
+
 const getAccount = `-- name: GetAccount :one
 SELECT id, company_id, code, name, type, subtype, parent_id, normal_balance, is_postable, is_active, is_system, created_at, updated_at FROM accounting.accounts WHERE company_id = $1 AND id = $2
 `
@@ -830,36 +852,6 @@ func (q *Queries) ListFiscalYears(ctx context.Context, arg ListFiscalYearsParams
 	return items, nil
 }
 
-const listJournalAccounts = `-- name: ListJournalAccounts :many
-SELECT id FROM accounting.accounts
-WHERE company_id = $1 AND id = ANY($2::uuid[]) AND is_active AND is_postable
-`
-
-type ListJournalAccountsParams struct {
-	CompanyID  uuid.UUID
-	AccountIds []uuid.UUID
-}
-
-func (q *Queries) ListJournalAccounts(ctx context.Context, arg ListJournalAccountsParams) ([]uuid.UUID, error) {
-	rows, err := q.db.Query(ctx, listJournalAccounts, arg.CompanyID, arg.AccountIds)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		items = append(items, id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listJournalEntries = `-- name: ListJournalEntries :many
 SELECT e.id, e.company_id, e.entry_number, e.number_seq, e.entry_date, e.fiscal_period_id, e.description, e.source_type, e.source_id, e.status, e.version, e.reverses_entry_id, e.reversed_by_entry_id, e.created_by, e.created_at, e.updated_by, e.updated_at, e.posted_by, e.posted_at, COALESCE(t.total_debit, 0.00)::text AS total_debit,
        COALESCE(t.total_credit, 0.00)::text AS total_credit,
@@ -958,6 +950,90 @@ func (q *Queries) ListJournalEntries(ctx context.Context, arg ListJournalEntries
 	return items, nil
 }
 
+const lockJournalAccounts = `-- name: LockJournalAccounts :many
+SELECT id FROM accounting.accounts
+WHERE company_id = $1 AND id = ANY($2::uuid[]) AND is_active AND is_postable
+ORDER BY id FOR SHARE
+`
+
+type LockJournalAccountsParams struct {
+	CompanyID  uuid.UUID
+	AccountIds []uuid.UUID
+}
+
+func (q *Queries) LockJournalAccounts(ctx context.Context, arg LockJournalAccountsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, lockJournalAccounts, arg.CompanyID, arg.AccountIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockJournalEntryForPosting = `-- name: LockJournalEntryForPosting :one
+SELECT status, entry_date FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 FOR UPDATE
+`
+
+type LockJournalEntryForPostingParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+type LockJournalEntryForPostingRow struct {
+	Status    string
+	EntryDate pgtype.Date
+}
+
+func (q *Queries) LockJournalEntryForPosting(ctx context.Context, arg LockJournalEntryForPostingParams) (LockJournalEntryForPostingRow, error) {
+	row := q.db.QueryRow(ctx, lockJournalEntryForPosting, arg.CompanyID, arg.ID)
+	var i LockJournalEntryForPostingRow
+	err := row.Scan(&i.Status, &i.EntryDate)
+	return i, err
+}
+
+const markJournalPosted = `-- name: MarkJournalPosted :execrows
+UPDATE accounting.journal_entries
+SET status = 'posted', fiscal_period_id = $3::uuid,
+    entry_number = $4::text, number_seq = $5::bigint,
+    posted_by = $6::uuid, posted_at = now()
+WHERE company_id = $1 AND id = $2 AND status = 'draft'
+`
+
+type MarkJournalPostedParams struct {
+	CompanyID      uuid.UUID
+	ID             uuid.UUID
+	FiscalPeriodID uuid.UUID
+	EntryNumber    string
+	NumberSeq      int64
+	PostedBy       uuid.UUID
+}
+
+func (q *Queries) MarkJournalPosted(ctx context.Context, arg MarkJournalPostedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, markJournalPosted,
+		arg.CompanyID,
+		arg.ID,
+		arg.FiscalPeriodID,
+		arg.EntryNumber,
+		arg.NumberSeq,
+		arg.PostedBy,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const setAccountActive = `-- name: SetAccountActive :one
 UPDATE accounting.accounts SET is_active = $3, updated_at = now()
 WHERE company_id = $1 AND id = $2 RETURNING id, company_id, code, name, type, subtype, parent_id, normal_balance, is_postable, is_active, is_system, created_at, updated_at
@@ -1011,6 +1087,19 @@ func (q *Queries) SubtreeHeight(ctx context.Context, arg SubtreeHeightParams) (i
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const takeJournalNumber = `-- name: TakeJournalNumber :one
+INSERT INTO accounting.number_sequences (company_id, key, next_value) VALUES ($1, 'journal', 2)
+ON CONFLICT (company_id, key) DO UPDATE SET next_value = number_sequences.next_value + 1
+RETURNING (next_value - 1)::bigint AS number_seq
+`
+
+func (q *Queries) TakeJournalNumber(ctx context.Context, companyID uuid.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, takeJournalNumber, companyID)
+	var number_seq int64
+	err := row.Scan(&number_seq)
+	return number_seq, err
 }
 
 const updateAccount = `-- name: UpdateAccount :one

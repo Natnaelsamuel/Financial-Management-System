@@ -99,6 +99,9 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 | Reverse a posted entry | Yes | No |
 | Close or reopen a period or year | Yes | No |
 | Create or import opening balances | Yes | No |
+| Change posting mode or the second-poster setting | Yes | No |
+| Create and edit batches, add drafts to them | Yes | Yes |
+| Post a batch | Yes | Yes (unless the second-poster rule blocks it) |
 
 ## Step 2.1: Fiscal years and periods
 
@@ -169,6 +172,62 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 - Raw SQL as `fin_app`: updating or deleting a posted entry or its lines fails; posting into a closed period fails (close the period directly in the test setup).
 - Both roles can post. Cross-tenant isolation. Audit row.
 
+## Step 2.3b: Posting mode and batches
+
+**Goal:** each company chooses how entries reach the ledger: `realtime` or `batch`. Build this right after Step 2.3, because it reuses `Poster`.
+
+**Schema changes**
+- `company.companies`: add `posting_mode` (`realtime` or `batch`, default `realtime`) and `batch_requires_second_poster` (boolean, default false). Both are editable through `PATCH /company` by Admin only, and changes are audited.
+- `accounting.journal_batches` (tenant table: RLS in the same migration and an isolation test): id, company_id, batch_number, name, description, status (`open` or `posted`), control_total (nullable `NUMERIC(18,2)`), version, created_by, created_at, updated_at, posted_by, posted_at. Unique on (company_id, id) and (company_id, batch_number).
+- `accounting.journal_entries`: add nullable `batch_id` with a composite foreign key on `(company_id, batch_id)`, and an index on it.
+- Batch numbers look like `B-000001`. They come from `number_sequences` with key `batch`, taken when the batch is created. Gaps in batch numbers are acceptable. Only entry numbers must be gap-free.
+
+**Real-time mode**
+- `POST /journal-entries` creates and posts the entry in one transaction through `Poster`. The response is the posted entry with its number.
+- A body option `save_as_draft: true` saves a draft instead. Drafts remain available in both modes.
+
+**Batch mode**
+- `POST /journal-entries` always creates a draft. An optional `batch_id` must be an open batch of the same company.
+- `POST /journal-entries/{id}/post` is refused with 409 `batch_mode_requires_batch`. Entries with `source_type` `opening_balance` or `reversal` are exempt and post individually.
+- A draft can belong to at most one batch. Drafts in an open batch can still be edited or deleted. A deleted draft leaves the batch.
+
+**Endpoints**
+- `GET /journal-batches` (filters: status, text; paginated).
+- `POST /journal-batches` (name, description, optional `control_total`).
+- `GET /journal-batches/{id}`: the batch, its entries, `entry_count`, `total_debit`, `total_credit`, and for each entry the validation issues that would block posting, so the UI can show what would fail.
+- `PATCH /journal-batches/{id}` (name, description, control_total; open batches only; needs `version`).
+- `DELETE /journal-batches/{id}` (open and empty only).
+- `POST /journal-batches/{id}/entries` (body: `entry_ids`, drafts only) and `DELETE /journal-batches/{id}/entries/{entry_id}`.
+- `POST /journal-batches/{id}/post`.
+
+**Posting a batch** runs in one transaction:
+1. Lock the batch with `FOR UPDATE`. It must be open and must contain at least one entry.
+2. If `batch_requires_second_poster` is on and the caller created the batch, refuse with 403 `same_user_cannot_post`.
+3. Lock all its entries ordered by (created_at, id). Validate each one with the same rules as Step 2.3: balanced, accounts active and postable, and an open period for its date. Collect all failures. If there are any, refuse with 422 `batch_validation_failed`, listing each entry and reason. Nothing changes.
+4. If the batch has a `control_total`, it must equal the sum of all entries' debits. Otherwise refuse with 422 `control_total_mismatch`, showing expected, actual, and the difference.
+5. Post each entry through `Poster` in order, so numbers are consecutive and gap-free.
+6. Mark the batch `posted` with posted_by and posted_at.
+7. Write one batch audit record (batch number, entry numbers, totals) in addition to the usual per-entry records.
+
+**Rules**
+- Batch posting is all-or-nothing. A failure leaves every entry as a draft and consumes no numbers.
+- A posted batch cannot be edited or deleted. Entries in it are corrected by reversal like any other posted entry.
+- Switching `posting_mode` from `batch` to `realtime` is refused with `open_batches_exist` while any open batch exists. Switching to `batch` keeps existing drafts, which must be added to a batch before they can post.
+- Admin and Finance can create and edit batches, add drafts, and post, subject to the second-poster setting.
+- Keep batch items behind a small interface (validate and post) so Phase 3 documents such as invoices can join batches later. Do not build that registry now.
+
+**Tests**
+- Real-time: create-and-post works, `save_as_draft` works, and the number is assigned.
+- Batch mode: creates drafts only, and individual posting is refused. Opening-balance and reversal entries still post individually.
+- Add and remove entries, deleting a draft removes it from the batch, and deleting only works on an empty open batch.
+- Post a batch with several entries: numbers are consecutive and gap-free.
+- One invalid entry leaves everything unposted, all problems are listed, and no numbers are consumed.
+- Control total match and mismatch.
+- Second-poster rule on and off.
+- **Concurrency:** two simultaneous posts of the same batch succeed exactly once. Two different batches posting at once yield unique, gap-free numbers.
+- Mode switch is refused while open batches exist.
+- Roles, cross-tenant isolation (including `batch_id` pointing at another company), the RLS guard test for the new table, and audit rows.
+
 ## Step 2.4: Reversal and copy
 
 **Endpoints:** `POST /journal-entries/{id}/reverse` (body: `reversal_date`, `reason`), `POST /journal-entries/{id}/copy`.
@@ -181,6 +240,7 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 - An entry that is already reversed cannot be reversed again. A reversal entry cannot itself be reversed. To undo one, post a new entry.
 - `copy` creates a new draft from any entry (same lines, today's date, no number). The UI uses it for the correct-by-reversal-and-recopy flow.
 - Reports use all posted entries, so an original and its reversal cancel out.
+- A reversal always posts immediately in both posting modes.
 
 **Tests:** reverse a posted entry and check that balances return to zero; double reverse rejected; reversing a reversal rejected; closed original period allowed; closed reversal period rejected; Finance gets 403; copy produces a balanced draft; audit rows.
 
@@ -195,6 +255,7 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 - Closing a year requires all its periods to be closed.
 - Reopening a period inside a closed year is refused until the year is reopened.
 - Posting into a closed period fails with the error code `period_closed`. This was already enforced in Step 2.3, so add tests that prove it end to end.
+- Draft entries inside an open batch also block closing. The error lists the draft IDs and batch IDs.
 
 **Tests:** close, reopen, drafts block closing, year rules, post rejected after close and accepted after reopen, Finance gets 403, audit rows include the reason.
 
@@ -212,6 +273,7 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 - `include_zero` defaults to false.
 - Order by account code. The date range may span fiscal years.
 - Finance and Admin can read both.
+- Both responses include `unposted_draft_count` and `open_batch_count`, so reports can warn that unposted entries are not included.
 
 **Tests:** known fixtures with hand-calculated answers; the worked example from the roadmap document (four entries: owner invests 200,000, rent 30,000, a sale of 100,000 plus 15,000 VAT on credit, and the customer's 115,000 payment, giving 315,000 on each side) as a test; running balance correct across pages; reversal nets to zero; rollup totals; `balanced` is always true; cross-tenant isolation.
 
@@ -226,6 +288,7 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 - The draft may be unbalanced. Posting enforces balance as usual.
 - Only one non-reversed opening-balance entry (draft or posted) may exist per company. A second import is refused until the first is deleted (draft) or reversed (posted).
 - Customer and vendor sub-ledger balances are added in Phases 3 and 4. Accounts receivable and payable control balances come in here as plain lines for now.
+- The opening-balance entry can be posted individually in either posting mode.
 
 **Tests:** dry run changes nothing; valid import creates a draft; errors reported by row; second import refused; reversal allows a new import; posting works; roles; isolation; audit.
 
@@ -236,6 +299,9 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 - Entry form: header (date, description) and a line grid. The account picker searches by code or name and shows only active postable accounts. Debit and credit inputs accept decimals safely. The form shows live totals and the difference, supports keyboard entry (Tab and Enter to add a line), and saves drafts. The Post button is disabled until the entry balances. A version conflict shows a clear message with a reload option.
 - Entry detail: number, status, lines, and this entry's audit history. Actions depend on role and state: Post, Reverse (Admin, with a reason dialog), Copy as draft, Delete draft.
 - Show a clear badge for reversed and reversal entries, with links between them.
+- Company settings: a posting mode toggle (Admin only) with a clear explanation of each mode, and the second-poster option.
+- In real-time mode the entry form has Post and Save draft. In batch mode it has Save to batch with a batch picker.
+- Batches list and a batch page: its entries, running totals, the control total input with the difference shown, per-entry issues, and a Post batch button. A failed post shows the list of problem entries with links.
 
 **Tests:** Playwright flow covering create a year, create an entry, post it, reverse it as Admin, and confirm Finance cannot see the Reverse action.
 
@@ -246,6 +312,8 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 - Period management: close and reopen with a confirmation and a reason, and a clear message listing blocking drafts.
 - Year close and reopen.
 - Opening balances wizard: choose date, upload CSV, review the dry-run table, create the draft, then review and post it.
+- Trial balance and ledger show a banner in batch mode when unposted drafts or open batches exist, with a link to them.
+- Period close shows blocking drafts and batches.
 
 **Tests:** Playwright flow covering import opening balances, post, view the trial balance, close a period, and see a post rejected.
 
@@ -268,6 +336,9 @@ Step numbers use the phase first (Step 2.1, 2.2, and so on). The rules for this 
 - [ ] Opening balances can be imported, reviewed, and posted.
 - [ ] Every new action is audited, and every new table has RLS and an isolation test.
 - [ ] The performance targets are met.
+- [ ] Real-time mode posts on save, and batch mode posts only through a batch.
+- [ ] A failed batch post changes nothing and lists every problem.
+- [ ] Batch posting keeps entry numbers consecutive and gap-free.
 
 ## Phase 2 decisions with defaults
 
@@ -285,3 +356,10 @@ Codex should use these defaults and log any change in `docs/DECISIONS.md`. Take 
 | Opening balances | One entry per company, imported as a draft, then posted. |
 | Attachments on entries | Not in Phase 2. |
 | Currency | Base currency only. |
+| Posting mode | Company setting, default `realtime`. Batch mode groups drafts and posts them together. * |
+| Batch posting failure | All-or-nothing, with every problem listed. * |
+| Control total | Optional per batch. * |
+| Second poster | Optional company setting, off by default. * |
+| Batch numbering | `B-000001`, taken at creation, gaps allowed. |
+| Batch mode exemptions | Opening-balance entries and reversals post individually. |
+| Batches in later phases | Journal entries only now. Invoices and payments can join in Phase 3. |

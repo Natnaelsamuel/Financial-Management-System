@@ -190,7 +190,7 @@ func TestChartOfAccounts(t *testing.T) {
 		reactivated := admin.request(t, "POST", path+"/reactivate", nil, 200)
 		require.True(t, decode[accounting.Account](t, reactivated).IsActive)
 		require.Equal(t, "account_reactivated", fixture.audit(t, firstCompany, reactivated).Action)
-		fixture.seedPostedJournal(t, admin, firstCompany, a.ID)
+		seedPostedJournal(t, admin, a.ID)
 		admin.failure(t, "PATCH", path, map[string]any{"code": "POSTED"}, 409, "conflict")
 		admin.failure(t, "PATCH", path, map[string]any{"type": "equity"}, 409, "conflict")
 		admin.request(t, "PATCH", path, map[string]string{"name": "Posted"}, 200)

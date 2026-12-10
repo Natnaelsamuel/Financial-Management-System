@@ -64,6 +64,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	journalWrites.Post("/api/v1/journal-entries", h.createJournalDraft)
 	journalWrites.Put("/api/v1/journal-entries/{id}", h.replaceJournalDraft)
 	journalWrites.Delete("/api/v1/journal-entries/{id}", h.deleteJournalDraft)
+	journalWrites.Post("/api/v1/journal-entries/{id}/post", h.postJournalEntry)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -180,7 +181,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &issue) {
 		status := http.StatusBadRequest
 		switch issue.Code {
-		case "conflict", "version_conflict":
+		case "conflict", "version_conflict", "period_closed":
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound

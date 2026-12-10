@@ -579,6 +579,35 @@ paths:
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         "409": {$ref: "#/components/responses/JournalDraftConflict"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/journal-entries/{id}/post:
+    post:
+      tags: [Accounting]
+      operationId: postJournalEntry
+      summary: Post a journal draft as a company admin or finance member
+      description: Posting requires at least two lines, equal positive debit and credit totals, active postable accounts, and an open fiscal period for the entry date. A successful post assigns the next company journal number and records who posted it.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200": {$ref: "#/components/responses/JournalEntryDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: The entry is already posted (conflict) or the fiscal period is closed (period_closed).
+          headers:
+            X-Request-ID:
+              $ref: "#/components/headers/RequestID"
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/platform/companies:
     get:
       tags: [Platform]

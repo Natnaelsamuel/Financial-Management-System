@@ -152,9 +152,10 @@ CROSS JOIN LATERAL (
 ) t
 WHERE e.company_id = $1 AND e.id = $2;
 
--- name: ListJournalAccounts :many
+-- name: LockJournalAccounts :many
 SELECT id FROM accounting.accounts
-WHERE company_id = $1 AND id = ANY(sqlc.arg(account_ids)::uuid[]) AND is_active AND is_postable;
+WHERE company_id = $1 AND id = ANY(sqlc.arg(account_ids)::uuid[]) AND is_active AND is_postable
+ORDER BY id FOR SHARE;
 
 -- name: CreateJournalDraft :one
 INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by)
@@ -184,3 +185,22 @@ SELECT EXISTS (
     JOIN accounting.journal_entries e ON e.company_id = l.company_id AND e.id = l.entry_id
     WHERE l.company_id = $1 AND l.account_id = $2 AND e.status = 'posted'
 );
+
+-- name: LockJournalEntryForPosting :one
+SELECT status, entry_date FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 FOR UPDATE;
+
+-- name: FindPostingPeriod :one
+SELECT id, status FROM accounting.fiscal_periods
+WHERE company_id = $1 AND sqlc.arg(entry_date)::date BETWEEN start_date AND end_date;
+
+-- name: TakeJournalNumber :one
+INSERT INTO accounting.number_sequences (company_id, key, next_value) VALUES ($1, 'journal', 2)
+ON CONFLICT (company_id, key) DO UPDATE SET next_value = number_sequences.next_value + 1
+RETURNING (next_value - 1)::bigint AS number_seq;
+
+-- name: MarkJournalPosted :execrows
+UPDATE accounting.journal_entries
+SET status = 'posted', fiscal_period_id = sqlc.arg(fiscal_period_id)::uuid,
+    entry_number = sqlc.arg(entry_number)::text, number_seq = sqlc.arg(number_seq)::bigint,
+    posted_by = sqlc.arg(posted_by)::uuid, posted_at = now()
+WHERE company_id = $1 AND id = $2 AND status = 'draft';

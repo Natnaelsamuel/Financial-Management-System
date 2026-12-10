@@ -306,7 +306,7 @@ func TestJournalConstraintsAndAccountUsage(t *testing.T) {
 		admin.request(t, "DELETE", accountPath, nil, 204)
 		admin.failure(t, "GET", accountPath, nil, 404, "not_found")
 
-		posted := f.seedPostedJournal(t, admin, companyID, postedAccount.ID)
+		posted := seedPostedJournal(t, admin, postedAccount.ID)
 		postedPath := journalPath + "/" + posted.String()
 		require.Equal(t, "posted", decode[journalResponse](t, admin.request(t, "GET", postedPath, nil, 200)).Status)
 		page := decode[accounting.Page[journalResponse]](t, admin.request(t, "GET", journalPath+"?status=posted", nil, 200))
@@ -346,25 +346,12 @@ func (f fixture) journalSQLFails(t *testing.T, scope db.TxOptions, code, query s
 	require.Equal(t, code, pgErr.Code, pgErr.Message)
 }
 
-func (f fixture) seedPostedJournal(t *testing.T, admin *client, companyID, accountID uuid.UUID) uuid.UUID {
+func seedPostedJournal(t *testing.T, admin *client, accountID uuid.UUID) uuid.UUID {
 	t.Helper()
-	year := decode[fiscalYearResponse](t, admin.request(t, "POST", fiscalYearsPath, fiscalYearPayload("monthly", "2031-01-01", "2031-01-31"), 201))
-	var id uuid.UUID
-	require.NoError(t, pgx.BeginFunc(t.Context(), f.owner, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(t.Context(), `SELECT set_config('app.company_id', $1, true)`, companyID.String()); err != nil {
-			return err
-		}
-		if err := tx.QueryRow(t.Context(), `INSERT INTO accounting.journal_entries
-			(company_id, entry_number, number_seq, fiscal_period_id, entry_date, description, status, created_by, updated_by, posted_by, posted_at)
-			SELECT $1, 'JE-1', 1, $2, '2031-01-01', 'Posted fixture', 'posted', user_id, user_id, user_id, now()
-			FROM company.memberships WHERE company_id = $1 AND role = 'admin' LIMIT 1 RETURNING id`, companyID, year.Periods[0].ID).Scan(&id); err != nil {
-			return err
-		}
-		_, err := tx.Exec(t.Context(), `INSERT INTO accounting.journal_lines (company_id, entry_id, account_id, line_number, debit, credit)
-			VALUES ($1, $2, $3, 1, 10, 0), ($1, $2, $3, 2, 0, 10)`, companyID, id, accountID)
-		return err
-	}))
-	return id
+	admin.request(t, "POST", fiscalYearsPath, fiscalYearPayload("monthly", "2031-01-01", "2031-01-31"), 201)
+	draft := createBalancedDraft(t, admin, "2031-01-01", accountID, accountID)
+	admin.request(t, "POST", journalPostPath(draft.ID), nil, 200)
+	return draft.ID
 }
 
 func journalPayload(date, description string, lines ...map[string]any) map[string]any {

@@ -49,3 +49,11 @@ The journal list sorts by entry date descending, breaking ties by descending ID.
 Draft writes go through `accounting.Poster` under the company lock shared with account changes. A replacement uses the current version and replaces the entire line list in request order. An omitted line list clears the draft's lines. Each create, replace, or delete records one audit event with the full applicable header and line snapshots and the writer's current role.
 
 Deleting an account with journal lines deactivates it under the existing account API behavior. Accounts with posted lines keep their code, type, and postable status. Each draft save checks current account eligibility.
+
+## Journal posting
+
+`accounting.Poster.Post` accepts an existing draft ID or creates a new entry in the caller's company-scoped transaction. It rechecks the actor's current membership under the same company lock used for draft and account changes. A savepoint rolls back all changes made by a failed call, including audit records and number allocation. The caller controls the outer commit.
+
+The `journal` counter starts at 1 for each company and advances through a transactional upsert. Entry numbers use `JE-` and at least six digits. Posting preserves the last draft version and edit metadata. `posted_by` and `posted_at` record finalization. A date with no fiscal period returns `400 validation_failed`, a closed period returns `409 period_closed`, and a repeated post returns `409 conflict`.
+
+The database checks the balance again at posting and holds a shared lock on the selected fiscal period until commit. Every line mutation writes a new version of the parent row, so posting cannot use a stale set of lines. Posted headers allow one assignment to `reversed_by_entry_id`, with every other field preserved.

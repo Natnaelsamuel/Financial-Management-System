@@ -30,6 +30,7 @@ Later phases, not to be built yet: customers and invoices, vendors and bills, ba
 12. Create and post all journal entries through `accounting.Poster`. No other module writes the journal tables.
 13. Assign entry numbers at posting, in the same transaction, from a per-company sequence row, so numbers are gap-free. A rollback must never leave a gap.
 14. Tenant tables reference each other with composite foreign keys on `(company_id, id)`, so a row can never point at another company's row.
+15. Posting mode (`realtime` or `batch`) is a company setting. All posting still goes through `accounting.Poster`. Batch posting is all-or-nothing in one transaction, and a failure consumes no entry numbers.
 
 ## Roles and accounting
 

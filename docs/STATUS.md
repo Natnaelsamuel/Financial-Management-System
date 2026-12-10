@@ -8,6 +8,9 @@
 - Step 2.2 adds tenant-scoped journal entries and lines with forced RLS, same-company foreign keys, and exact decimal amounts.
 - Company admins and finance members can list and filter entries, read details, and create, replace, or delete any company draft. Replacements check the current version.
 - Draft writes record the full header and lines in the same transaction. Account lifecycle rules now check journal usage in PostgreSQL.
+- Step 2.3 lets admins and finance members post balanced drafts to open fiscal periods through `accounting.Poster`.
+- Posting assigns a gap-free company journal number, records the actor and totals, and rolls back the number if the transaction fails.
+- PostgreSQL enforces posted balances and immutability. Integration tests cover concurrent and duplicate posts, rollback, role checks, and tenant isolation.
 
 ## Phase 1 (Steps 0–12)
 

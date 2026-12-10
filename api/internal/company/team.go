@@ -22,12 +22,17 @@ func (s *Service) WithAdminTx(ctx context.Context, identity auth.Identity, fn fu
 // WithMemberWriteTx locks the company, rechecks current access, and passes the live role to fn.
 func (s *Service) WithMemberWriteTx(ctx context.Context, identity auth.Identity, fn func(pgx.Tx, string) error, roles ...string) error {
 	return s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
-		role, err := lockMember(ctx, companysql.New(tx), identity, roles...)
+		role, err := LockMemberForWrite(ctx, tx, identity, roles...)
 		if err != nil {
 			return err
 		}
 		return fn(tx, role)
 	})
+}
+
+// LockMemberForWrite locks the selected company and checks the member's current role in an existing transaction.
+func LockMemberForWrite(ctx context.Context, tx pgx.Tx, identity auth.Identity, roles ...string) (string, error) {
+	return lockMember(ctx, companysql.New(tx), identity, roles...)
 }
 
 const (
