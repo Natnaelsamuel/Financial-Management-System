@@ -81,10 +81,11 @@ type NewJournalLine struct {
 }
 
 type journalDraft struct {
-	batchID     *uuid.UUID
-	date        pgtype.Date
-	description string
-	lines       []journalDraftLine
+	batchID         *uuid.UUID
+	reversesEntryID *uuid.UUID
+	date            pgtype.Date
+	description     string
+	lines           []journalDraftLine
 }
 
 type journalDraftLine struct {

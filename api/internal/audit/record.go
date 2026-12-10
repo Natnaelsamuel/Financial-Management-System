@@ -82,7 +82,7 @@ var allowedFields = map[string][]string{
 		"closed_by", "closed_at", "created_at", "updated_at"},
 	"journal_entry": {"id", "company_id", "entry_number", "number_seq", "entry_date", "fiscal_period_id", "batch_id", "description", "source_type", "source_id",
 		"status", "version", "reverses_entry_id", "reversed_by_entry_id", "created_by", "created_at", "updated_by", "updated_at", "posted_by", "posted_at",
-		"total_debit", "total_credit", "is_balanced", "lines"},
+		"total_debit", "total_credit", "is_balanced", "lines", "reversal_reason"},
 	"journal_line": {"id", "company_id", "entry_id", "line_number", "account_id", "debit", "credit", "memo"},
 	"journal_batch": {"id", "company_id", "batch_number", "name", "description", "status", "control_total", "version", "created_by",
 		"created_at", "updated_at", "posted_by", "posted_at", "entry_count", "entry_numbers", "total_debit", "total_credit"},

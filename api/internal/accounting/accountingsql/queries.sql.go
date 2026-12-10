@@ -244,16 +244,19 @@ func (q *Queries) CreateFiscalYear(ctx context.Context, arg CreateFiscalYearPara
 }
 
 const createJournalDraft = `-- name: CreateJournalDraft :one
-INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id)
-VALUES ($1, $2, $3, $4, $4, $5) RETURNING id
+INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id, source_type, reverses_entry_id)
+VALUES ($1, $2, $3, $4, $4,
+        $5, $6, $7) RETURNING id
 `
 
 type CreateJournalDraftParams struct {
-	CompanyID   uuid.UUID
-	EntryDate   pgtype.Date
-	Description string
-	UserID      uuid.UUID
-	BatchID     *uuid.UUID
+	CompanyID       uuid.UUID
+	EntryDate       pgtype.Date
+	Description     string
+	UserID          uuid.UUID
+	BatchID         *uuid.UUID
+	SourceType      string
+	ReversesEntryID *uuid.UUID
 }
 
 func (q *Queries) CreateJournalDraft(ctx context.Context, arg CreateJournalDraftParams) (uuid.UUID, error) {
@@ -263,6 +266,8 @@ func (q *Queries) CreateJournalDraft(ctx context.Context, arg CreateJournalDraft
 		arg.Description,
 		arg.UserID,
 		arg.BatchID,
+		arg.SourceType,
+		arg.ReversesEntryID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -604,6 +609,26 @@ func (q *Queries) LatestFiscalYearEnd(ctx context.Context, companyID uuid.UUID) 
 	var end_date pgtype.Date
 	err := row.Scan(&end_date)
 	return end_date, err
+}
+
+const linkJournalReversal = `-- name: LinkJournalReversal :execrows
+UPDATE accounting.journal_entries
+SET reversed_by_entry_id = $3::uuid
+WHERE company_id = $1 AND id = $2 AND status = 'posted' AND reversed_by_entry_id IS NULL
+`
+
+type LinkJournalReversalParams struct {
+	CompanyID  uuid.UUID
+	ID         uuid.UUID
+	ReversalID uuid.UUID
+}
+
+func (q *Queries) LinkJournalReversal(ctx context.Context, arg LinkJournalReversalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, linkJournalReversal, arg.CompanyID, arg.ID, arg.ReversalID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const listAccountTemplateLines = `-- name: ListAccountTemplateLines :many
@@ -1015,25 +1040,20 @@ func (q *Queries) LockJournalAccounts(ctx context.Context, arg LockJournalAccoun
 	return items, nil
 }
 
-const lockJournalEntryForPosting = `-- name: LockJournalEntryForPosting :one
-SELECT status, entry_date FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 FOR UPDATE
+const lockJournalEntry = `-- name: LockJournalEntry :one
+SELECT id FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 FOR UPDATE
 `
 
-type LockJournalEntryForPostingParams struct {
+type LockJournalEntryParams struct {
 	CompanyID uuid.UUID
 	ID        uuid.UUID
 }
 
-type LockJournalEntryForPostingRow struct {
-	Status    string
-	EntryDate pgtype.Date
-}
-
-func (q *Queries) LockJournalEntryForPosting(ctx context.Context, arg LockJournalEntryForPostingParams) (LockJournalEntryForPostingRow, error) {
-	row := q.db.QueryRow(ctx, lockJournalEntryForPosting, arg.CompanyID, arg.ID)
-	var i LockJournalEntryForPostingRow
-	err := row.Scan(&i.Status, &i.EntryDate)
-	return i, err
+func (q *Queries) LockJournalEntry(ctx context.Context, arg LockJournalEntryParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockJournalEntry, arg.CompanyID, arg.ID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const markJournalPosted = `-- name: MarkJournalPosted :execrows

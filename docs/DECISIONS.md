@@ -65,3 +65,9 @@ Companies default to real-time posting. `POST /journal-entries` posts in the cre
 Batch posting uses the company lock shared with draft and settings writes, then locks the batch and its entries in creation order with ID as a tie-breaker. It validates all entries before allocating journal numbers. Batch numbers use a separate `batch` counter. The optional control total compares with the sum of debits, and the error difference is actual minus expected. A failed post rolls back the batch, journal numbers, and audit events together.
 
 Batch detail reads use one repeatable-read snapshot. Company mode changes and batch immutability also have database guards. Draft attachment and removal are audited against each entry and preserve its content version. Batch metadata patches increment the batch version. Adding an already assigned draft to the same batch is idempotent. An explicit null clears the control total.
+
+## Journal reversals and copies
+
+Both endpoints return `201` with the new entry. An omitted reversal date uses today's UTC date and must pass the normal posting period check. The admin's reversal posts through `Poster` in either posting mode. The original row lock and unique reversal reference prevent a duplicate. Its reversal link, the new entry, numbering, and audit events commit together. The original's audit event includes the reason.
+
+Copy preserves the description, accounts, amounts, and memos. It creates a manual, unassigned draft with today's UTC date and a new creation audit event. Copy and reversal use the existing account eligibility checks for active, postable accounts.

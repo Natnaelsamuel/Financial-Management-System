@@ -162,8 +162,9 @@ SELECT id FROM accounting.accounts
 WHERE company_id = $1 AND id = ANY(sqlc.arg(account_ids)::uuid[]) AND is_active AND is_postable;
 
 -- name: CreateJournalDraft :one
-INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id)
-VALUES ($1, $2, $3, sqlc.arg(user_id), sqlc.arg(user_id), sqlc.narg(batch_id)) RETURNING id;
+INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id, source_type, reverses_entry_id)
+VALUES (sqlc.arg(company_id), sqlc.arg(entry_date), sqlc.arg(description), sqlc.arg(user_id), sqlc.arg(user_id),
+        sqlc.narg(batch_id), sqlc.arg(source_type), sqlc.narg(reverses_entry_id)) RETURNING id;
 
 -- name: UpdateJournalDraft :execrows
 UPDATE accounting.journal_entries
@@ -190,8 +191,8 @@ SELECT EXISTS (
     WHERE l.company_id = $1 AND l.account_id = $2 AND e.status = 'posted'
 );
 
--- name: LockJournalEntryForPosting :one
-SELECT status, entry_date FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 FOR UPDATE;
+-- name: LockJournalEntry :one
+SELECT id FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 FOR UPDATE;
 
 -- name: FindPostingPeriod :one
 SELECT id, status FROM accounting.fiscal_periods
@@ -208,3 +209,8 @@ SET status = 'posted', fiscal_period_id = sqlc.arg(fiscal_period_id)::uuid,
     entry_number = sqlc.arg(entry_number)::text, number_seq = sqlc.arg(number_seq)::bigint,
     posted_by = sqlc.arg(posted_by)::uuid, posted_at = now()
 WHERE company_id = $1 AND id = $2 AND status = 'draft';
+
+-- name: LinkJournalReversal :execrows
+UPDATE accounting.journal_entries
+SET reversed_by_entry_id = sqlc.arg(reversal_id)::uuid
+WHERE company_id = $1 AND id = $2 AND status = 'posted' AND reversed_by_entry_id IS NULL;

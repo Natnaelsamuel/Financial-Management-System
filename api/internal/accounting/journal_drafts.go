@@ -111,8 +111,13 @@ func (Poster) saveDraft(ctx context.Context, tx pgx.Tx, identity auth.Identity, 
 
 	action := "journal_entry_created"
 	if version == 0 {
+		source := "manual"
+		if draft.reversesEntryID != nil {
+			source = "reversal"
+		}
 		createdID, err := q.CreateJournalDraft(ctx, accountingsql.CreateJournalDraftParams{
 			CompanyID: companyID, EntryDate: draft.date, Description: draft.description, UserID: identity.UserID, BatchID: draft.batchID,
+			SourceType: source, ReversesEntryID: draft.reversesEntryID,
 		})
 		if err != nil {
 			return JournalEntryDetail{}, err

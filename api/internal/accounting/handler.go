@@ -65,6 +65,8 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	journalWrites.Put("/api/v1/journal-entries/{id}", h.replaceJournalDraft)
 	journalWrites.Delete("/api/v1/journal-entries/{id}", h.deleteJournalDraft)
 	journalWrites.Post("/api/v1/journal-entries/{id}/post", h.postJournalEntry)
+	journalWrites.Post("/api/v1/journal-entries/{id}/copy", h.copyJournalEntry)
+	tenant.With(companies.RequireRole(company.Admin), auth.RequireCSRF).Post("/api/v1/journal-entries/{id}/reverse", h.reverseJournalEntry)
 	members.Get("/api/v1/journal-batches", h.listJournalBatches)
 	members.Get("/api/v1/journal-batches/{id}", h.getJournalBatch)
 	journalWrites.Post("/api/v1/journal-batches", h.createJournalBatch)

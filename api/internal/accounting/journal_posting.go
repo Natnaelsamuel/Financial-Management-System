@@ -21,6 +21,7 @@ type NewEntry struct {
 	CompanyID uuid.UUID
 	DraftID   uuid.UUID
 	NewJournalDraft
+	reversesEntryID *uuid.UUID
 }
 
 var (
@@ -50,7 +51,11 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 	var result JournalEntryDetail
 	err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) error {
 		identity := auth.Identity{CompanyID: input.CompanyID, UserID: actor.UserID}
-		role, err := company.LockMemberForWrite(ctx, tx, identity, company.Admin, company.Finance)
+		roles := []string{company.Admin, company.Finance}
+		if input.reversesEntryID != nil {
+			roles = []string{company.Admin}
+		}
+		role, err := company.LockMemberForWrite(ctx, tx, identity, roles...)
 		if err != nil {
 			return err
 		}
@@ -62,13 +67,14 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 		}
 		id := input.DraftID
 		if id == uuid.Nil {
-			if settings.Mode == company.PostingBatch {
+			if settings.Mode == company.PostingBatch && input.reversesEntryID == nil {
 				return errBatchRequired
 			}
 			draft, err := prepareJournalDraft(input.NewJournalDraft)
 			if err != nil {
 				return err
 			}
+			draft.reversesEntryID = input.reversesEntryID
 			created, err := p.saveDraft(ctx, tx, identity, uuid.Nil, 0, draft)
 			if err != nil {
 				return err
@@ -86,19 +92,12 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 
 func (p Poster) postDraft(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID, mode string) (JournalEntryDetail, error) {
 	q := accountingsql.New(tx)
-	locked, err := q.LockJournalEntryForPosting(ctx, accountingsql.LockJournalEntryForPostingParams{CompanyID: companyID, ID: id})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return JournalEntryDetail{}, errJournalNotFound
-	}
+	before, err := getLockedJournalEntry(ctx, q, companyID, id)
 	if err != nil {
 		return JournalEntryDetail{}, err
 	}
-	if locked.Status != "draft" {
+	if before.Status != "draft" {
 		return JournalEntryDetail{}, errPostingNotDraft
-	}
-	before, err := getJournalEntry(ctx, q, companyID, id)
-	if err != nil {
-		return JournalEntryDetail{}, err
 	}
 	if before.BatchID != nil || (mode == company.PostingBatch && before.SourceType == "manual") {
 		return JournalEntryDetail{}, errBatchRequired

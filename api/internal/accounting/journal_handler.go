@@ -84,6 +84,31 @@ func (h *Handler) postJournalEntry(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, r, http.StatusOK, result, err)
 }
 
+func (h *Handler) reverseJournalEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.journalID(w, r)
+	if !ok {
+		return
+	}
+	var input ReverseJournalEntryInput
+	if err := httpapi.DecodeJSONLimit(w, r, &input, maxJournalRequestSize); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid journal reversal fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.ReverseJournalEntry(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusCreated, result, err)
+}
+
+func (h *Handler) copyJournalEntry(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.journalID(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.CopyJournalEntry(r.Context(), identity, id)
+	h.respond(w, r, http.StatusCreated, result, err)
+}
+
 func (h *Handler) journalID(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil || id == uuid.Nil {

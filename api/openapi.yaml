@@ -611,6 +611,72 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/journal-entries/{id}/reverse:
+    post:
+      tags: [Accounting]
+      operationId: reverseJournalEntry
+      summary: Reverse a posted journal entry as a company admin
+      description: Creates and posts a linked entry with the debits and credits swapped in either posting mode. The reversal date must be in an open fiscal period. The original period may be closed.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [reason]
+              properties:
+                reason: {type: string, minLength: 1}
+                reversal_date:
+                  type: [string, "null"]
+                  format: date
+                  description: Defaults to today's UTC date.
+            example:
+              reason: Duplicate receipt
+              reversal_date: "2027-04-01"
+      responses:
+        "201": {$ref: "#/components/responses/JournalEntryDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: The reversal period is closed (period_closed), or the original is a draft, a reversal, or already reversed (conflict).
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/journal-entries/{id}/copy:
+    post:
+      tags: [Accounting]
+      operationId: copyJournalEntry
+      summary: Copy a company journal entry into a new draft
+      description: Admins and finance members can copy an entry's description and lines into an unassigned draft dated today in UTC. Each line's account must be active and postable.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "201": {$ref: "#/components/responses/JournalEntryDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/journal-batches:
     get:
       tags: [Accounting]

@@ -89,6 +89,17 @@ func (s *Service) GetJournalEntry(ctx context.Context, identity auth.Identity, i
 	return result, err
 }
 
+func getLockedJournalEntry(ctx context.Context, q *accountingsql.Queries, companyID, id uuid.UUID) (JournalEntryDetail, error) {
+	_, err := q.LockJournalEntry(ctx, accountingsql.LockJournalEntryParams{CompanyID: companyID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return JournalEntryDetail{}, errJournalNotFound
+	}
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	return getJournalEntry(ctx, q, companyID, id)
+}
+
 func getJournalEntry(ctx context.Context, q *accountingsql.Queries, companyID, id uuid.UUID) (JournalEntryDetail, error) {
 	// One statement keeps the header, lines, and totals on the same snapshot during draft replacement.
 	row, err := q.GetJournalEntry(ctx, accountingsql.GetJournalEntryParams{CompanyID: companyID, ID: id})

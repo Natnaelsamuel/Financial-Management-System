@@ -14,6 +14,8 @@
 - Step 2.3b adds audited posting-mode settings and tenant-scoped journal batches. Real-time creation posts by default, and `save_as_draft` keeps the entry editable.
 - Admins and finance members can manage batches, review validation issues and totals, and post a batch atomically with consecutive journal numbers.
 - Company admins can require a different member to post a batch. Open batches block the switch back to real-time mode.
+- Step 2.4 lets admins post a linked reversal in either posting mode, records the reversal reason, and protects against duplicate reversals.
+- Admins and finance members can copy an entry into a new draft. Tests cover net-zero balances, closed periods, tenant access, and audit rollback.
 
 ## Phase 1 (Steps 0–12)
 
