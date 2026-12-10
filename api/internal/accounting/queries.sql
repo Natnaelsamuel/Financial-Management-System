@@ -157,9 +157,13 @@ SELECT id FROM accounting.accounts
 WHERE company_id = $1 AND id = ANY(sqlc.arg(account_ids)::uuid[]) AND is_active AND is_postable
 ORDER BY id FOR SHARE;
 
+-- name: FindJournalAccounts :many
+SELECT id FROM accounting.accounts
+WHERE company_id = $1 AND id = ANY(sqlc.arg(account_ids)::uuid[]) AND is_active AND is_postable;
+
 -- name: CreateJournalDraft :one
-INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by)
-VALUES ($1, $2, $3, sqlc.arg(user_id), sqlc.arg(user_id)) RETURNING id;
+INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id)
+VALUES ($1, $2, $3, sqlc.arg(user_id), sqlc.arg(user_id), sqlc.narg(batch_id)) RETURNING id;
 
 -- name: UpdateJournalDraft :execrows
 UPDATE accounting.journal_entries
@@ -193,8 +197,8 @@ SELECT status, entry_date FROM accounting.journal_entries WHERE company_id = $1 
 SELECT id, status FROM accounting.fiscal_periods
 WHERE company_id = $1 AND sqlc.arg(entry_date)::date BETWEEN start_date AND end_date;
 
--- name: TakeJournalNumber :one
-INSERT INTO accounting.number_sequences (company_id, key, next_value) VALUES ($1, 'journal', 2)
+-- name: TakeNumber :one
+INSERT INTO accounting.number_sequences (company_id, key, next_value) VALUES ($1, $2, 2)
 ON CONFLICT (company_id, key) DO UPDATE SET next_value = number_sequences.next_value + 1
 RETURNING (next_value - 1)::bigint AS number_seq;
 

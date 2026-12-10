@@ -244,8 +244,8 @@ func (q *Queries) CreateFiscalYear(ctx context.Context, arg CreateFiscalYearPara
 }
 
 const createJournalDraft = `-- name: CreateJournalDraft :one
-INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by)
-VALUES ($1, $2, $3, $4, $4) RETURNING id
+INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id)
+VALUES ($1, $2, $3, $4, $4, $5) RETURNING id
 `
 
 type CreateJournalDraftParams struct {
@@ -253,6 +253,7 @@ type CreateJournalDraftParams struct {
 	EntryDate   pgtype.Date
 	Description string
 	UserID      uuid.UUID
+	BatchID     *uuid.UUID
 }
 
 func (q *Queries) CreateJournalDraft(ctx context.Context, arg CreateJournalDraftParams) (uuid.UUID, error) {
@@ -261,6 +262,7 @@ func (q *Queries) CreateJournalDraft(ctx context.Context, arg CreateJournalDraft
 		arg.EntryDate,
 		arg.Description,
 		arg.UserID,
+		arg.BatchID,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -383,6 +385,36 @@ func (q *Queries) ExportAccounts(ctx context.Context, companyID uuid.UUID) ([]Ex
 	return items, nil
 }
 
+const findJournalAccounts = `-- name: FindJournalAccounts :many
+SELECT id FROM accounting.accounts
+WHERE company_id = $1 AND id = ANY($2::uuid[]) AND is_active AND is_postable
+`
+
+type FindJournalAccountsParams struct {
+	CompanyID  uuid.UUID
+	AccountIds []uuid.UUID
+}
+
+func (q *Queries) FindJournalAccounts(ctx context.Context, arg FindJournalAccountsParams) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, findJournalAccounts, arg.CompanyID, arg.AccountIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var id uuid.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const findPostingPeriod = `-- name: FindPostingPeriod :one
 SELECT id, status FROM accounting.fiscal_periods
 WHERE company_id = $1 AND $2::date BETWEEN start_date AND end_date
@@ -474,7 +506,7 @@ func (q *Queries) GetFiscalYear(ctx context.Context, arg GetFiscalYearParams) (A
 }
 
 const getJournalEntry = `-- name: GetJournalEntry :one
-SELECT e.id, e.company_id, e.entry_number, e.number_seq, e.entry_date, e.fiscal_period_id, e.description, e.source_type, e.source_id, e.status, e.version, e.reverses_entry_id, e.reversed_by_entry_id, e.created_by, e.created_at, e.updated_by, e.updated_at, e.posted_by, e.posted_at, COALESCE(t.total_debit, 0.00)::text AS total_debit,
+SELECT e.id, e.company_id, e.entry_number, e.number_seq, e.entry_date, e.fiscal_period_id, e.description, e.source_type, e.source_id, e.status, e.version, e.reverses_entry_id, e.reversed_by_entry_id, e.created_by, e.created_at, e.updated_by, e.updated_at, e.posted_by, e.posted_at, e.batch_id, COALESCE(t.total_debit, 0.00)::text AS total_debit,
        COALESCE(t.total_credit, 0.00)::text AS total_credit,
        COALESCE(t.total_debit > 0 AND t.total_debit = t.total_credit, false)::boolean AS is_balanced,
        COALESCE(t.lines, '[]'::jsonb)::jsonb AS lines
@@ -526,6 +558,7 @@ func (q *Queries) GetJournalEntry(ctx context.Context, arg GetJournalEntryParams
 		&i.AccountingJournalEntry.UpdatedAt,
 		&i.AccountingJournalEntry.PostedBy,
 		&i.AccountingJournalEntry.PostedAt,
+		&i.AccountingJournalEntry.BatchID,
 		&i.TotalDebit,
 		&i.TotalCredit,
 		&i.IsBalanced,
@@ -853,7 +886,7 @@ func (q *Queries) ListFiscalYears(ctx context.Context, arg ListFiscalYearsParams
 }
 
 const listJournalEntries = `-- name: ListJournalEntries :many
-SELECT e.id, e.company_id, e.entry_number, e.number_seq, e.entry_date, e.fiscal_period_id, e.description, e.source_type, e.source_id, e.status, e.version, e.reverses_entry_id, e.reversed_by_entry_id, e.created_by, e.created_at, e.updated_by, e.updated_at, e.posted_by, e.posted_at, COALESCE(t.total_debit, 0.00)::text AS total_debit,
+SELECT e.id, e.company_id, e.entry_number, e.number_seq, e.entry_date, e.fiscal_period_id, e.description, e.source_type, e.source_id, e.status, e.version, e.reverses_entry_id, e.reversed_by_entry_id, e.created_by, e.created_at, e.updated_by, e.updated_at, e.posted_by, e.posted_at, e.batch_id, COALESCE(t.total_debit, 0.00)::text AS total_debit,
        COALESCE(t.total_credit, 0.00)::text AS total_credit,
        COALESCE(t.total_debit > 0 AND t.total_debit = t.total_credit, false)::boolean AS is_balanced
 FROM accounting.journal_entries e
@@ -936,6 +969,7 @@ func (q *Queries) ListJournalEntries(ctx context.Context, arg ListJournalEntries
 			&i.AccountingJournalEntry.UpdatedAt,
 			&i.AccountingJournalEntry.PostedBy,
 			&i.AccountingJournalEntry.PostedAt,
+			&i.AccountingJournalEntry.BatchID,
 			&i.TotalDebit,
 			&i.TotalCredit,
 			&i.IsBalanced,
@@ -1089,14 +1123,19 @@ func (q *Queries) SubtreeHeight(ctx context.Context, arg SubtreeHeightParams) (i
 	return column_1, err
 }
 
-const takeJournalNumber = `-- name: TakeJournalNumber :one
-INSERT INTO accounting.number_sequences (company_id, key, next_value) VALUES ($1, 'journal', 2)
+const takeNumber = `-- name: TakeNumber :one
+INSERT INTO accounting.number_sequences (company_id, key, next_value) VALUES ($1, $2, 2)
 ON CONFLICT (company_id, key) DO UPDATE SET next_value = number_sequences.next_value + 1
 RETURNING (next_value - 1)::bigint AS number_seq
 `
 
-func (q *Queries) TakeJournalNumber(ctx context.Context, companyID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, takeJournalNumber, companyID)
+type TakeNumberParams struct {
+	CompanyID uuid.UUID
+	Key       string
+}
+
+func (q *Queries) TakeNumber(ctx context.Context, arg TakeNumberParams) (int64, error) {
+	row := q.db.QueryRow(ctx, takeNumber, arg.CompanyID, arg.Key)
 	var number_seq int64
 	err := row.Scan(&number_seq)
 	return number_seq, err

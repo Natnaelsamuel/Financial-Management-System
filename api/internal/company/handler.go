@@ -171,6 +171,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status, message = http.StatusServiceUnavailable, "Company email delivery is unavailable"
 		case ErrStatusConflict:
 			status, message = http.StatusConflict, "The company's current status does not allow this action"
+		case ErrOpenBatches:
+			status, message = http.StatusConflict, "Post or delete the open journal batches before switching to real-time posting"
 		}
 		if message != "" {
 			httpapi.WriteError(w, r, status, string(code), message)

@@ -40,13 +40,13 @@ func (h *Handler) getJournalEntry(w http.ResponseWriter, r *http.Request) {
 // Allow 200 full-length memos, including JSON-escaped Unicode.
 const maxJournalRequestSize = 2 << 20
 
-func (h *Handler) createJournalDraft(w http.ResponseWriter, r *http.Request) {
-	var input NewJournalDraft
+func (h *Handler) createJournalEntry(w http.ResponseWriter, r *http.Request) {
+	var input CreateJournalEntryInput
 	if !h.decodeJournal(w, r, &input) {
 		return
 	}
 	identity, _ := auth.IdentityFrom(r.Context())
-	result, err := h.service.CreateJournalDraft(r.Context(), identity, input)
+	result, err := h.service.CreateJournalEntry(r.Context(), identity, input)
 	h.respond(w, r, http.StatusCreated, result, err)
 }
 

@@ -21,26 +21,49 @@ var (
 	errJournalVersion  = fieldProblem("version_conflict", "Journal entry has changed. Reload it before saving", "version")
 )
 
-func (s *Service) CreateJournalDraft(ctx context.Context, identity auth.Identity, input NewJournalDraft) (JournalEntryDetail, error) {
-	return s.saveJournalDraft(ctx, identity, uuid.Nil, 0, input)
+func (s *Service) CreateJournalEntry(ctx context.Context, identity auth.Identity, input CreateJournalEntryInput) (JournalEntryDetail, error) {
+	draft, err := prepareJournalDraft(input.NewJournalDraft)
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	var result JournalEntryDetail
+	err = s.withJournalWriteTx(ctx, identity, func(ctx context.Context, tx pgx.Tx) error {
+		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
+		if err != nil {
+			return err
+		}
+		if input.BatchID != nil {
+			if *input.BatchID == uuid.Nil || settings.Mode != company.PostingBatch {
+				return fieldProblem("validation_failed", "Select a valid batch ID while using batch posting mode", "batch_id")
+			}
+			if _, err := lockOpenJournalBatch(ctx, accountingsql.New(tx), identity.CompanyID, *input.BatchID); err != nil {
+				return err
+			}
+			draft.batchID = input.BatchID
+		}
+		poster := Poster{}
+		if settings.Mode == company.PostingRealtime && !input.SaveAsDraft {
+			result, err = poster.Post(ctx, tx, NewEntry{CompanyID: identity.CompanyID, NewJournalDraft: input.NewJournalDraft})
+			return err
+		}
+		result, err = poster.saveDraft(ctx, tx, identity, uuid.Nil, 0, draft)
+		return err
+	})
+	return result, err
 }
 
 func (s *Service) ReplaceJournalDraft(ctx context.Context, identity auth.Identity, id uuid.UUID, input ReplaceJournalDraft) (JournalEntryDetail, error) {
 	if input.Version < 1 {
 		return JournalEntryDetail{}, fieldProblem("validation_failed", "Provide the current draft version", "version")
 	}
-	return s.saveJournalDraft(ctx, identity, id, input.Version, input.NewJournalDraft)
-}
-
-func (s *Service) saveJournalDraft(ctx context.Context, identity auth.Identity, id uuid.UUID, version int32, input NewJournalDraft) (JournalEntryDetail, error) {
-	draft, err := prepareJournalDraft(input)
+	draft, err := prepareJournalDraft(input.NewJournalDraft)
 	if err != nil {
 		return JournalEntryDetail{}, err
 	}
 	var result JournalEntryDetail
 	err = s.withJournalWriteTx(ctx, identity, func(ctx context.Context, tx pgx.Tx) error {
 		var err error
-		result, err = (Poster{}).saveDraft(ctx, tx, identity, id, version, draft)
+		result, err = (Poster{}).saveDraft(ctx, tx, identity, id, input.Version, draft)
 		return err
 	})
 	return result, err
@@ -89,7 +112,7 @@ func (Poster) saveDraft(ctx context.Context, tx pgx.Tx, identity auth.Identity, 
 	action := "journal_entry_created"
 	if version == 0 {
 		createdID, err := q.CreateJournalDraft(ctx, accountingsql.CreateJournalDraftParams{
-			CompanyID: companyID, EntryDate: draft.date, Description: draft.description, UserID: identity.UserID,
+			CompanyID: companyID, EntryDate: draft.date, Description: draft.description, UserID: identity.UserID, BatchID: draft.batchID,
 		})
 		if err != nil {
 			return JournalEntryDetail{}, err
@@ -149,21 +172,39 @@ func (Poster) deleteDraft(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUI
 }
 
 func validateJournalAccounts(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, accountIDs []uuid.UUID) error {
-	if len(accountIDs) == 0 {
-		return nil
-	}
-	accounts, err := q.LockJournalAccounts(ctx, accountingsql.LockJournalAccountsParams{CompanyID: companyID, AccountIds: accountIDs})
+	issues, err := journalAccountIssues(ctx, q, companyID, accountIDs, true)
 	if err != nil {
 		return err
+	}
+	if len(issues) != 0 {
+		return issues[0]
+	}
+	return nil
+}
+
+func journalAccountIssues(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, accountIDs []uuid.UUID, lock bool) ([]Error, error) {
+	if len(accountIDs) == 0 {
+		return nil, nil
+	}
+	var accounts []uuid.UUID
+	var err error
+	if lock {
+		accounts, err = q.LockJournalAccounts(ctx, accountingsql.LockJournalAccountsParams{CompanyID: companyID, AccountIds: accountIDs})
+	} else {
+		accounts, err = q.FindJournalAccounts(ctx, accountingsql.FindJournalAccountsParams{CompanyID: companyID, AccountIds: accountIDs})
+	}
+	if err != nil {
+		return nil, err
 	}
 	eligible := make(map[uuid.UUID]struct{}, len(accounts))
 	for _, id := range accounts {
 		eligible[id] = struct{}{}
 	}
+	var issues []Error
 	for i, id := range accountIDs {
 		if _, ok := eligible[id]; !ok {
-			return fieldProblem("validation_failed", "Select an active postable account in this company", fmt.Sprintf("lines[%d].account_id", i))
+			issues = append(issues, fieldProblem("validation_failed", "Select an active postable account in this company", fmt.Sprintf("lines[%d].account_id", i)))
 		}
 	}
-	return nil
+	return issues, nil
 }

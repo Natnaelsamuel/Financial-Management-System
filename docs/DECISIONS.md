@@ -57,3 +57,11 @@ Deleting an account with journal lines deactivates it under the existing account
 The `journal` counter starts at 1 for each company and advances through a transactional upsert. Entry numbers use `JE-` and at least six digits. Posting preserves the last draft version and edit metadata. `posted_by` and `posted_at` record finalization. A date with no fiscal period returns `400 validation_failed`, a closed period returns `409 period_closed`, and a repeated post returns `409 conflict`.
 
 The database checks the balance again at posting and holds a shared lock on the selected fiscal period until commit. Every line mutation writes a new version of the parent row, so posting cannot use a stale set of lines. Posted headers allow one assignment to `reversed_by_entry_id`, with every other field preserved.
+
+## Posting modes and batches
+
+Companies default to real-time posting. `POST /journal-entries` posts in the creation transaction unless `save_as_draft` is true. In batch mode it always saves a draft and accepts an optional open `batch_id`. Batch endpoints are available to authorized company members in either mode. Assigned drafts post through their batch. Unassigned opening-balance and reversal drafts can post individually in batch mode.
+
+Batch posting uses the company lock shared with draft and settings writes, then locks the batch and its entries in creation order with ID as a tie-breaker. It validates all entries before allocating journal numbers. Batch numbers use a separate `batch` counter. The optional control total compares with the sum of debits, and the error difference is actual minus expected. A failed post rolls back the batch, journal numbers, and audit events together.
+
+Batch detail reads use one repeatable-read snapshot. Company mode changes and batch immutability also have database guards. Draft attachment and removal are audited against each entry and preserve its content version. Batch metadata patches increment the batch version. Adding an already assigned draft to the same batch is idempotent. An explicit null clears the control total.

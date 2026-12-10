@@ -31,6 +31,8 @@ type CompanyCompany struct {
 	UpdatedAt                 pgtype.Timestamptz
 	AccountingSetupFields     int32
 	StatusBeforeSuspension    pgtype.Text
+	PostingMode               string
+	BatchRequiresSecondPoster bool
 }
 
 type CompanyInvitation struct {

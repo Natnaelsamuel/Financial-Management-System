@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
@@ -26,6 +27,7 @@ const (
 	ErrPending         Error = "company_pending_approval"
 	ErrRejected        Error = "company_rejected"
 	ErrSuspended       Error = "company_suspended"
+	ErrOpenBatches     Error = "open_batches_exist"
 )
 
 type Service struct {
@@ -144,6 +146,10 @@ func (s *Service) Update(ctx context.Context, identity auth.Identity, fields Fie
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrForbidden
 		}
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.ConstraintName == "company_open_journal_batches" {
+			return ErrOpenBatches
+		}
 		if err != nil {
 			return err
 		}
@@ -164,10 +170,21 @@ func companySnapshot(c Company) audit.Snapshot {
 		"registration_notes": c.RegistrationNotes, "base_currency": c.BaseCurrency, "fiscal_year_start_month": c.FiscalYearStartMonth,
 		"calendar_type": c.CalendarType, "accounting_method": c.AccountingMethod, "language": c.Language,
 		"finance_can_view_all_activity": c.FinanceCanViewAllActivity, "status": c.Status, "reviewed_by": c.ReviewedBy,
+		"posting_mode": c.PostingMode, "batch_requires_second_poster": c.BatchRequiresSecondPoster,
 		"reviewed_at": c.ReviewedAt, "rejection_reason": c.RejectionReason, "plan_id": c.PlanID,
 		"created_at": c.CreatedAt, "updated_at": c.UpdatedAt,
 		"accounting_settings_complete": companySetup(c).Steps.AccountingSettings,
 	}
+}
+
+type PostingSettings struct {
+	Mode                 string
+	RequiresSecondPoster bool
+}
+
+func GetPostingSettings(ctx context.Context, tx pgx.Tx, companyID uuid.UUID) (PostingSettings, error) {
+	row, err := companysql.New(tx).GetPostingSettings(ctx, companyID)
+	return PostingSettings{Mode: row.PostingMode, RequiresSecondPoster: row.BatchRequiresSecondPoster}, err
 }
 
 func usableCompany(status string) error {

@@ -21,6 +21,7 @@ type JournalEntry struct {
 	NumberSeq         *int64     `json:"number_seq"`
 	EntryDate         string     `json:"entry_date"`
 	FiscalPeriodID    *uuid.UUID `json:"fiscal_period_id"`
+	BatchID           *uuid.UUID `json:"batch_id"`
 	Description       string     `json:"description"`
 	SourceType        string     `json:"source_type"`
 	SourceID          *uuid.UUID `json:"source_id"`
@@ -61,6 +62,12 @@ type NewJournalDraft struct {
 	Lines       []NewJournalLine `json:"lines"`
 }
 
+type CreateJournalEntryInput struct {
+	NewJournalDraft
+	SaveAsDraft bool       `json:"save_as_draft"`
+	BatchID     *uuid.UUID `json:"batch_id"`
+}
+
 type ReplaceJournalDraft struct {
 	NewJournalDraft
 	Version int32 `json:"version"`
@@ -74,6 +81,7 @@ type NewJournalLine struct {
 }
 
 type journalDraft struct {
+	batchID     *uuid.UUID
 	date        pgtype.Date
 	description string
 	lines       []journalDraftLine
@@ -150,7 +158,7 @@ func parseJournalAmount(input *string, field string) (pgtype.Numeric, error) {
 func journalEntryFrom(row accountingsql.AccountingJournalEntry, debit, credit string, balanced bool) JournalEntry {
 	return JournalEntry{
 		ID: row.ID, CompanyID: row.CompanyID, EntryNumber: row.EntryNumber, NumberSeq: row.NumberSeq,
-		EntryDate: row.EntryDate.Time.Format(time.DateOnly), FiscalPeriodID: row.FiscalPeriodID, Description: row.Description,
+		EntryDate: row.EntryDate.Time.Format(time.DateOnly), FiscalPeriodID: row.FiscalPeriodID, BatchID: row.BatchID, Description: row.Description,
 		SourceType: row.SourceType, SourceID: row.SourceID, Status: row.Status, Version: row.Version,
 		ReversesEntryID: row.ReversesEntryID, ReversedByEntryID: row.ReversedByEntryID,
 		CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt.Time.UTC(), UpdatedBy: row.UpdatedBy, UpdatedAt: row.UpdatedAt.Time.UTC(),
@@ -168,7 +176,7 @@ func (entry JournalEntryDetail) snapshot() audit.Snapshot {
 	}
 	return audit.Snapshot{
 		"id": entry.ID, "company_id": entry.CompanyID, "entry_number": entry.EntryNumber, "number_seq": entry.NumberSeq,
-		"entry_date": entry.EntryDate, "fiscal_period_id": entry.FiscalPeriodID, "description": entry.Description,
+		"entry_date": entry.EntryDate, "fiscal_period_id": entry.FiscalPeriodID, "batch_id": entry.BatchID, "description": entry.Description,
 		"source_type": entry.SourceType, "source_id": entry.SourceID, "status": entry.Status, "version": entry.Version,
 		"reverses_entry_id": entry.ReversesEntryID, "reversed_by_entry_id": entry.ReversedByEntryID,
 		"created_by": entry.CreatedBy, "created_at": entry.CreatedAt, "updated_by": entry.UpdatedBy, "updated_at": entry.UpdatedAt,

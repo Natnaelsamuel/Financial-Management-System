@@ -61,10 +61,18 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	members.Get("/api/v1/journal-entries", h.listJournalEntries)
 	members.Get("/api/v1/journal-entries/{id}", h.getJournalEntry)
 	journalWrites := members.With(auth.RequireCSRF)
-	journalWrites.Post("/api/v1/journal-entries", h.createJournalDraft)
+	journalWrites.Post("/api/v1/journal-entries", h.createJournalEntry)
 	journalWrites.Put("/api/v1/journal-entries/{id}", h.replaceJournalDraft)
 	journalWrites.Delete("/api/v1/journal-entries/{id}", h.deleteJournalDraft)
 	journalWrites.Post("/api/v1/journal-entries/{id}/post", h.postJournalEntry)
+	members.Get("/api/v1/journal-batches", h.listJournalBatches)
+	members.Get("/api/v1/journal-batches/{id}", h.getJournalBatch)
+	journalWrites.Post("/api/v1/journal-batches", h.createJournalBatch)
+	journalWrites.Patch("/api/v1/journal-batches/{id}", h.updateJournalBatch)
+	journalWrites.Delete("/api/v1/journal-batches/{id}", h.deleteJournalBatch)
+	journalWrites.Post("/api/v1/journal-batches/{id}/entries", h.addJournalBatchEntries)
+	journalWrites.Delete("/api/v1/journal-batches/{id}/entries/{entry_id}", h.removeJournalBatchEntry)
+	journalWrites.Post("/api/v1/journal-batches/{id}/post", h.postJournalBatch)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -181,13 +189,20 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &issue) {
 		status := http.StatusBadRequest
 		switch issue.Code {
-		case "conflict", "version_conflict", "period_closed":
+		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch":
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound
+		case "same_user_cannot_post":
+			status = http.StatusForbidden
+		case "batch_validation_failed", "control_total_mismatch":
+			status = http.StatusUnprocessableEntity
 		}
 		var details []map[string]any
-		if issue.Field != "" {
+		var batchIssue batchError
+		if errors.As(err, &batchIssue) {
+			details = batchIssue.details
+		} else if issue.Field != "" {
 			details = []map[string]any{{"field": issue.Field, "message": issue.Message}}
 		}
 		httpapi.WriteErrorDetails(w, r, status, issue.Code, issue.Message, details)

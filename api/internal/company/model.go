@@ -10,8 +10,10 @@ import (
 )
 
 const (
-	Admin   = "admin"
-	Finance = "finance"
+	Admin           = "admin"
+	Finance         = "finance"
+	PostingRealtime = "realtime"
+	PostingBatch    = "batch"
 )
 
 type Fields struct {
@@ -26,6 +28,8 @@ type Fields struct {
 	AccountingMethod          *string `json:"accounting_method" validate:"omitempty,oneof=accrual cash"`
 	Language                  *string `json:"language" validate:"omitempty,min=2,max=16"`
 	FinanceCanViewAllActivity *bool   `json:"finance_can_view_all_activity"`
+	PostingMode               *string `json:"posting_mode" validate:"omitempty,oneof=realtime batch"`
+	BatchRequiresSecondPoster *bool   `json:"batch_requires_second_poster"`
 }
 
 type RegistrationFields struct {
@@ -49,6 +53,8 @@ type Company struct {
 	AccountingMethod          string     `json:"accounting_method"`
 	Language                  string     `json:"language"`
 	FinanceCanViewAllActivity bool       `json:"finance_can_view_all_activity"`
+	PostingMode               string     `json:"posting_mode"`
+	BatchRequiresSecondPoster bool       `json:"batch_requires_second_poster"`
 	Status                    string     `json:"status"`
 	ReviewedBy                *uuid.UUID `json:"reviewed_by"`
 	ReviewedAt                *time.Time `json:"reviewed_at"`
@@ -84,6 +90,7 @@ func companyFrom(row companysql.CompanyCompany) Company {
 		FiscalYearStartMonth: row.FiscalYearStartMonth, CalendarType: row.CalendarType,
 		AccountingMethod: row.AccountingMethod, Language: row.Language,
 		FinanceCanViewAllActivity: row.FinanceCanViewAllActivity, Status: row.Status,
+		PostingMode: row.PostingMode, BatchRequiresSecondPoster: row.BatchRequiresSecondPoster,
 		CreatedAt: row.CreatedAt.Time.UTC(), UpdatedAt: row.UpdatedAt.Time.UTC(),
 		accountingSetupFields: row.AccountingSetupFields,
 	}
@@ -124,6 +131,8 @@ func (f Fields) updateParams(companyID, userID uuid.UUID) companysql.UpdateCompa
 		AccountingMethod: text(f.AccountingMethod), Language: text(f.Language),
 		FiscalYearStartMonth:      pgtype.Int4{Int32: valueOr(f.FiscalYearStartMonth, 0), Valid: f.FiscalYearStartMonth != nil},
 		FinanceCanViewAllActivity: pgtype.Bool{Bool: valueOr(f.FinanceCanViewAllActivity, false), Valid: f.FinanceCanViewAllActivity != nil},
+		PostingMode:               text(f.PostingMode),
+		BatchRequiresSecondPoster: pgtype.Bool{Bool: valueOr(f.BatchRequiresSecondPoster, false), Valid: f.BatchRequiresSecondPoster != nil},
 		AccountingSetupFields:     setupFields(f.FiscalYearStartMonth != nil, f.CalendarType != nil, f.AccountingMethod != nil, f.BaseCurrency != nil),
 	}
 }

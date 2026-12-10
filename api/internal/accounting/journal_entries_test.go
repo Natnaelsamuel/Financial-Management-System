@@ -29,6 +29,7 @@ type journalResponse struct {
 	EntryNumber    *string               `json:"entry_number"`
 	NumberSeq      *int64                `json:"number_seq"`
 	FiscalPeriodID *uuid.UUID            `json:"fiscal_period_id"`
+	BatchID        *uuid.UUID            `json:"batch_id"`
 	CreatedBy      uuid.UUID             `json:"created_by"`
 	UpdatedBy      uuid.UUID             `json:"updated_by"`
 	TotalDebit     string                `json:"total_debit"`
@@ -355,7 +356,7 @@ func seedPostedJournal(t *testing.T, admin *client, accountID uuid.UUID) uuid.UU
 }
 
 func journalPayload(date, description string, lines ...map[string]any) map[string]any {
-	return map[string]any{"entry_date": date, "description": description, "lines": lines}
+	return map[string]any{"entry_date": date, "description": description, "lines": lines, "save_as_draft": true}
 }
 
 func journalLinePayload(accountID uuid.UUID, debit, credit, memo string) map[string]any {

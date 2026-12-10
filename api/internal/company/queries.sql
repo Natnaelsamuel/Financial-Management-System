@@ -62,6 +62,9 @@ JOIN company.memberships m ON m.company_id = c.id
 WHERE c.id = $1 AND m.user_id = $2 AND m.status = 'active'
 FOR NO KEY UPDATE OF c;
 
+-- name: GetPostingSettings :one
+SELECT posting_mode, batch_requires_second_poster FROM company.companies WHERE id = $1;
+
 -- name: UpdateCompany :one
 UPDATE company.companies c
 SET name = COALESCE(sqlc.narg(name), c.name),
@@ -75,6 +78,8 @@ SET name = COALESCE(sqlc.narg(name), c.name),
     accounting_method = COALESCE(sqlc.narg(accounting_method), c.accounting_method),
     language = COALESCE(sqlc.narg(language), c.language),
     finance_can_view_all_activity = COALESCE(sqlc.narg(finance_can_view_all_activity), c.finance_can_view_all_activity),
+    posting_mode = COALESCE(sqlc.narg(posting_mode), c.posting_mode),
+    batch_requires_second_poster = COALESCE(sqlc.narg(batch_requires_second_poster), c.batch_requires_second_poster),
     accounting_setup_fields = c.accounting_setup_fields | sqlc.arg(accounting_setup_fields)::integer,
     updated_at = now()
 WHERE c.id = sqlc.arg(company_id) AND c.status IN ('trial', 'active')

@@ -24,7 +24,7 @@ func (q *Queries) CompanyApplicant(ctx context.Context, companyID uuid.UUID) (uu
 }
 
 const companyForMember = `-- name: CompanyForMember :one
-SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, m.role
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, c.posting_mode, c.batch_requires_second_poster, m.role
 FROM company.companies c
 JOIN company.memberships m ON m.company_id = c.id
 WHERE c.id = $1 AND m.user_id = $2 AND m.status = 'active'
@@ -65,6 +65,8 @@ func (q *Queries) CompanyForMember(ctx context.Context, arg CompanyForMemberPara
 		&i.CompanyCompany.UpdatedAt,
 		&i.CompanyCompany.AccountingSetupFields,
 		&i.CompanyCompany.StatusBeforeSuspension,
+		&i.CompanyCompany.PostingMode,
+		&i.CompanyCompany.BatchRequiresSecondPoster,
 		&i.Role,
 	)
 	return i, err
@@ -182,7 +184,7 @@ func (q *Queries) GetCompanyUser(ctx context.Context, arg GetCompanyUserParams) 
 }
 
 const getPlatformCompany = `-- name: GetPlatformCompany :one
-SELECT id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension FROM company.companies WHERE id = $1
+SELECT id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension, posting_mode, batch_requires_second_poster FROM company.companies WHERE id = $1
 `
 
 func (q *Queries) GetPlatformCompany(ctx context.Context, id uuid.UUID) (CompanyCompany, error) {
@@ -210,7 +212,25 @@ func (q *Queries) GetPlatformCompany(ctx context.Context, id uuid.UUID) (Company
 		&i.UpdatedAt,
 		&i.AccountingSetupFields,
 		&i.StatusBeforeSuspension,
+		&i.PostingMode,
+		&i.BatchRequiresSecondPoster,
 	)
+	return i, err
+}
+
+const getPostingSettings = `-- name: GetPostingSettings :one
+SELECT posting_mode, batch_requires_second_poster FROM company.companies WHERE id = $1
+`
+
+type GetPostingSettingsRow struct {
+	PostingMode               string
+	BatchRequiresSecondPoster bool
+}
+
+func (q *Queries) GetPostingSettings(ctx context.Context, id uuid.UUID) (GetPostingSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getPostingSettings, id)
+	var i GetPostingSettingsRow
+	err := row.Scan(&i.PostingMode, &i.BatchRequiresSecondPoster)
 	return i, err
 }
 
@@ -398,7 +418,7 @@ func (q *Queries) ListOpenInvitations(ctx context.Context, arg ListOpenInvitatio
 }
 
 const listPlatformCompanies = `-- name: ListPlatformCompanies :many
-SELECT id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension FROM company.companies
+SELECT id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension, posting_mode, batch_requires_second_poster FROM company.companies
 WHERE ($1::text IS NULL OR status = $1)
 ORDER BY created_at, id
 LIMIT $3::integer OFFSET $2::bigint
@@ -441,6 +461,8 @@ func (q *Queries) ListPlatformCompanies(ctx context.Context, arg ListPlatformCom
 			&i.UpdatedAt,
 			&i.AccountingSetupFields,
 			&i.StatusBeforeSuspension,
+			&i.PostingMode,
+			&i.BatchRequiresSecondPoster,
 		); err != nil {
 			return nil, err
 		}
@@ -453,7 +475,7 @@ func (q *Queries) ListPlatformCompanies(ctx context.Context, arg ListPlatformCom
 }
 
 const lockCompanyForMember = `-- name: LockCompanyForMember :one
-SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, m.role
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, c.posting_mode, c.batch_requires_second_poster, m.role
 FROM company.companies c
 JOIN company.memberships m ON m.company_id = c.id
 WHERE c.id = $1 AND m.user_id = $2 AND m.status = 'active'
@@ -495,6 +517,8 @@ func (q *Queries) LockCompanyForMember(ctx context.Context, arg LockCompanyForMe
 		&i.CompanyCompany.UpdatedAt,
 		&i.CompanyCompany.AccountingSetupFields,
 		&i.CompanyCompany.StatusBeforeSuspension,
+		&i.CompanyCompany.PostingMode,
+		&i.CompanyCompany.BatchRequiresSecondPoster,
 		&i.Role,
 	)
 	return i, err
@@ -514,7 +538,7 @@ func (q *Queries) LockInvitationForAcceptance(ctx context.Context, tokenHash []b
 }
 
 const lockPlatformCompany = `-- name: LockPlatformCompany :one
-SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension FROM company.lock_platform_company($1::uuid) c
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, c.posting_mode, c.batch_requires_second_poster FROM company.lock_platform_company($1::uuid) c
 `
 
 func (q *Queries) LockPlatformCompany(ctx context.Context, companyID uuid.UUID) (CompanyCompany, error) {
@@ -542,6 +566,8 @@ func (q *Queries) LockPlatformCompany(ctx context.Context, companyID uuid.UUID) 
 		&i.UpdatedAt,
 		&i.AccountingSetupFields,
 		&i.StatusBeforeSuspension,
+		&i.PostingMode,
+		&i.BatchRequiresSecondPoster,
 	)
 	return i, err
 }
@@ -591,7 +617,7 @@ const registerCompany = `-- name: RegisterCompany :one
 INSERT INTO company.companies (
     id, name, tin, address, contact_phone, registration_notes, status
 ) VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension
+RETURNING id, name, tin, address, contact_phone, registration_notes, base_currency, fiscal_year_start_month, calendar_type, accounting_method, language, finance_can_view_all_activity, status, reviewed_by, reviewed_at, rejection_reason, plan_id, created_at, updated_at, accounting_setup_fields, status_before_suspension, posting_mode, batch_requires_second_poster
 `
 
 type RegisterCompanyParams struct {
@@ -637,6 +663,8 @@ func (q *Queries) RegisterCompany(ctx context.Context, arg RegisterCompanyParams
 		&i.UpdatedAt,
 		&i.AccountingSetupFields,
 		&i.StatusBeforeSuspension,
+		&i.PostingMode,
+		&i.BatchRequiresSecondPoster,
 	)
 	return i, err
 }
@@ -703,7 +731,7 @@ func (q *Queries) SetInvitationProof(ctx context.Context, digest []byte) error {
 }
 
 const setPlatformCompanyStatus = `-- name: SetPlatformCompanyStatus :one
-SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension FROM company.set_platform_company_status(
+SELECT c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, c.posting_mode, c.batch_requires_second_poster FROM company.set_platform_company_status(
     $1::uuid, $2::text, $3::text
 ) c
 `
@@ -739,6 +767,8 @@ func (q *Queries) SetPlatformCompanyStatus(ctx context.Context, arg SetPlatformC
 		&i.UpdatedAt,
 		&i.AccountingSetupFields,
 		&i.StatusBeforeSuspension,
+		&i.PostingMode,
+		&i.BatchRequiresSecondPoster,
 	)
 	return i, err
 }
@@ -756,14 +786,16 @@ SET name = COALESCE($1, c.name),
     accounting_method = COALESCE($9, c.accounting_method),
     language = COALESCE($10, c.language),
     finance_can_view_all_activity = COALESCE($11, c.finance_can_view_all_activity),
-    accounting_setup_fields = c.accounting_setup_fields | $12::integer,
+    posting_mode = COALESCE($12, c.posting_mode),
+    batch_requires_second_poster = COALESCE($13, c.batch_requires_second_poster),
+    accounting_setup_fields = c.accounting_setup_fields | $14::integer,
     updated_at = now()
-WHERE c.id = $13 AND c.status IN ('trial', 'active')
+WHERE c.id = $15 AND c.status IN ('trial', 'active')
   AND EXISTS (
       SELECT FROM company.memberships m
-      WHERE m.company_id = c.id AND m.user_id = $14 AND m.status = 'active' AND m.role = 'admin'
+      WHERE m.company_id = c.id AND m.user_id = $16 AND m.status = 'active' AND m.role = 'admin'
   )
-RETURNING c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension
+RETURNING c.id, c.name, c.tin, c.address, c.contact_phone, c.registration_notes, c.base_currency, c.fiscal_year_start_month, c.calendar_type, c.accounting_method, c.language, c.finance_can_view_all_activity, c.status, c.reviewed_by, c.reviewed_at, c.rejection_reason, c.plan_id, c.created_at, c.updated_at, c.accounting_setup_fields, c.status_before_suspension, c.posting_mode, c.batch_requires_second_poster
 `
 
 type UpdateCompanyParams struct {
@@ -778,6 +810,8 @@ type UpdateCompanyParams struct {
 	AccountingMethod          pgtype.Text
 	Language                  pgtype.Text
 	FinanceCanViewAllActivity pgtype.Bool
+	PostingMode               pgtype.Text
+	BatchRequiresSecondPoster pgtype.Bool
 	AccountingSetupFields     int32
 	CompanyID                 uuid.UUID
 	UserID                    uuid.UUID
@@ -796,6 +830,8 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (C
 		arg.AccountingMethod,
 		arg.Language,
 		arg.FinanceCanViewAllActivity,
+		arg.PostingMode,
+		arg.BatchRequiresSecondPoster,
 		arg.AccountingSetupFields,
 		arg.CompanyID,
 		arg.UserID,
@@ -823,6 +859,8 @@ func (q *Queries) UpdateCompany(ctx context.Context, arg UpdateCompanyParams) (C
 		&i.UpdatedAt,
 		&i.AccountingSetupFields,
 		&i.StatusBeforeSuspension,
+		&i.PostingMode,
+		&i.BatchRequiresSecondPoster,
 	)
 	return i, err
 }

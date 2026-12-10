@@ -20,6 +20,7 @@ type TxOptions struct {
 	CompanyID string
 	UserID    string
 	Platform  bool
+	Isolation pgx.TxIsoLevel
 }
 
 func Open(ctx context.Context, databaseURL string) (*Pool, error) {
@@ -62,7 +63,7 @@ func (p *Pool) Close() {
 
 // WithTx sets request scope on the transaction before running fn.
 func (p *Pool) WithTx(ctx context.Context, opts TxOptions, fn func(pgx.Tx) error) error {
-	tx, err := p.pool.Begin(ctx)
+	tx, err := p.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: opts.Isolation})
 	if err != nil {
 		return fmt.Errorf("begin database transaction: %w", err)
 	}

@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
@@ -27,6 +28,7 @@ var (
 	errPostingBalance  = fieldProblem("validation_failed", "Posting requires at least two lines with equal, positive debit and credit totals", "lines")
 	errPostingNoPeriod = fieldProblem("validation_failed", "A fiscal period must contain the journal entry date", "entry_date")
 	errPostingClosed   = fieldProblem("period_closed", "The fiscal period is closed", "entry_date")
+	errBatchRequired   = problem("batch_mode_requires_batch", "Post this entry through a journal batch")
 )
 
 func (s *Service) PostJournalEntry(ctx context.Context, identity auth.Identity, id uuid.UUID) (JournalEntryDetail, error) {
@@ -54,8 +56,15 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 		}
 		actor.Role = role
 		ctx := audit.WithActor(ctx, actor)
+		settings, err := company.GetPostingSettings(ctx, tx, input.CompanyID)
+		if err != nil {
+			return err
+		}
 		id := input.DraftID
 		if id == uuid.Nil {
+			if settings.Mode == company.PostingBatch {
+				return errBatchRequired
+			}
 			draft, err := prepareJournalDraft(input.NewJournalDraft)
 			if err != nil {
 				return err
@@ -66,7 +75,7 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 			}
 			id = created.ID
 		}
-		result, err = postDraft(ctx, tx, input.CompanyID, id, actor.UserID)
+		result, err = p.postDraft(ctx, tx, input.CompanyID, id, settings.Mode)
 		return err
 	})
 	if err != nil {
@@ -75,7 +84,7 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 	return result, nil
 }
 
-func postDraft(ctx context.Context, tx pgx.Tx, companyID, id, userID uuid.UUID) (JournalEntryDetail, error) {
+func (p Poster) postDraft(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID, mode string) (JournalEntryDetail, error) {
 	q := accountingsql.New(tx)
 	locked, err := q.LockJournalEntryForPosting(ctx, accountingsql.LockJournalEntryForPostingParams{CompanyID: companyID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -91,34 +100,62 @@ func postDraft(ctx context.Context, tx pgx.Tx, companyID, id, userID uuid.UUID) 
 	if err != nil {
 		return JournalEntryDetail{}, err
 	}
-	if len(before.Lines) < 2 || !before.IsBalanced {
-		return JournalEntryDetail{}, errPostingBalance
+	if before.BatchID != nil || (mode == company.PostingBatch && before.SourceType == "manual") {
+		return JournalEntryDetail{}, errBatchRequired
 	}
-	accountIDs := make([]uuid.UUID, 0, len(before.Lines))
-	for _, line := range before.Lines {
-		accountIDs = append(accountIDs, line.AccountID)
-	}
-	if err := validateJournalAccounts(ctx, q, companyID, accountIDs); err != nil {
-		return JournalEntryDetail{}, err
-	}
-	period, err := q.FindPostingPeriod(ctx, accountingsql.FindPostingPeriodParams{CompanyID: companyID, EntryDate: locked.EntryDate})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return JournalEntryDetail{}, errPostingNoPeriod
-	}
+	periodID, issues, err := validatePosting(ctx, q, before, true)
 	if err != nil {
 		return JournalEntryDetail{}, err
 	}
-	if period.Status != "open" {
-		return JournalEntryDetail{}, errPostingClosed
+	if len(issues) > 0 {
+		return JournalEntryDetail{}, issues[0]
 	}
+	return p.postValidated(ctx, tx, before, periodID)
+}
 
-	number, err := q.TakeJournalNumber(ctx, companyID)
+func validatePosting(ctx context.Context, q *accountingsql.Queries, entry JournalEntryDetail, lockAccounts bool) (uuid.UUID, []Error, error) {
+	issues := []Error{}
+	if entry.Status != "draft" {
+		return uuid.Nil, append(issues, errPostingNotDraft), nil
+	}
+	if len(entry.Lines) < 2 || !entry.IsBalanced {
+		issues = append(issues, errPostingBalance)
+	}
+	accountIDs := make([]uuid.UUID, 0, len(entry.Lines))
+	for _, line := range entry.Lines {
+		accountIDs = append(accountIDs, line.AccountID)
+	}
+	accountIssues, err := journalAccountIssues(ctx, q, entry.CompanyID, accountIDs, lockAccounts)
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
+	issues = append(issues, accountIssues...)
+	date, err := parseGregorianDate(entry.EntryDate, "entry_date")
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
+	period, err := q.FindPostingPeriod(ctx, accountingsql.FindPostingPeriodParams{CompanyID: entry.CompanyID, EntryDate: pgtype.Date{Time: date, Valid: true}})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		issues = append(issues, errPostingNoPeriod)
+	case err != nil:
+		return uuid.Nil, nil, err
+	case period.Status != "open":
+		issues = append(issues, errPostingClosed)
+	}
+	return period.ID, issues, nil
+}
+
+func (Poster) postValidated(ctx context.Context, tx pgx.Tx, before JournalEntryDetail, periodID uuid.UUID) (JournalEntryDetail, error) {
+	q := accountingsql.New(tx)
+	companyID, id := before.CompanyID, before.ID
+	number, err := q.TakeNumber(ctx, accountingsql.TakeNumberParams{CompanyID: companyID, Key: "journal"})
 	if err != nil {
 		return JournalEntryDetail{}, err
 	}
 	updated, err := q.MarkJournalPosted(ctx, accountingsql.MarkJournalPostedParams{
-		CompanyID: companyID, ID: id, FiscalPeriodID: period.ID,
-		EntryNumber: fmt.Sprintf("JE-%06d", number), NumberSeq: number, PostedBy: userID,
+		CompanyID: companyID, ID: id, FiscalPeriodID: periodID,
+		EntryNumber: fmt.Sprintf("JE-%06d", number), NumberSeq: number, PostedBy: audit.ActorFrom(ctx).UserID,
 	})
 	if err != nil {
 		return JournalEntryDetail{}, postingWriteError(err)

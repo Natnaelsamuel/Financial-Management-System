@@ -71,7 +71,8 @@ func nullableUUID(id uuid.UUID) pgtype.UUID {
 var allowedFields = map[string][]string{
 	"user": {"id", "email", "name", "is_active", "is_platform_admin", "email_verified_at", "failed_login_count", "locked_until", "created_at", "updated_at", "password_changed"},
 	"company": {"id", "name", "tin", "address", "contact_phone", "registration_notes", "base_currency", "fiscal_year_start_month", "calendar_type",
-		"accounting_method", "language", "finance_can_view_all_activity", "status", "reviewed_by", "reviewed_at", "rejection_reason", "plan_id", "created_at", "updated_at", "accounting_settings_complete"},
+		"accounting_method", "language", "finance_can_view_all_activity", "posting_mode", "batch_requires_second_poster", "status",
+		"reviewed_by", "reviewed_at", "rejection_reason", "plan_id", "created_at", "updated_at", "accounting_settings_complete"},
 	"invitation": {"id", "email", "role", "invited_by", "expires_at", "accepted_at", "revoked_at", "membership_id", "user_id", "account_created"},
 	"membership": {"id", "company_id", "user_id", "role", "status", "created_at"},
 	"account": {"id", "company_id", "code", "name", "type", "subtype", "parent_id", "normal_balance",
@@ -79,12 +80,14 @@ var allowedFields = map[string][]string{
 	"fiscal_year": {"id", "company_id", "name", "start_date", "end_date", "status", "closed_by", "closed_at", "created_at", "updated_at"},
 	"fiscal_period": {"id", "company_id", "fiscal_year_id", "number", "name", "start_date", "end_date", "status",
 		"closed_by", "closed_at", "created_at", "updated_at"},
-	"journal_entry": {"id", "company_id", "entry_number", "number_seq", "entry_date", "fiscal_period_id", "description", "source_type", "source_id",
+	"journal_entry": {"id", "company_id", "entry_number", "number_seq", "entry_date", "fiscal_period_id", "batch_id", "description", "source_type", "source_id",
 		"status", "version", "reverses_entry_id", "reversed_by_entry_id", "created_by", "created_at", "updated_by", "updated_at", "posted_by", "posted_at",
 		"total_debit", "total_credit", "is_balanced", "lines"},
 	"journal_line": {"id", "company_id", "entry_id", "line_number", "account_id", "debit", "credit", "memo"},
-	"session":      {"active_company_id", "expires_at", "revoked"},
-	"email_token":  {"purpose", "expires_at"},
+	"journal_batch": {"id", "company_id", "batch_number", "name", "description", "status", "control_total", "version", "created_by",
+		"created_at", "updated_at", "posted_by", "posted_at", "entry_count", "entry_numbers", "total_debit", "total_credit"},
+	"session":     {"active_company_id", "expires_at", "revoked"},
+	"email_token": {"purpose", "expires_at"},
 }
 
 func redact(entity string, state Snapshot) ([]byte, error) {
@@ -108,6 +111,12 @@ func safeSnapshot(entity string, state Snapshot) Snapshot {
 					safeLines = append(safeLines, safeSnapshot("journal_line", line))
 				}
 				safe[key] = safeLines
+			}
+			continue
+		}
+		if entity == "journal_batch" && key == "entry_numbers" {
+			if numbers, ok := value.([]string); ok {
+				safe[key] = numbers
 			}
 			continue
 		}

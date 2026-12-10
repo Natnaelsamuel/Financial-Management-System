@@ -53,6 +53,22 @@ type AccountingFiscalYear struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type AccountingJournalBatch struct {
+	ID           uuid.UUID
+	CompanyID    uuid.UUID
+	BatchNumber  string
+	Name         string
+	Description  string
+	Status       string
+	ControlTotal pgtype.Numeric
+	Version      int32
+	CreatedBy    uuid.UUID
+	CreatedAt    pgtype.Timestamptz
+	UpdatedAt    pgtype.Timestamptz
+	PostedBy     *uuid.UUID
+	PostedAt     pgtype.Timestamptz
+}
+
 type AccountingJournalEntry struct {
 	ID                uuid.UUID
 	CompanyID         uuid.UUID
@@ -73,4 +89,5 @@ type AccountingJournalEntry struct {
 	UpdatedAt         pgtype.Timestamptz
 	PostedBy          *uuid.UUID
 	PostedAt          pgtype.Timestamptz
+	BatchID           *uuid.UUID
 }

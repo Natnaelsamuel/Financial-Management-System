@@ -11,6 +11,9 @@
 - Step 2.3 lets admins and finance members post balanced drafts to open fiscal periods through `accounting.Poster`.
 - Posting assigns a gap-free company journal number, records the actor and totals, and rolls back the number if the transaction fails.
 - PostgreSQL enforces posted balances and immutability. Integration tests cover concurrent and duplicate posts, rollback, role checks, and tenant isolation.
+- Step 2.3b adds audited posting-mode settings and tenant-scoped journal batches. Real-time creation posts by default, and `save_as_draft` keeps the entry editable.
+- Admins and finance members can manage batches, review validation issues and totals, and post a batch atomically with consecutive journal numbers.
+- Company admins can require a different member to post a batch. Open batches block the switch back to real-time mode.
 
 ## Phase 1 (Steps 0–12)
 
