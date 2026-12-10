@@ -71,3 +71,11 @@ Batch detail reads use one repeatable-read snapshot. Company mode changes and ba
 Both endpoints return `201` with the new entry. An omitted reversal date uses today's UTC date and must pass the normal posting period check. The admin's reversal posts through `Poster` in either posting mode. The original row lock and unique reversal reference prevent a duplicate. Its reversal link, the new entry, numbering, and audit events commit together. The original's audit event includes the reason.
 
 Copy preserves the description, accounts, amounts, and memos. It creates a manual, unassigned draft with today's UTC date and a new creation audit event. Copy and reversal use the existing account eligibility checks for active, postable accounts.
+
+## Fiscal closing and reopening
+
+Status changes return `200` with the updated period or the updated year and its periods. Repeating a transition returns `409 conflict`. A blocked period close returns `409 conflict` with one details object containing `draft_ids` and distinct `batch_ids`. The date check includes both period boundaries.
+
+Closing and reopening use the company lock shared with draft and posting operations. Each status change and its audit event commit in the same transaction. Fiscal year details read the year and its periods from one repeatable-read snapshot.
+
+Closing sets `closed_by` and `closed_at`. Reopening clears both and records the trimmed reason as `reopen_reason` in the audit event. Reopening a year keeps its periods closed.

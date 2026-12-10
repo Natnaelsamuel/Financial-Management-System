@@ -30,6 +30,14 @@ func fieldProblem(code, message, field string) Error {
 	return Error{Code: code, Message: message, Field: field}
 }
 
+type detailedError struct {
+	issue   Error
+	details []map[string]any
+}
+
+func (err detailedError) Error() string { return err.issue.Message }
+func (err detailedError) Unwrap() error { return err.issue }
+
 var errAccountNotFound = problem("not_found", "Account not found")
 
 type CompanyTransactions interface {

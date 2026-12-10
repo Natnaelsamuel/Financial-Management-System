@@ -483,6 +483,35 @@ func (q *Queries) GetAccountTemplateID(ctx context.Context, key string) (uuid.UU
 	return id, err
 }
 
+const getFiscalPeriod = `-- name: GetFiscalPeriod :one
+SELECT id, company_id, fiscal_year_id, number, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at FROM accounting.fiscal_periods WHERE company_id = $1 AND id = $2
+`
+
+type GetFiscalPeriodParams struct {
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) GetFiscalPeriod(ctx context.Context, arg GetFiscalPeriodParams) (AccountingFiscalPeriod, error) {
+	row := q.db.QueryRow(ctx, getFiscalPeriod, arg.CompanyID, arg.ID)
+	var i AccountingFiscalPeriod
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.FiscalYearID,
+		&i.Number,
+		&i.Name,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.ClosedBy,
+		&i.ClosedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getFiscalYear = `-- name: GetFiscalYear :one
 SELECT id, company_id, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at FROM accounting.fiscal_years WHERE company_id = $1 AND id = $2
 `
@@ -806,6 +835,44 @@ func (q *Queries) ListAccounts(ctx context.Context, arg ListAccountsParams) ([]A
 			&i.CreatedAt,
 			&i.UpdatedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listFiscalPeriodDrafts = `-- name: ListFiscalPeriodDrafts :many
+SELECT id, batch_id FROM accounting.journal_entries
+WHERE company_id = $1 AND status = 'draft'
+    AND entry_date BETWEEN $2::date AND $3::date
+ORDER BY entry_date, id
+`
+
+type ListFiscalPeriodDraftsParams struct {
+	CompanyID uuid.UUID
+	StartDate pgtype.Date
+	EndDate   pgtype.Date
+}
+
+type ListFiscalPeriodDraftsRow struct {
+	ID      uuid.UUID
+	BatchID *uuid.UUID
+}
+
+func (q *Queries) ListFiscalPeriodDrafts(ctx context.Context, arg ListFiscalPeriodDraftsParams) ([]ListFiscalPeriodDraftsRow, error) {
+	rows, err := q.db.Query(ctx, listFiscalPeriodDrafts, arg.CompanyID, arg.StartDate, arg.EndDate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFiscalPeriodDraftsRow
+	for rows.Next() {
+		var i ListFiscalPeriodDraftsRow
+		if err := rows.Scan(&i.ID, &i.BatchID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1202,6 +1269,88 @@ func (q *Queries) UpdateAccount(ctx context.Context, arg UpdateAccountParams) (A
 		&i.IsPostable,
 		&i.IsActive,
 		&i.IsSystem,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateFiscalPeriodStatus = `-- name: UpdateFiscalPeriodStatus :one
+UPDATE accounting.fiscal_periods
+SET status = $1::text,
+    closed_by = CASE WHEN $1 = 'closed' THEN $2::uuid END,
+    closed_at = CASE WHEN $1 = 'closed' THEN now() END,
+    updated_at = now()
+WHERE company_id = $3 AND id = $4
+RETURNING id, company_id, fiscal_year_id, number, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at
+`
+
+type UpdateFiscalPeriodStatusParams struct {
+	Status    string
+	UserID    uuid.UUID
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) UpdateFiscalPeriodStatus(ctx context.Context, arg UpdateFiscalPeriodStatusParams) (AccountingFiscalPeriod, error) {
+	row := q.db.QueryRow(ctx, updateFiscalPeriodStatus,
+		arg.Status,
+		arg.UserID,
+		arg.CompanyID,
+		arg.ID,
+	)
+	var i AccountingFiscalPeriod
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.FiscalYearID,
+		&i.Number,
+		&i.Name,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.ClosedBy,
+		&i.ClosedAt,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const updateFiscalYearStatus = `-- name: UpdateFiscalYearStatus :one
+UPDATE accounting.fiscal_years
+SET status = $1::text,
+    closed_by = CASE WHEN $1 = 'closed' THEN $2::uuid END,
+    closed_at = CASE WHEN $1 = 'closed' THEN now() END,
+    updated_at = now()
+WHERE company_id = $3 AND id = $4
+RETURNING id, company_id, name, start_date, end_date, status, closed_by, closed_at, created_at, updated_at
+`
+
+type UpdateFiscalYearStatusParams struct {
+	Status    string
+	UserID    uuid.UUID
+	CompanyID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) UpdateFiscalYearStatus(ctx context.Context, arg UpdateFiscalYearStatusParams) (AccountingFiscalYear, error) {
+	row := q.db.QueryRow(ctx, updateFiscalYearStatus,
+		arg.Status,
+		arg.UserID,
+		arg.CompanyID,
+		arg.ID,
+	)
+	var i AccountingFiscalYear
+	err := row.Scan(
+		&i.ID,
+		&i.CompanyID,
+		&i.Name,
+		&i.StartDate,
+		&i.EndDate,
+		&i.Status,
+		&i.ClosedBy,
+		&i.ClosedAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 	)

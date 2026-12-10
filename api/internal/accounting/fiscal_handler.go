@@ -22,7 +22,7 @@ func (h *Handler) listFiscalYears(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) getFiscalYear(w http.ResponseWriter, r *http.Request) {
-	id, err := parseFiscalYearID(chi.URLParam(r, "id"), "id")
+	id, err := parseFiscalID(chi.URLParam(r, "id"), "id", "fiscal year")
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -34,7 +34,7 @@ func (h *Handler) getFiscalYear(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) listFiscalPeriods(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
-	id, err := parseFiscalYearID(query.Get("fiscal_year_id"), "fiscal_year_id")
+	id, err := parseFiscalID(query.Get("fiscal_year_id"), "fiscal_year_id", "fiscal year")
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -63,10 +63,53 @@ func (h *Handler) createFiscalYear(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, r, http.StatusCreated, result, err)
 }
 
-func parseFiscalYearID(value, field string) (uuid.UUID, error) {
+func (h *Handler) setFiscalYearStatus(status string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, reason, ok := h.fiscalStatusInput(w, r, "fiscal year", status)
+		if !ok {
+			return
+		}
+		identity, _ := auth.IdentityFrom(r.Context())
+		result, err := h.service.setFiscalYearStatus(r.Context(), identity, id, status, reason)
+		h.respond(w, r, http.StatusOK, result, err)
+	}
+}
+
+func (h *Handler) setFiscalPeriodStatus(status string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id, reason, ok := h.fiscalStatusInput(w, r, "fiscal period", status)
+		if !ok {
+			return
+		}
+		identity, _ := auth.IdentityFrom(r.Context())
+		result, err := h.service.setFiscalPeriodStatus(r.Context(), identity, id, status, reason)
+		h.respond(w, r, http.StatusOK, result, err)
+	}
+}
+
+func (h *Handler) fiscalStatusInput(w http.ResponseWriter, r *http.Request, resource, status string) (uuid.UUID, string, bool) {
+	id, err := parseFiscalID(chi.URLParam(r, "id"), "id", resource)
+	if err != nil {
+		h.fail(w, r, err)
+		return uuid.Nil, "", false
+	}
+	if status == fiscalClosed {
+		return id, "", true
+	}
+	var input struct {
+		Reason string `json:"reason"`
+	}
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, fieldProblem("validation_failed", "Provide a valid reopening reason", "reason"))
+		return uuid.Nil, "", false
+	}
+	return id, input.Reason, true
+}
+
+func parseFiscalID(value, field, resource string) (uuid.UUID, error) {
 	id, err := uuid.Parse(value)
 	if err != nil || id == uuid.Nil {
-		return uuid.Nil, fieldProblem("validation_failed", "Provide a valid fiscal year ID", field)
+		return uuid.Nil, fieldProblem("validation_failed", "Provide a valid "+resource+" ID", field)
 	}
 	return id, nil
 }

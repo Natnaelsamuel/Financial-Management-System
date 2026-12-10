@@ -92,6 +92,9 @@ LIMIT sqlc.arg(page_size)::integer OFFSET sqlc.arg(page_offset)::bigint;
 -- name: GetFiscalYear :one
 SELECT * FROM accounting.fiscal_years WHERE company_id = $1 AND id = $2;
 
+-- name: GetFiscalPeriod :one
+SELECT * FROM accounting.fiscal_periods WHERE company_id = $1 AND id = $2;
+
 -- name: LatestFiscalYearEnd :one
 SELECT end_date FROM accounting.fiscal_years
 WHERE company_id = $1 ORDER BY start_date DESC LIMIT 1;
@@ -108,6 +111,30 @@ VALUES ($1, $2, $3, $4) RETURNING *;
 -- name: CreateFiscalPeriod :one
 INSERT INTO accounting.fiscal_periods (company_id, fiscal_year_id, number, name, start_date, end_date)
 VALUES ($1, $2, $3, $4, $5, $6) RETURNING *;
+
+-- name: UpdateFiscalYearStatus :one
+UPDATE accounting.fiscal_years
+SET status = sqlc.arg(status)::text,
+    closed_by = CASE WHEN sqlc.arg(status) = 'closed' THEN sqlc.arg(user_id)::uuid END,
+    closed_at = CASE WHEN sqlc.arg(status) = 'closed' THEN now() END,
+    updated_at = now()
+WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id)
+RETURNING *;
+
+-- name: UpdateFiscalPeriodStatus :one
+UPDATE accounting.fiscal_periods
+SET status = sqlc.arg(status)::text,
+    closed_by = CASE WHEN sqlc.arg(status) = 'closed' THEN sqlc.arg(user_id)::uuid END,
+    closed_at = CASE WHEN sqlc.arg(status) = 'closed' THEN now() END,
+    updated_at = now()
+WHERE company_id = sqlc.arg(company_id) AND id = sqlc.arg(id)
+RETURNING *;
+
+-- name: ListFiscalPeriodDrafts :many
+SELECT id, batch_id FROM accounting.journal_entries
+WHERE company_id = sqlc.arg(company_id) AND status = 'draft'
+    AND entry_date BETWEEN sqlc.arg(start_date)::date AND sqlc.arg(end_date)::date
+ORDER BY entry_date, id;
 
 -- name: ListJournalEntries :many
 SELECT sqlc.embed(e), COALESCE(t.total_debit, 0.00)::text AS total_debit,

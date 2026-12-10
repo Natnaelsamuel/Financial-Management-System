@@ -404,6 +404,67 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/fiscal-years/{id}/close:
+    post:
+      tags: [Accounting]
+      operationId: closeFiscalYear
+      summary: Close a fiscal year as a company admin
+      description: All periods in the year must be closed first.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200": {$ref: "#/components/responses/FiscalYearDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: The year is already closed or still contains an open period (conflict).
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/fiscal-years/{id}/reopen:
+    post:
+      tags: [Accounting]
+      operationId: reopenFiscalYear
+      summary: Reopen a fiscal year as a company admin
+      description: Each period must be reopened individually before it can receive postings.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FiscalReopenRequest"}
+      responses:
+        "200": {$ref: "#/components/responses/FiscalYearDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: The year is already open (conflict).
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/fiscal-periods:
     get:
       tags: [Accounting]
@@ -439,6 +500,75 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/fiscal-periods/{id}/close:
+    post:
+      tags: [Accounting]
+      operationId: closeFiscalPeriod
+      summary: Close a fiscal period as a company admin
+      description: Periods can close in any order. Any draft dated within the period, including a draft assigned to a batch, blocks closing.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200": {$ref: "#/components/responses/FiscalPeriodDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: The period is already closed or contains drafts (conflict). When drafts block closing, one error details object provides draft_ids and distinct batch_ids as UUID arrays.
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+              example:
+                error:
+                  code: conflict
+                  message: Post or remove the listed drafts before closing the fiscal period
+                  details:
+                    - draft_ids: ["8d9bb2b7-2726-4a67-86b6-a9a2d3a2dd05"]
+                      batch_ids: ["42db74d6-0506-4379-a45f-ff657ab3137a"]
+                  request_id: example-request-id
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/fiscal-periods/{id}/reopen:
+    post:
+      tags: [Accounting]
+      operationId: reopenFiscalPeriod
+      summary: Reopen a fiscal period as a company admin
+      description: The fiscal year must be open before the period can reopen.
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/FiscalReopenRequest"}
+      responses:
+        "200": {$ref: "#/components/responses/FiscalPeriodDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: The period is already open or belongs to a closed year (conflict).
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/journal-entries:
     get:
@@ -1847,6 +1977,13 @@ components:
       content:
         application/json:
           schema: {$ref: "#/components/schemas/FiscalYearDetail"}
+    FiscalPeriodDetails:
+      description: The updated fiscal period.
+      headers:
+        X-Request-ID: {$ref: "#/components/headers/RequestID"}
+      content:
+        application/json:
+          schema: {$ref: "#/components/schemas/FiscalPeriod"}
     JournalEntryDetails:
       description: Journal entry totals and lines in line number order.
       headers:
@@ -2201,6 +2338,15 @@ components:
         closed_at: {type: [string, "null"], format: date-time}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
+    FiscalReopenRequest:
+      type: object
+      required: [reason]
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          minLength: 1
+          description: A nonblank reason recorded in the audit log.
     NewFiscalYear:
       type: object
       additionalProperties: false

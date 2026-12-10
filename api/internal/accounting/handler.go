@@ -56,7 +56,12 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	members.Get("/api/v1/fiscal-years", h.listFiscalYears)
 	members.Get("/api/v1/fiscal-years/{id}", h.getFiscalYear)
 	members.Get("/api/v1/fiscal-periods", h.listFiscalPeriods)
-	tenant.With(companies.RequireRole(company.Admin), auth.RequireCSRF).Post("/api/v1/fiscal-years", h.createFiscalYear)
+	adminWrites := tenant.With(companies.RequireRole(company.Admin), auth.RequireCSRF)
+	adminWrites.Post("/api/v1/fiscal-years", h.createFiscalYear)
+	adminWrites.Post("/api/v1/fiscal-years/{id}/close", h.setFiscalYearStatus(fiscalClosed))
+	adminWrites.Post("/api/v1/fiscal-years/{id}/reopen", h.setFiscalYearStatus(fiscalOpen))
+	adminWrites.Post("/api/v1/fiscal-periods/{id}/close", h.setFiscalPeriodStatus(fiscalClosed))
+	adminWrites.Post("/api/v1/fiscal-periods/{id}/reopen", h.setFiscalPeriodStatus(fiscalOpen))
 
 	members.Get("/api/v1/journal-entries", h.listJournalEntries)
 	members.Get("/api/v1/journal-entries/{id}", h.getJournalEntry)
@@ -66,7 +71,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	journalWrites.Delete("/api/v1/journal-entries/{id}", h.deleteJournalDraft)
 	journalWrites.Post("/api/v1/journal-entries/{id}/post", h.postJournalEntry)
 	journalWrites.Post("/api/v1/journal-entries/{id}/copy", h.copyJournalEntry)
-	tenant.With(companies.RequireRole(company.Admin), auth.RequireCSRF).Post("/api/v1/journal-entries/{id}/reverse", h.reverseJournalEntry)
+	adminWrites.Post("/api/v1/journal-entries/{id}/reverse", h.reverseJournalEntry)
 	members.Get("/api/v1/journal-batches", h.listJournalBatches)
 	members.Get("/api/v1/journal-batches/{id}", h.getJournalBatch)
 	journalWrites.Post("/api/v1/journal-batches", h.createJournalBatch)
@@ -201,9 +206,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status = http.StatusUnprocessableEntity
 		}
 		var details []map[string]any
-		var batchIssue batchError
-		if errors.As(err, &batchIssue) {
-			details = batchIssue.details
+		var detailed detailedError
+		if errors.As(err, &detailed) {
+			details = detailed.details
 		} else if issue.Field != "" {
 			details = []map[string]any{{"field": issue.Field, "message": issue.Message}}
 		}

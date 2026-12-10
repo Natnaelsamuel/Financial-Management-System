@@ -13,7 +13,6 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
-	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
 )
 
 type FiscalYear struct {
@@ -68,7 +67,9 @@ func (s *Service) ListFiscalYears(ctx context.Context, identity auth.Identity, p
 
 func (s *Service) GetFiscalYear(ctx context.Context, identity auth.Identity, id uuid.UUID) (FiscalYearDetail, error) {
 	var result FiscalYearDetail
-	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {
+	opts := identity.TxOptions()
+	opts.Isolation = pgx.RepeatableRead
+	err := s.db.WithTx(ctx, opts, func(tx pgx.Tx) error {
 		q := accountingsql.New(tx)
 		year, err := getFiscalYear(ctx, q, identity.CompanyID, id)
 		if err != nil {
@@ -103,9 +104,7 @@ func (s *Service) CreateFiscalYear(ctx context.Context, identity auth.Identity, 
 		return FiscalYearDetail{}, err
 	}
 	companyID := identity.CompanyID
-	actor := audit.ActorFrom(ctx)
-	actor.UserID, actor.Role = identity.UserID, company.Admin
-	ctx = audit.WithActor(ctx, actor)
+	ctx = fiscalAdminContext(ctx, identity)
 	var result FiscalYearDetail
 	// WithAdminTx locks the company before reading the latest year, including for the first year.
 	err = s.companies.WithAdminTx(ctx, identity, func(tx pgx.Tx) error {

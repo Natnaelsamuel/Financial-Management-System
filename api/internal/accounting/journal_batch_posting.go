@@ -25,14 +25,6 @@ type JournalBatchDetail struct {
 	Entries     []JournalBatchEntry `json:"entries"`
 }
 
-type batchError struct {
-	issue   Error
-	details []map[string]any
-}
-
-func (err batchError) Error() string { return err.issue.Message }
-func (err batchError) Unwrap() error { return err.issue }
-
 type batchItem interface {
 	validate(context.Context, *accountingsql.Queries, bool) ([]Error, error)
 	post(context.Context, pgx.Tx) (JournalEntryDetail, error)
@@ -185,10 +177,10 @@ func (inspection batchInspection) check() error {
 		}
 	}
 	if len(failures) > 0 {
-		return batchError{issue: problem("batch_validation_failed", "Resolve the listed journal entry issues before posting the batch"), details: failures}
+		return detailedError{issue: problem("batch_validation_failed", "Resolve the listed journal entry issues before posting the batch"), details: failures}
 	}
 	if expected := inspection.detail.ControlTotal; expected != nil && inspection.difference != "0.00" {
-		return batchError{
+		return detailedError{
 			issue:   problem("control_total_mismatch", "The batch debit total must match its control total"),
 			details: []map[string]any{{"expected": *expected, "actual": inspection.detail.TotalDebit, "difference": inspection.difference}},
 		}

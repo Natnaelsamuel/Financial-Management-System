@@ -16,6 +16,8 @@
 - Company admins can require a different member to post a batch. Open batches block the switch back to real-time mode.
 - Step 2.4 lets admins post a linked reversal in either posting mode, records the reversal reason, and protects against duplicate reversals.
 - Admins and finance members can copy an entry into a new draft. Tests cover net-zero balances, closed periods, tenant access, and audit rollback.
+- Step 2.5 adds audited fiscal closing and reopening for admins. Drafts block period closing, and the error lists the draft and batch IDs.
+- All periods must close before their year can close. Reopening requires a reason, and the year must be reopened before any of its periods.
 
 ## Phase 1 (Steps 0–12)
 
