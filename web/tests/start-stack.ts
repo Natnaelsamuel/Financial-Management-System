@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { request } from "@playwright/test";
+import { prepareAccountingAdmin } from "./accounting-fixtures";
 import { staffCredentials } from "./fixtures";
 
-export default function startStack() {
+export default async function startStack() {
   const root = resolve(__dirname, "../..");
   const project = `financial-management-web-e2e-${process.pid}`;
   const compose = [
@@ -83,6 +85,15 @@ export default function startStack() {
     throw (
       staff.error ?? new Error("Could not provision the test platform admin")
     );
+  }
+  try {
+    const setup = await request.newContext({
+      baseURL: `http://127.0.0.1:${env.API_PORT}`,
+    });
+    await prepareAccountingAdmin(setup).finally(() => setup.dispose());
+  } catch (error) {
+    stop();
+    throw error;
   }
   return stop;
 }

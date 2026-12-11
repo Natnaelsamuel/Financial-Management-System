@@ -115,3 +115,13 @@ In batch mode, both reports show company-wide unposted activity counts and link 
 Opening balance confirmation uses the file and date from the successful preview. Editing either field clears the preview. The wizard sends users to the normal journal detail to review and post the imported draft.
 
 Admins confirm before closing a fiscal period or year and enter a reason when reopening. A closed year must reopen before its periods. A blocked close links directly to the draft and batch IDs in the API response.
+
+## Browser error feedback
+
+Toasts and inline errors share the API message for client errors such as a posting conflict. A `401` from sign-in uses incorrect-credentials copy. A `401` shown after session recovery asks the user to sign in again. Request IDs remain in API responses and diagnostic metadata.
+
+Successful journal draft and batch deletions cancel any active detail fetch and mark the cached detail stale while refreshing the list and related accounting views. The detail query is skipped during that refresh so the outgoing page cannot trigger a missing-resource error.
+
+## Accounting browser fixtures
+
+Playwright creates and verifies one accounting owner during disposable stack setup. Each accounting case signs in separately, registers its own company, and invites a unique Finance user. The authentication and workspace cases exercise public signup through the browser.

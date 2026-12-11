@@ -3,6 +3,7 @@ import { expect, type APIRequestContext, type Page } from "@playwright/test";
 import { mailBody, mailLink, staffCredentials } from "./fixtures";
 
 const password = "Disposable accounting test password";
+const accountingAdmin = { email: "accounting-admin@example.test", password };
 export const csrf = { "X-CSRF-Protection": "1" };
 
 export async function post(
@@ -19,38 +20,31 @@ export async function post(
   return response;
 }
 
+export async function prepareAccountingAdmin(request: APIRequestContext) {
+  await post(
+    request,
+    "/auth/signup",
+    { ...accountingAdmin, name: "Accounting Admin" },
+    201,
+  );
+  const link = await mailLink(
+    request,
+    accountingAdmin.email,
+    "Verify your email",
+    "/verify-email",
+  );
+  const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token");
+  await post(request, "/auth/verify-email", { token }, 204);
+}
+
 export async function prepareCompany(
   admin: Page,
   finance: Page,
   staff: APIRequestContext,
 ) {
   const suffix = randomUUID();
-  const adminEmail = `accounting-admin-${suffix}@example.test`;
   const financeEmail = `accounting-finance-${suffix}@example.test`;
-  await post(
-    admin.request,
-    "/auth/signup",
-    {
-      email: adminEmail,
-      name: "Accounting Admin",
-      password,
-    },
-    201,
-  );
-  const link = await mailLink(
-    staff,
-    adminEmail,
-    "Verify your email",
-    "/verify-email",
-  );
-  const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token");
-  await post(admin.request, "/auth/verify-email", { token }, 204);
-  await post(
-    admin.request,
-    "/auth/login",
-    { email: adminEmail, password },
-    200,
-  );
+  await post(admin.request, "/auth/login", accountingAdmin, 200);
   const created = await post(
     admin.request,
     "/companies",

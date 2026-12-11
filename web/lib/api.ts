@@ -226,10 +226,15 @@ async function send<T>(
         details?: ApiErrorDetail[];
       };
     } | null;
+    let code =
+      payload?.error?.code ??
+      (response.status >= 500 ? "connection_unavailable" : "unexpected");
+    if (response.status === 401) {
+      code = path === "/auth/login" ? "invalid_credentials" : "session_expired";
+    }
     throw new ApiError(
       response.status,
-      payload?.error?.code ??
-        (response.status >= 500 ? "connection_unavailable" : "unexpected"),
+      code,
       payload?.error?.request_id ??
         response.headers.get("X-Request-ID") ??
         undefined,

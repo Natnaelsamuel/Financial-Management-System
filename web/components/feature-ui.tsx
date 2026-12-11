@@ -10,7 +10,6 @@ import {
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label, fieldClass } from "@/components/ui/input";
-import { ApiError } from "@/lib/api";
 import { errorMessage, numberedPage, text } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -78,16 +77,12 @@ export function Textarea({ className, ...props }: ComponentProps<"textarea">) {
 
 export function ErrorNotice({ error }: { error: Error | null }) {
   if (!error) return null;
-  const message =
-    error instanceof ApiError
-      ? error.apiMessage || errorMessage(error.code)
-      : text.errors.unexpected;
   return (
     <p
       className="rounded-md bg-danger px-3 py-2.5 text-sm text-destructive"
       role="alert"
     >
-      {message}
+      {errorMessage(error)}
     </p>
   );
 }

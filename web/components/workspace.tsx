@@ -179,7 +179,7 @@ export function ErrorState({
     >
       <p className="font-semibold">{text.errors.title}</p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {errorMessage(error instanceof ApiError ? error.code : "unexpected")}
+        {errorMessage(error)}
       </p>
       <Button variant="outline" size="sm" className="mt-4" onClick={retry}>
         {text.retry}

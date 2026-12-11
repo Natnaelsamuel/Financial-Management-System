@@ -32,6 +32,8 @@
 - Both reports link to unposted drafts and open batches when the company uses batch posting.
 - Admins can preview opening-balance CSVs and review the imported draft before posting. Fiscal closing and reopening are available with links to any blocking drafts and batches.
 - Playwright covers import through posting and reporting, closed-period rejection, closing blockers, reopening, and finance access.
+- Browser feedback confirms draft and batch deletion, distinguishes incorrect sign-in details from expired sessions, and displays errors without request IDs.
+- Playwright provisions one verified accounting owner per test stack and creates a separate company for each case, keeping parallel fixtures within the signup limit.
 
 ## Phase 1 (Steps 0–12)
 

@@ -1,4 +1,4 @@
-import type { CompanyStatus } from "./api";
+import { ApiError, type CompanyStatus } from "./api";
 
 export const locale = "en";
 
@@ -178,8 +178,8 @@ export const text = {
     title: "Something went wrong",
     unexpected: "We couldn’t complete that request. Try again.",
     connection_unavailable: "We couldn’t reach the server. Try again shortly.",
-    invalid_credentials:
-      "Your email or password is incorrect, or your session has expired.",
+    invalid_credentials: "Your email or password is incorrect.",
+    session_expired: "Your session has expired. Sign in again.",
     email_not_verified: "Verify your email address before signing in.",
     signup_disabled:
       "Public sign-up is unavailable. Use an invitation or contact your administrator.",
@@ -333,14 +333,18 @@ export function statusLabel(status: CompanyStatus | "disabled" | "inactive") {
   return text.status[status];
 }
 
-export function errorMessage(code: string) {
+export function errorMessage(error: Error) {
+  if (!(error instanceof ApiError)) return text.errors.unexpected;
+  const { status, code, apiMessage } = error;
+  if (status >= 400 && status < 500 && status !== 401 && apiMessage) {
+    return apiMessage;
+  }
   return Object.hasOwn(text.errors, code)
     ? text.errors[code as keyof typeof text.errors]
     : text.errors.unexpected;
 }
 
 export const numberedPage = (page: number) => `Page ${page}`;
-export const requestReference = (id: string) => `Request ID ${id}`;
 export const accountsCount = (count: number) =>
   `${count} ${count === 1 ? "account" : "accounts"}`;
 export const expandAccount = (name: string, open: boolean) =>

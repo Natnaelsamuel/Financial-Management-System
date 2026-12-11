@@ -10,17 +10,11 @@ import {
 import { ThemeProvider, useTheme } from "next-themes";
 import { Toaster, toast } from "sonner";
 import { ApiError } from "@/lib/api";
-import { errorMessage, requestReference } from "@/lib/i18n";
+import { errorMessage } from "@/lib/i18n";
 
 function notifyError(error: Error) {
-  const issue = error instanceof ApiError ? error : undefined;
-  const message = errorMessage(issue?.code ?? "unexpected");
-  toast.error(message, {
-    id: issue?.code ?? "unexpected",
-    description: issue?.requestId
-      ? requestReference(issue.requestId)
-      : undefined,
-  });
+  const message = errorMessage(error);
+  toast.error(message, { id: message });
 }
 
 function Notifications() {
@@ -45,9 +39,10 @@ export function Providers({ children }: { children: ReactNode }) {
           },
         }),
         queryCache: new QueryCache({
-          onError: (error) => {
-            if (!(error instanceof ApiError && error.status === 401))
-              notifyError(error);
+          onError: (error, query) => {
+            if (query.meta?.inlineError) return;
+            if (error instanceof ApiError && error.status === 401) return;
+            notifyError(error);
           },
         }),
       }),

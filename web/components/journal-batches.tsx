@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm, useWatch } from "react-hook-form";
 import { ArrowLeft, Plus } from "lucide-react";
+import { toast } from "sonner";
 import { z } from "zod";
 import {
   AccountingBadge,
@@ -270,6 +271,7 @@ function BatchData({
   const query = useQuery({
     queryKey: batchKey(company.id, id),
     queryFn: ({ signal }) => api.journalBatch(id, signal),
+    meta: { inlineError: true },
   });
   if (query.isPending) return <Loading />;
   if (query.isError)
@@ -332,8 +334,16 @@ function BatchDetails({
     },
     onSuccess: async (saved, action) => {
       setDialog(null);
+      if (action.type === "delete") {
+        router.replace(routes.journalBatches);
+        toast.success("Batch deleted.");
+        return refreshJournal(
+          client,
+          company.id,
+          batchKey(company.id, batch.id),
+        );
+      }
       if (saved) client.setQueryData(batchKey(company.id, batch.id), saved);
-      if (action.type === "delete") router.replace(routes.journalBatches);
       await refreshJournal(client, company.id);
     },
     onError: (_error, action) => {

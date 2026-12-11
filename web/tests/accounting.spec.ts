@@ -16,6 +16,97 @@ async function chooseAccount(
   await page.getByRole("option", { name: account, exact: true }).click();
 }
 
+test("reports successful journal deletions and explains an expired session", async ({
+  page,
+  request,
+  browser,
+  baseURL,
+}) => {
+  const financeContext = await browser.newContext({ baseURL });
+  try {
+    await prepareCompany(page, await financeContext.newPage(), request);
+    const createDraft = async () => {
+      const response = await post(
+        page.request,
+        "/journal-entries",
+        { entry_date: "2040-01-10", save_as_draft: true, lines: [] },
+        201,
+      );
+      return (await response.json()) as { id: string };
+    };
+    const draft = await createDraft();
+    const batchResponse = await post(
+      page.request,
+      "/journal-batches",
+      { name: "Empty batch" },
+      201,
+    );
+    const batch = (await batchResponse.json()) as { id: string };
+    const deletedPaths = new Set<string>();
+    const refetchedPaths: string[] = [];
+    page.on("response", (response) => {
+      if (response.request().method() === "DELETE" && response.status() === 204)
+        deletedPaths.add(new URL(response.url()).pathname);
+    });
+    page.on("request", (request) => {
+      const path = new URL(request.url()).pathname;
+      if (request.method() === "GET" && deletedPaths.has(path))
+        refetchedPaths.push(path);
+    });
+
+    for (const { list, id, button, message, empty } of [
+      {
+        list: "/journal-entries",
+        id: draft.id,
+        button: "Delete draft",
+        message: "Draft deleted.",
+        empty: "No journal entries match these filters.",
+      },
+      {
+        list: "/journal-batches",
+        id: batch.id,
+        button: "Delete batch",
+        message: "Batch deleted.",
+        empty: "No journal batches on this page.",
+      },
+    ]) {
+      const path = `${list}/${id}`;
+      await page.goto(path);
+      await page.getByRole("button", { name: button, exact: true }).click();
+      await page
+        .getByRole("dialog", { name: button })
+        .getByRole("button", { name: button, exact: true })
+        .click();
+
+      await expect(page.getByText(message, { exact: true })).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`${list}$`));
+      await expect(page.getByText(empty, { exact: true })).toBeVisible();
+      await expect(page.getByText(/couldn’t complete|Request ID /)).toHaveCount(
+        0,
+      );
+      expect(deletedPaths.has(`/api/v1${path}`)).toBe(true);
+      expect(refetchedPaths).toEqual([]);
+    }
+
+    const remainingDraft = await createDraft();
+    await page.goto(`/journal-entries/${remainingDraft.id}`);
+    await page
+      .getByRole("button", { name: "Delete draft", exact: true })
+      .click();
+    await page.context().clearCookies({ name: /^(access|refresh)_token$/ });
+    const confirm = page.getByRole("dialog", { name: "Delete draft" });
+    await confirm.getByRole("button", { name: "Delete draft" }).click();
+    await expect(confirm.getByRole("alert")).toHaveText(
+      "Your session has expired. Sign in again.",
+    );
+    await expect(page.getByText("Draft deleted.", { exact: true })).toHaveCount(
+      0,
+    );
+  } finally {
+    await financeContext.close();
+  }
+});
+
 test("sets up fiscal periods and posts and reverses a journal entry with role-based actions", async ({
   page,
   request,

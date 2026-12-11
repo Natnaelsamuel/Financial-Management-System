@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { ArrowLeft, Plus } from "lucide-react";
+import { toast } from "sonner";
 import { z } from "zod";
 import {
   accountLabel,
@@ -268,6 +269,7 @@ function JournalDetails({
   const query = useQuery({
     queryKey: journalEntryKey(company.id, id),
     queryFn: ({ signal }) => api.journalEntry(id, signal),
+    meta: { inlineError: true },
   });
   const accounts = useChartAccounts(company.id);
   const action = useMutation({
@@ -288,11 +290,19 @@ function JournalDetails({
     },
     onSuccess: async (entry, action) => {
       setDialog(null);
-      if (entry)
+      if (action.type === "delete") {
+        router.replace(routes.journalEntries);
+        toast.success("Draft deleted.");
+        return refreshJournal(
+          client,
+          company.id,
+          journalEntryKey(company.id, id),
+        );
+      }
+      if (entry) {
         client.setQueryData(journalEntryKey(company.id, entry.id), entry);
-      if (action.type === "delete") router.replace(routes.journalEntries);
-      else if (entry && entry.id !== id)
-        router.push(journalEntryPath(entry.id));
+        if (entry.id !== id) router.push(journalEntryPath(entry.id));
+      }
       await refreshJournal(client, company.id);
     },
     meta: { inlineError: true },

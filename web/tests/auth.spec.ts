@@ -1,6 +1,26 @@
 import { expect, test } from "@playwright/test";
 import { mailLink, signIn } from "./fixtures";
 
+test("explains an incorrect sign-in without displaying a request ID", async ({
+  page,
+}) => {
+  await page.goto("/login");
+  const rejected = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/api/v1/auth/login") &&
+      response.request().method() === "POST",
+  );
+  await signIn(page, "unknown-user@example.test", "Incorrect password");
+
+  const response = await rejected;
+  expect(response.status()).toBe(401);
+  expect(response.headers()["x-request-id"]).toBeTruthy();
+  await expect(
+    page.getByText("Your email or password is incorrect.", { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText(/Request ID /)).toHaveCount(0);
+});
+
 test("protects workspace routes and persists both color themes", async ({
   page,
   context,

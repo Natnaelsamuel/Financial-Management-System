@@ -1,6 +1,11 @@
 "use client";
 
-import { useQuery, type QueryClient } from "@tanstack/react-query";
+import {
+  matchQuery,
+  useQuery,
+  type QueryClient,
+  type QueryKey,
+} from "@tanstack/react-query";
 import type { JournalEntry } from "@/lib/accounting";
 import { api, type Account } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -97,7 +102,17 @@ export function fiscalYearKey(companyId: string, id: string) {
   return ["tenant", companyId, "fiscal-years", "detail", id] as const;
 }
 
-export function refreshJournal(client: QueryClient, companyId: string) {
+export async function refreshJournal(
+  client: QueryClient,
+  companyId: string,
+  deletedDetail?: QueryKey,
+) {
+  const deleted = deletedDetail && { queryKey: deletedDetail, exact: true };
+  if (deleted) {
+    await client.cancelQueries(deleted);
+    // The deleted detail can still be mounted while the list opens.
+    await client.invalidateQueries({ ...deleted, refetchType: "none" });
+  }
   return Promise.all(
     [
       "journal-entries",
@@ -106,7 +121,10 @@ export function refreshJournal(client: QueryClient, companyId: string) {
       "reports",
       "opening-balances",
     ].map((resource) =>
-      client.invalidateQueries({ queryKey: ["tenant", companyId, resource] }),
+      client.invalidateQueries({
+        queryKey: ["tenant", companyId, resource],
+        predicate: deleted ? (query) => !matchQuery(deleted, query) : undefined,
+      }),
     ),
   );
 }
