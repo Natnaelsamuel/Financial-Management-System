@@ -893,6 +893,253 @@ paths:
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         "409": {$ref: "#/components/responses/AccountConflict"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/receipts:
+    get:
+      tags: [Partners]
+      operationId: listReceipts
+      summary: List receipts as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: status
+          in: query
+          schema: {type: string, enum: [draft, posted, void]}
+        - name: customer_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+        - name: q
+          in: query
+          schema: {type: string}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated receipts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Receipt"}
+                  page: {type: integer}
+                  page_size: {type: integer}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Partners]
+      operationId: createReceipt
+      summary: Create a draft receipt as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewReceipt"}
+      responses:
+        "201":
+          description: Created receipt draft
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Receipt"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/receipts/{id}:
+    get:
+      tags: [Partners]
+      operationId: getReceipt
+      summary: Get a receipt as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Receipt details
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Receipt"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    put:
+      tags: [Partners]
+      operationId: updateReceipt
+      summary: Replace a draft receipt as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateReceipt"}
+      responses:
+        "200":
+          description: Updated receipt draft
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Receipt"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    delete:
+      tags: [Partners]
+      operationId: deleteReceipt
+      summary: Delete a draft receipt as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Deleted receipt draft
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/receipts/{id}/post:
+    post:
+      tags: [Partners]
+      operationId: postReceipt
+      summary: Post a draft receipt as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Posted receipt
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Receipt"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/receipts/{id}/void:
+    post:
+      tags: [Partners]
+      operationId: voidReceipt
+      summary: Void a posted receipt as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/VoidSalesInvoice"}
+      responses:
+        "200":
+          description: Voided receipt
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Receipt"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/receipts/{id}/allocations:
+    post:
+      tags: [Partners]
+      operationId: allocateReceipt
+      summary: Allocate a posted receipt's unapplied balance to an invoice
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/ProposedAllocation"}
+      responses:
+        "200":
+          description: Updated receipt with allocation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Receipt"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/allocations/{id}:
+    delete:
+      tags: [Partners]
+      operationId: reverseAllocation
+      summary: Reverse an active allocation
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Reversed allocation
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Allocation"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/fiscal-years:
     get:
       tags: [Accounting]
@@ -3847,3 +4094,83 @@ components:
       properties:
         reason: {type: string}
         void_date: {type: [string, "null"], format: date}
+    Allocation:
+      type: object
+      required: [id, company_id, customer_id, invoice_id, receipt_id, credit_note_id, amount, status, applied_on, reversed_on, created_by, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        customer_id: {type: string, format: uuid}
+        invoice_id: {type: string, format: uuid}
+        receipt_id: {type: [string, "null"], format: uuid}
+        credit_note_id: {type: [string, "null"], format: uuid}
+        amount: {type: string}
+        status: {type: string, enum: [pending, active, reversed]}
+        applied_on: {type: string, format: date}
+        reversed_on: {type: [string, "null"], format: date}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+    ProposedAllocation:
+      type: object
+      required: [invoice_id, amount]
+      properties:
+        invoice_id: {type: string, format: uuid}
+        amount: {type: string}
+    Receipt:
+      type: object
+      required: [id, company_id, customer_id, receipt_number, number_seq, receipt_date, account_id, payment_method, reference, amount_received, withholding_amount, total_settled, force_withholding, status, journal_entry_id, notes, version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id, amount_allocated, unapplied_amount]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        customer_id: {type: string, format: uuid}
+        receipt_number: {type: [string, "null"]}
+        number_seq: {type: [integer, "null"]}
+        receipt_date: {type: string, format: date}
+        account_id: {type: string, format: uuid}
+        payment_method: {type: string, enum: [cash, bank_transfer, cheque, mobile_money, other]}
+        reference: {type: string}
+        amount_received: {type: string}
+        withholding_amount: {type: string}
+        total_settled: {type: string}
+        force_withholding: {type: boolean}
+        status: {type: string, enum: [draft, posted, void]}
+        journal_entry_id: {type: [string, "null"], format: uuid}
+        notes: {type: string}
+        version: {type: integer}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        posted_by: {type: [string, "null"], format: uuid}
+        posted_at: {type: [string, "null"], format: date-time}
+        voided_by: {type: [string, "null"], format: uuid}
+        voided_at: {type: [string, "null"], format: date-time}
+        void_reason: {type: [string, "null"]}
+        void_entry_id: {type: [string, "null"], format: uuid}
+        amount_allocated: {type: string}
+        unapplied_amount: {type: string}
+        allocations:
+          type: array
+          items: {$ref: "#/components/schemas/Allocation"}
+    NewReceipt:
+      type: object
+      required: [customer_id, receipt_date, account_id, payment_method, amount_received]
+      properties:
+        customer_id: {type: string, format: uuid}
+        receipt_date: {type: string, format: date}
+        account_id: {type: string, format: uuid}
+        payment_method: {type: string, enum: [cash, bank_transfer, cheque, mobile_money, other]}
+        reference: {type: string}
+        amount_received: {type: string}
+        withholding_amount: {type: [string, "null"]}
+        force_withholding: {type: boolean}
+        notes: {type: string}
+        allocations:
+          type: array
+          items: {$ref: "#/components/schemas/ProposedAllocation"}
+    UpdateReceipt:
+      allOf:
+        - $ref: "#/components/schemas/NewReceipt"
+        - type: object
+          required: [version]
+          properties:
+            version: {type: integer, minimum: 1}

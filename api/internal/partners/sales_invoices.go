@@ -502,14 +502,17 @@ func (s *Service) VoidSalesInvoice(ctx context.Context, identity auth.Identity, 
 		if inv.Status != "posted" || inv.JournalEntryID == nil {
 			return problem("conflict", "Only posted sales invoices can be voided")
 		}
+		hasAlloc := false
 		if s.allocChecker != nil {
-			hasAlloc, err := s.allocChecker(ctx, tx, identity.CompanyID, id)
-			if err != nil {
-				return err
-			}
-			if hasAlloc {
-				return problem("conflict", "Voiding is refused while this invoice has active allocations")
-			}
+			hasAlloc, err = s.allocChecker(ctx, tx, identity.CompanyID, id)
+		} else {
+			hasAlloc, err = q.HasActiveInvoiceAllocations(ctx, identity.CompanyID, id)
+		}
+		if err != nil {
+			return err
+		}
+		if hasAlloc {
+			return problem("conflict", "Voiding is refused while this invoice has active allocations")
 		}
 
 		actor := audit.ActorFrom(ctx)
@@ -794,6 +797,14 @@ func salesInvoiceFrom(row partnerssql.SalesInvoiceRow, lineRows []partnerssql.Sa
 	if warnings == nil {
 		warnings = []string{}
 	}
+	allocated := row.AmountAllocated
+	if allocated == "" {
+		allocated = "0.00"
+	}
+	balanceDue := subtractDecimals(row.Total, allocated)
+	if row.Status == "void" {
+		balanceDue = "0.00"
+	}
 	inv := SalesInvoice{
 		ID:              row.ID,
 		CompanyID:       row.CompanyID,
@@ -819,13 +830,10 @@ func salesInvoiceFrom(row partnerssql.SalesInvoiceRow, lineRows []partnerssql.Sa
 		VoidedBy:        row.VoidedBy,
 		VoidReason:      row.VoidReason,
 		VoidEntryID:     row.VoidEntryID,
-		AmountAllocated: "0.00",
-		BalanceDue:      row.Total,
-		PaymentStatus:   derivePaymentStatus(row.Status, row.DueDate.Time),
+		AmountAllocated: allocated,
+		BalanceDue:      balanceDue,
+		PaymentStatus:   derivePaymentStatus(row.Status, row.DueDate.Time, allocated, balanceDue),
 		Warnings:        warnings,
-	}
-	if row.Status == "void" {
-		inv.BalanceDue = "0.00"
 	}
 	if row.PostedAt.Valid {
 		t := row.PostedAt.Time
@@ -848,16 +856,33 @@ func salesInvoiceFrom(row partnerssql.SalesInvoiceRow, lineRows []partnerssql.Sa
 	return inv
 }
 
-func derivePaymentStatus(status string, dueDate time.Time) string {
+func derivePaymentStatus(status string, dueDate time.Time, allocated, balanceDue string) string {
 	if status != "posted" {
 		return "unpaid"
+	}
+	balRat, ok := new(big.Rat).SetString(balanceDue)
+	if ok && balRat.Sign() <= 0 {
+		return "paid"
 	}
 	now := time.Now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	if dueDate.Before(today) {
 		return "overdue"
 	}
+	allocRat, ok := new(big.Rat).SetString(allocated)
+	if ok && allocRat.Sign() > 0 {
+		return "partially_paid"
+	}
 	return "unpaid"
+}
+
+func subtractDecimals(a, b string) string {
+	ra, okA := new(big.Rat).SetString(a)
+	rb, okB := new(big.Rat).SetString(b)
+	if !okA || !okB {
+		return "0.00"
+	}
+	return new(big.Rat).Sub(ra, rb).FloatString(2)
 }
 
 func invoiceSnapshot(inv SalesInvoice) audit.Snapshot {

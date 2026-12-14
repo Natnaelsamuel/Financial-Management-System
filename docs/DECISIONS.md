@@ -143,3 +143,9 @@ Playwright creates and verifies one accounting owner during disposable stack set
 `accounting.Poster` accepts internal `SourceType`, `SourceID`, and `PartnerID` fields (`json:"-"` on HTTP input structs) and exports `ReverseDocument` so `partners` posts and voids document entries through `Poster` without exposing those fields to manual journal HTTP callers. Document posting bypasses batch mode until Step 3.8.
 
 `partners.Service` uses `WithAllocationChecker` to reject voiding when active allocations exist until Step 3.4 adds `partners.allocations`. `main.go` wires `partners.IsTaxRateUsed` into `accounting.WithTaxRateUsageChecker` so posted/voided invoice lines lock VAT rate and account edits without introducing a package cycle. Line net and VAT amounts round half-up to 2 decimals per line before summing invoice totals.
+
+## Receipts and allocations
+
+`partners.allocations` uses a deferred constraint trigger (`allocations_balance_guard`) to enforce that active allocations never exceed an invoice's `total` or a receipt's `total_settled`, alongside a delete guard permitting deletion only for `pending` draft allocations. Receipt posting and allocation lock `customer`, then target `sales_invoices` ordered by `id`, then `receipt`, then `number_sequences`.
+
+`force_withholding` is stored on `partners.receipts` (Admin-only) and audited, allowing withholding tax for non-agent customers only when an Admin creates/updates the receipt and posts it. Allocation reversal (`DELETE /allocations/{id}`) sets `status = 'reversed'` and `reversed_on` in UTC without deleting rows.

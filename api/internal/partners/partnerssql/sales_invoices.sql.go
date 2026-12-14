@@ -13,32 +13,33 @@ import (
 )
 
 type SalesInvoiceRow struct {
-	ID             uuid.UUID
-	CompanyID      uuid.UUID
-	CustomerID     uuid.UUID
-	InvoiceNumber  *string
-	NumberSeq      *int64
-	InvoiceDate    pgtype.Date
-	DueDate        pgtype.Date
-	Status         string
-	Reference      string
-	Notes          string
-	Subtotal       string
-	VATTotal       string
-	Total          string
-	JournalEntryID *uuid.UUID
-	IsOpening      bool
-	ExternalNumber *string
-	Version        int32
-	CreatedBy      uuid.UUID
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
-	PostedBy       *uuid.UUID
-	PostedAt       pgtype.Timestamptz
-	VoidedBy       *uuid.UUID
-	VoidedAt       pgtype.Timestamptz
-	VoidReason     *string
-	VoidEntryID    *uuid.UUID
+	ID              uuid.UUID
+	CompanyID       uuid.UUID
+	CustomerID      uuid.UUID
+	InvoiceNumber   *string
+	NumberSeq       *int64
+	InvoiceDate     pgtype.Date
+	DueDate         pgtype.Date
+	Status          string
+	Reference       string
+	Notes           string
+	Subtotal        string
+	VATTotal        string
+	Total           string
+	JournalEntryID  *uuid.UUID
+	IsOpening       bool
+	ExternalNumber  *string
+	Version         int32
+	CreatedBy       uuid.UUID
+	CreatedAt       pgtype.Timestamptz
+	UpdatedAt       pgtype.Timestamptz
+	PostedBy        *uuid.UUID
+	PostedAt        pgtype.Timestamptz
+	VoidedBy        *uuid.UUID
+	VoidedAt        pgtype.Timestamptz
+	VoidReason      *string
+	VoidEntryID     *uuid.UUID
+	AmountAllocated string
 }
 
 type SalesInvoiceLineRow struct {
@@ -62,7 +63,7 @@ func scanSalesInvoice(scan func(dest ...any) error) (SalesInvoiceRow, error) {
 		&i.ID, &i.CompanyID, &i.CustomerID, &i.InvoiceNumber, &i.NumberSeq, &i.InvoiceDate, &i.DueDate,
 		&i.Status, &i.Reference, &i.Notes, &i.Subtotal, &i.VATTotal, &i.Total, &i.JournalEntryID,
 		&i.IsOpening, &i.ExternalNumber, &i.Version, &i.CreatedBy, &i.CreatedAt, &i.UpdatedAt,
-		&i.PostedBy, &i.PostedAt, &i.VoidedBy, &i.VoidedAt, &i.VoidReason, &i.VoidEntryID,
+		&i.PostedBy, &i.PostedAt, &i.VoidedBy, &i.VoidedAt, &i.VoidReason, &i.VoidEntryID, &i.AmountAllocated,
 	)
 	return i, err
 }
@@ -92,7 +93,11 @@ SELECT i.id, i.company_id, i.customer_id, i.invoice_number, i.number_seq, i.invo
        i.status, i.reference, i.notes, i.subtotal::text AS subtotal, i.vat_total::text AS vat_total,
        i.total::text AS total, i.journal_entry_id, i.is_opening, i.external_number, i.version,
        i.created_by, i.created_at, i.updated_at, i.posted_by, i.posted_at,
-       i.voided_by, i.voided_at, i.void_reason, i.void_entry_id
+       i.voided_by, i.voided_at, i.void_reason, i.void_entry_id,
+       COALESCE((
+           SELECT sum(a.amount) FROM partners.allocations a
+           WHERE a.company_id = i.company_id AND a.invoice_id = i.id AND a.status = 'active'
+       ), 0.00)::text AS amount_allocated
 FROM partners.sales_invoices i
 JOIN partners.customers c ON c.company_id = i.company_id AND c.id = i.customer_id
 WHERE i.company_id = $1
@@ -149,7 +154,11 @@ SELECT id, company_id, customer_id, invoice_number, number_seq, invoice_date, du
        status, reference, notes, subtotal::text AS subtotal, vat_total::text AS vat_total,
        total::text AS total, journal_entry_id, is_opening, external_number, version,
        created_by, created_at, updated_at, posted_by, posted_at,
-       voided_by, voided_at, void_reason, void_entry_id
+       voided_by, voided_at, void_reason, void_entry_id,
+       COALESCE((
+           SELECT sum(a.amount) FROM partners.allocations a
+           WHERE a.company_id = sales_invoices.company_id AND a.invoice_id = sales_invoices.id AND a.status = 'active'
+       ), 0.00)::text AS amount_allocated
 FROM partners.sales_invoices
 WHERE company_id = $1 AND id = $2
 `
@@ -163,7 +172,11 @@ SELECT id, company_id, customer_id, invoice_number, number_seq, invoice_date, du
        status, reference, notes, subtotal::text AS subtotal, vat_total::text AS vat_total,
        total::text AS total, journal_entry_id, is_opening, external_number, version,
        created_by, created_at, updated_at, posted_by, posted_at,
-       voided_by, voided_at, void_reason, void_entry_id
+       voided_by, voided_at, void_reason, void_entry_id,
+       COALESCE((
+           SELECT sum(a.amount) FROM partners.allocations a
+           WHERE a.company_id = sales_invoices.company_id AND a.invoice_id = sales_invoices.id AND a.status = 'active'
+       ), 0.00)::text AS amount_allocated
 FROM partners.sales_invoices
 WHERE company_id = $1 AND id = $2
 FOR UPDATE
@@ -210,7 +223,7 @@ RETURNING id, company_id, customer_id, invoice_number, number_seq, invoice_date,
           status, reference, notes, subtotal::text AS subtotal, vat_total::text AS vat_total,
           total::text AS total, journal_entry_id, is_opening, external_number, version,
           created_by, created_at, updated_at, posted_by, posted_at,
-          voided_by, voided_at, void_reason, void_entry_id
+          voided_by, voided_at, void_reason, void_entry_id, '0.00'::text AS amount_allocated
 `
 
 type CreateSalesInvoiceDraftParams struct {
@@ -382,4 +395,49 @@ func (q *Queries) IsTaxRateUsedOnPostedInvoice(ctx context.Context, companyID, t
 	var exists bool
 	err := q.db.QueryRow(ctx, isTaxRateUsedOnPostedInvoice, companyID, taxRateID).Scan(&exists)
 	return exists, err
+}
+
+const hasActiveInvoiceAllocations = `-- name: HasActiveInvoiceAllocations :one
+SELECT EXISTS (
+    SELECT FROM partners.allocations
+    WHERE company_id = $1 AND invoice_id = $2 AND status = 'active'
+)
+`
+
+func (q *Queries) HasActiveInvoiceAllocations(ctx context.Context, companyID, invoiceID uuid.UUID) (bool, error) {
+	var exists bool
+	err := q.db.QueryRow(ctx, hasActiveInvoiceAllocations, companyID, invoiceID).Scan(&exists)
+	return exists, err
+}
+
+type LockedSalesInvoiceRow struct {
+	ID         uuid.UUID
+	CustomerID uuid.UUID
+	Status     string
+	Total      string
+}
+
+const lockSalesInvoicesByIDs = `-- name: LockSalesInvoicesByIDs :many
+SELECT id, customer_id, status, total::text AS total
+FROM partners.sales_invoices
+WHERE company_id = $1 AND id = ANY($2::uuid[])
+ORDER BY id
+FOR UPDATE
+`
+
+func (q *Queries) LockSalesInvoicesByIDs(ctx context.Context, companyID uuid.UUID, invoiceIDs []uuid.UUID) ([]LockedSalesInvoiceRow, error) {
+	rows, err := q.db.Query(ctx, lockSalesInvoicesByIDs, companyID, invoiceIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LockedSalesInvoiceRow{}
+	for rows.Next() {
+		var i LockedSalesInvoiceRow
+		if err := rows.Scan(&i.ID, &i.CustomerID, &i.Status, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	return items, rows.Err()
 }

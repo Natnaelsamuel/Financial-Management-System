@@ -5,6 +5,7 @@ Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 S
 - Step 3.1 adds `accounting.tax_rates` and `accounting.account_mappings` (`000018`, forced RLS), tax rate CRUD/defaults/deactivation, AR/withholding mappings with subtype suggestions, mapped-account and control-account guards (`control_account_manual_entry`), `journal_lines.partner_id`, and `managed_by_document` reversal/copy locks.
 - Step 3.2 adds the `partners` module and `partners.customers` (`000019`, forced RLS), `C-000001` sequencing via `accounting.Service.NextNumber`, customer CRUD/search/filtering, duplicate TIN warnings, Admin-only deactivation/reactivation, and computed balance endpoint.
 - Step 3.3 adds `partners.sales_invoices` and `partners.sales_invoice_lines` (`000020`, forced RLS + immutability triggers), draft/post/void endpoints (`INV-000001`), half-up VAT rounding, `accounting.Poster` document/reversal support, credit-limit warnings, and wired VAT-usage & customer-balance checks.
+- Step 3.4 adds `partners.receipts` and `partners.allocations` (`000021`, forced RLS, immutability + deferred allocation-balance triggers), receipt draft/post/void (`RCT-000001`), withholding tax, post-posting allocations, non-destructive allocation reversal, and live invoice/customer allocation balances.
 
 ## Modules and tables
 

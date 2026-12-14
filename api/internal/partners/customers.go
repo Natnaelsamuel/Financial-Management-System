@@ -364,15 +364,15 @@ func (s *Service) GetCustomerBalance(ctx context.Context, identity auth.Identity
 			result, err = s.balanceCalc(ctx, tx, identity.CompanyID, id)
 			return err
 		}
-		outstanding, err := partnerssql.New(tx).GetCustomerPostedInvoicesTotal(ctx, identity.CompanyID, id)
+		bal, err := partnerssql.New(tx).GetCustomerBalanceAmounts(ctx, identity.CompanyID, id)
 		if err != nil {
 			return err
 		}
 		result = CustomerBalance{
 			CustomerID:          id,
-			InvoicesOutstanding: outstanding,
-			UnappliedCredits:    "0.00",
-			NetBalance:          outstanding,
+			InvoicesOutstanding: bal.InvoicesOutstanding,
+			UnappliedCredits:    bal.UnappliedCredits,
+			NetBalance:          subtractDecimals(bal.InvoicesOutstanding, bal.UnappliedCredits),
 		}
 		return nil
 	})

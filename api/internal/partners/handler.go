@@ -51,6 +51,16 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	memberWrites.Delete("/api/v1/sales-invoices/{id}", h.deleteSalesInvoice)
 	memberWrites.Post("/api/v1/sales-invoices/{id}/post", h.postSalesInvoice)
 	adminWrites.Post("/api/v1/sales-invoices/{id}/void", h.voidSalesInvoice)
+
+	members.Get("/api/v1/receipts", h.listReceipts)
+	members.Get("/api/v1/receipts/{id}", h.getReceipt)
+	memberWrites.Post("/api/v1/receipts", h.createReceipt)
+	memberWrites.Put("/api/v1/receipts/{id}", h.updateReceipt)
+	memberWrites.Delete("/api/v1/receipts/{id}", h.deleteReceipt)
+	memberWrites.Post("/api/v1/receipts/{id}/post", h.postReceipt)
+	adminWrites.Post("/api/v1/receipts/{id}/void", h.voidReceipt)
+	memberWrites.Post("/api/v1/receipts/{id}/allocations", h.allocateReceipt)
+	memberWrites.Delete("/api/v1/allocations/{id}", h.reverseAllocation)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -177,6 +187,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound
+		case "forbidden":
+			status = http.StatusForbidden
 		}
 		var details []map[string]any
 		if issue.Field != "" {
