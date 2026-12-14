@@ -153,3 +153,10 @@ Playwright creates and verifies one accounting owner during disposable stack set
 ## Credit notes
 
 `partners.credit_notes` enforces the cumulative linked-credit limit (`prior posted credit notes + new total <= original invoice total`) under customer and invoice row locks at posting as well as on draft saves. `allocations_balance_guard` is extended in `000022` to enforce active allocation totals against posted credit notes, and customer `unapplied_credits` and `IsTaxRateUsed` include posted/voided credit notes.
+
+
+## Customer opening balances
+
+Opening invoices share the `sales_invoice` `INV-` sequence and `partners.sales_invoices` table (`is_opening = true`, `external_number` unique per `(company_id, customer_id)`) with `journal_entry_id = NULL`, enabled by updating `sales_invoices_check1` in `000023` and refusing voids on opening invoices.
+
+CSV import enforces `invoice_date <= opening_date`, while allowing `due_date` after `opening_date` (defaulting from `payment_terms_days`). `GET /api/v1/customers/opening-balances/check` compares posted opening invoices against posted non-reversed `opening_balance` journal lines mapped to `accounts_receivable` via `accounting.Service.GetOpeningBalanceARAmountInTx`, returning a warning rather than an error on mismatch.

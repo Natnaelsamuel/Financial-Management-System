@@ -500,6 +500,9 @@ func (s *Service) VoidSalesInvoice(ctx context.Context, identity auth.Identity, 
 			return err
 		}
 		if inv.Status != "posted" || inv.JournalEntryID == nil {
+			if inv.IsOpening {
+				return problem("conflict", "Opening balance invoices cannot be voided")
+			}
 			return problem("conflict", "Only posted sales invoices can be voided")
 		}
 		hasAlloc := false

@@ -7,6 +7,7 @@ Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 S
 - Step 3.3 adds `partners.sales_invoices` and `partners.sales_invoice_lines` (`000020`, forced RLS + immutability triggers), draft/post/void endpoints (`INV-000001`), half-up VAT rounding, `accounting.Poster` document/reversal support, credit-limit warnings, and wired VAT-usage & customer-balance checks.
 - Step 3.4 adds `partners.receipts` and `partners.allocations` (`000021`, forced RLS, immutability + deferred allocation-balance triggers), receipt draft/post/void (`RCT-000001`), withholding tax, post-posting allocations, non-destructive allocation reversal, and live invoice/customer allocation balances.
 - Step 3.5 adds `partners.credit_notes` and `partners.credit_note_lines` (`000022`, forced RLS + immutability triggers, extended `allocations_balance_guard`), credit-note draft/post/void (`CN-000001`), original-invoice over-credit limits, allocations, and credit-note unapplied credits & VAT-usage checks.
+- Step 3.6 adds CSV customer opening balance import (`POST /api/v1/customers/opening-balances/import`, `?dry_run=true`) and AR reconciliation (`GET /api/v1/customers/opening-balances/check`), updating `sales_invoices_check1` (`000023`) for posted opening invoices without journal entries or voiding.
 
 ## Modules and tables
 

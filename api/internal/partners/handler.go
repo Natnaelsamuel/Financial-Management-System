@@ -34,7 +34,11 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	tenant := router.With(authenticate, requireTenantUser, companies.LoadMembership, companies.RequireUsableCompany)
 	members := tenant.With(companies.RequireRole(company.Admin, company.Finance))
 	memberWrites := members.With(auth.RequireCSRF)
-	adminWrites := tenant.With(companies.RequireRole(company.Admin), auth.RequireCSRF)
+	admins := tenant.With(companies.RequireRole(company.Admin))
+	adminWrites := admins.With(auth.RequireCSRF)
+
+	admins.Get("/api/v1/customers/opening-balances/check", h.checkCustomerOpeningBalances)
+	adminWrites.Post("/api/v1/customers/opening-balances/import", h.importCustomerOpeningBalances)
 
 	members.Get("/api/v1/customers", h.listCustomers)
 	members.Get("/api/v1/customers/{id}", h.getCustomer)

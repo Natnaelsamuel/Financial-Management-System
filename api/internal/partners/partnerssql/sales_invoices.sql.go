@@ -448,3 +448,78 @@ func (q *Queries) LockSalesInvoicesByIDs(ctx context.Context, companyID uuid.UUI
 	}
 	return items, rows.Err()
 }
+
+const getCustomerByCode = `-- name: GetCustomerByCode :one
+SELECT id, company_id, code, name, tin, vat_registration_number, contact_name, phone, email, address,
+       payment_terms_days, credit_limit::text AS credit_limit, is_withholding_agent, is_active, notes,
+       created_by, created_at, updated_at
+FROM partners.customers
+WHERE company_id = $1 AND code = $2
+`
+
+func (q *Queries) GetCustomerByCode(ctx context.Context, companyID uuid.UUID, code string) (CustomerRow, error) {
+	row := q.db.QueryRow(ctx, getCustomerByCode, companyID, code)
+	var i CustomerRow
+	err := row.Scan(
+		&i.ID, &i.CompanyID, &i.Code, &i.Name, &i.TIN, &i.VATRegistrationNumber, &i.ContactName,
+		&i.Phone, &i.Email, &i.Address, &i.PaymentTermsDays, &i.CreditLimit, &i.IsWithholdingAgent,
+		&i.IsActive, &i.Notes, &i.CreatedBy, &i.CreatedAt, &i.UpdatedAt,
+	)
+	return i, err
+}
+
+const hasOpeningInvoiceExternalNumber = `-- name: HasOpeningInvoiceExternalNumber :one
+SELECT EXISTS (
+    SELECT FROM partners.sales_invoices
+    WHERE company_id = $1 AND customer_id = $2 AND is_opening = true AND external_number = $3
+)
+`
+
+func (q *Queries) HasOpeningInvoiceExternalNumber(ctx context.Context, companyID, customerID uuid.UUID, externalNumber string) (bool, error) {
+	var exists bool
+	err := q.db.QueryRow(ctx, hasOpeningInvoiceExternalNumber, companyID, customerID, externalNumber).Scan(&exists)
+	return exists, err
+}
+
+const createOpeningSalesInvoice = `-- name: CreateOpeningSalesInvoice :one
+INSERT INTO partners.sales_invoices (
+    company_id, customer_id, invoice_number, number_seq, invoice_date, due_date,
+    status, is_opening, external_number, subtotal, vat_total, total, created_by, posted_by, posted_at
+) VALUES ($1, $2, $3, $4, $5, $6, 'posted', true, $7, $8, 0.00, $8, $9, $9, now())
+RETURNING id, company_id, customer_id, invoice_number, number_seq, invoice_date, due_date,
+          status, reference, notes, subtotal::text AS subtotal, vat_total::text AS vat_total,
+          total::text AS total, journal_entry_id, is_opening, external_number, version,
+          created_by, created_at, updated_at, posted_by, posted_at,
+          voided_by, voided_at, void_reason, void_entry_id, '0.00'::text AS amount_allocated
+`
+
+type CreateOpeningSalesInvoiceParams struct {
+	CompanyID      uuid.UUID
+	CustomerID     uuid.UUID
+	InvoiceNumber  string
+	NumberSeq      int64
+	InvoiceDate    pgtype.Date
+	DueDate        pgtype.Date
+	ExternalNumber string
+	Total          pgtype.Numeric
+	CreatedBy      uuid.UUID
+}
+
+func (q *Queries) CreateOpeningSalesInvoice(ctx context.Context, arg CreateOpeningSalesInvoiceParams) (SalesInvoiceRow, error) {
+	return scanSalesInvoice(q.db.QueryRow(ctx, createOpeningSalesInvoice,
+		arg.CompanyID, arg.CustomerID, arg.InvoiceNumber, arg.NumberSeq, arg.InvoiceDate,
+		arg.DueDate, arg.ExternalNumber, arg.Total, arg.CreatedBy,
+	).Scan)
+}
+
+const getOpeningInvoicesTotal = `-- name: GetOpeningInvoicesTotal :one
+SELECT COALESCE(sum(total), 0.00)::text AS total
+FROM partners.sales_invoices
+WHERE company_id = $1 AND is_opening = true AND status = 'posted'
+`
+
+func (q *Queries) GetOpeningInvoicesTotal(ctx context.Context, companyID uuid.UUID) (string, error) {
+	var total string
+	err := q.db.QueryRow(ctx, getOpeningInvoicesTotal, companyID).Scan(&total)
+	return total, err
+}

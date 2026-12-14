@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
@@ -360,9 +361,17 @@ func (c *client) send(ctx context.Context, method, path string, body any) *httpt
 	if body != nil {
 		_ = json.NewEncoder(&buf).Encode(body)
 	}
-	req := httptest.NewRequestWithContext(ctx, method, "https://example.test"+path, &buf)
+	contentType := ""
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		contentType = "application/json"
+	}
+	return c.sendBody(ctx, method, path, &buf, contentType)
+}
+
+func (c *client) sendBody(ctx context.Context, method, path string, body io.Reader, contentType string) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(ctx, method, "https://example.test"+path, body)
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
 	}
 	if method != "GET" && method != "HEAD" {
 		req.Header.Set("X-CSRF-Protection", "1")

@@ -49,6 +49,7 @@ type Accounting interface {
 	GetAccountInTx(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID) (accounting.Account, error)
 	GetAccountMappingInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, key string) (accounting.AccountMapping, error)
 	GetTaxRateInTx(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID) (accounting.TaxRate, error)
+	GetOpeningBalanceARAmountInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID) (string, bool, error)
 }
 
 type BalanceCalculator func(ctx context.Context, tx pgx.Tx, companyID, customerID uuid.UUID) (CustomerBalance, error)

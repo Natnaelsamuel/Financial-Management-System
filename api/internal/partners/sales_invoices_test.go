@@ -51,6 +51,8 @@ type invoiceResponse struct {
 	VATTotal        string                `json:"vat_total"`
 	Total           string                `json:"total"`
 	JournalEntryID  *uuid.UUID            `json:"journal_entry_id"`
+	IsOpening       bool                  `json:"is_opening"`
+	ExternalNumber  *string               `json:"external_number"`
 	VoidEntryID     *uuid.UUID            `json:"void_entry_id"`
 	VoidReason      *string               `json:"void_reason"`
 	Version         int32                 `json:"version"`

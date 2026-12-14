@@ -364,6 +364,38 @@ func (s *Service) GetTaxRateInTx(ctx context.Context, tx pgx.Tx, companyID, id u
 	return taxRateFrom(row), nil
 }
 
+// GetOpeningBalanceARAmountInTx returns the AR net amount in the company's posted non-reversed opening-balance entry.
+func (s *Service) GetOpeningBalanceARAmountInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID) (string, bool, error) {
+	mapping, err := accountingsql.New(tx).GetAccountMapping(ctx, accountingsql.GetAccountMappingParams{
+		CompanyID: companyID, Key: "accounts_receivable",
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "0.00", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	var entryID uuid.UUID
+	err = tx.QueryRow(ctx, `
+		SELECT id FROM accounting.journal_entries
+		WHERE company_id = $1 AND source_type = 'opening_balance' AND status = 'posted' AND reversed_by_entry_id IS NULL
+		LIMIT 1
+	`, companyID).Scan(&entryID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "0.00", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	var amount string
+	err = tx.QueryRow(ctx, `
+		SELECT COALESCE(sum(debit - credit), 0.00)::text
+		FROM accounting.journal_lines
+		WHERE company_id = $1 AND entry_id = $2 AND account_id = $3
+	`, companyID, entryID, mapping.AccountID).Scan(&amount)
+	return amount, true, err
+}
+
 func isValidMappingKey(key string) bool {
 	return key == "accounts_receivable" || key == "withholding_receivable"
 }
