@@ -149,3 +149,7 @@ Playwright creates and verifies one accounting owner during disposable stack set
 `partners.allocations` uses a deferred constraint trigger (`allocations_balance_guard`) to enforce that active allocations never exceed an invoice's `total` or a receipt's `total_settled`, alongside a delete guard permitting deletion only for `pending` draft allocations. Receipt posting and allocation lock `customer`, then target `sales_invoices` ordered by `id`, then `receipt`, then `number_sequences`.
 
 `force_withholding` is stored on `partners.receipts` (Admin-only) and audited, allowing withholding tax for non-agent customers only when an Admin creates/updates the receipt and posts it. Allocation reversal (`DELETE /allocations/{id}`) sets `status = 'reversed'` and `reversed_on` in UTC without deleting rows.
+
+## Credit notes
+
+`partners.credit_notes` enforces the cumulative linked-credit limit (`prior posted credit notes + new total <= original invoice total`) under customer and invoice row locks at posting as well as on draft saves. `allocations_balance_guard` is extended in `000022` to enforce active allocation totals against posted credit notes, and customer `unapplied_credits` and `IsTaxRateUsed` include posted/voided credit notes.

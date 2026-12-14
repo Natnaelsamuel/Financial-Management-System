@@ -127,8 +127,15 @@ ORDER BY id
 FOR UPDATE;
 
 -- name: IsTaxRateUsedOnPostedInvoice :one
-SELECT EXISTS (
-    SELECT FROM partners.sales_invoice_lines l
-    JOIN partners.sales_invoices i ON i.company_id = l.company_id AND i.id = l.invoice_id
-    WHERE l.company_id = $1 AND l.tax_rate_id = $2 AND i.status IN ('posted', 'void')
+SELECT (
+    EXISTS (
+        SELECT FROM partners.sales_invoice_lines l
+        JOIN partners.sales_invoices i ON i.company_id = l.company_id AND i.id = l.invoice_id
+        WHERE l.company_id = $1 AND l.tax_rate_id = $2 AND i.status IN ('posted', 'void')
+    )
+    OR EXISTS (
+        SELECT FROM partners.credit_note_lines l
+        JOIN partners.credit_notes cn ON cn.company_id = l.company_id AND cn.id = l.credit_note_id
+        WHERE l.company_id = $1 AND l.tax_rate_id = $2 AND cn.status IN ('posted', 'void')
+    )
 );

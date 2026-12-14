@@ -6,6 +6,7 @@ Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 S
 - Step 3.2 adds the `partners` module and `partners.customers` (`000019`, forced RLS), `C-000001` sequencing via `accounting.Service.NextNumber`, customer CRUD/search/filtering, duplicate TIN warnings, Admin-only deactivation/reactivation, and computed balance endpoint.
 - Step 3.3 adds `partners.sales_invoices` and `partners.sales_invoice_lines` (`000020`, forced RLS + immutability triggers), draft/post/void endpoints (`INV-000001`), half-up VAT rounding, `accounting.Poster` document/reversal support, credit-limit warnings, and wired VAT-usage & customer-balance checks.
 - Step 3.4 adds `partners.receipts` and `partners.allocations` (`000021`, forced RLS, immutability + deferred allocation-balance triggers), receipt draft/post/void (`RCT-000001`), withholding tax, post-posting allocations, non-destructive allocation reversal, and live invoice/customer allocation balances.
+- Step 3.5 adds `partners.credit_notes` and `partners.credit_note_lines` (`000022`, forced RLS + immutability triggers, extended `allocations_balance_guard`), credit-note draft/post/void (`CN-000001`), original-invoice over-credit limits, allocations, and credit-note unapplied credits & VAT-usage checks.
 
 ## Modules and tables
 

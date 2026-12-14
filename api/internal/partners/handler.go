@@ -61,6 +61,15 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	adminWrites.Post("/api/v1/receipts/{id}/void", h.voidReceipt)
 	memberWrites.Post("/api/v1/receipts/{id}/allocations", h.allocateReceipt)
 	memberWrites.Delete("/api/v1/allocations/{id}", h.reverseAllocation)
+
+	members.Get("/api/v1/credit-notes", h.listCreditNotes)
+	members.Get("/api/v1/credit-notes/{id}", h.getCreditNote)
+	memberWrites.Post("/api/v1/credit-notes", h.createCreditNote)
+	memberWrites.Put("/api/v1/credit-notes/{id}", h.updateCreditNote)
+	memberWrites.Delete("/api/v1/credit-notes/{id}", h.deleteCreditNote)
+	memberWrites.Post("/api/v1/credit-notes/{id}/post", h.postCreditNote)
+	adminWrites.Post("/api/v1/credit-notes/{id}/void", h.voidCreditNote)
+	memberWrites.Post("/api/v1/credit-notes/{id}/allocations", h.allocateCreditNote)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {

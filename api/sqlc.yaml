@@ -61,7 +61,7 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: [internal/partners/queries.sql, internal/partners/sales_invoices.sql, internal/partners/receipts.sql]
+    queries: [internal/partners/queries.sql, internal/partners/sales_invoices.sql, internal/partners/receipts.sql, internal/partners/credit_notes.sql]
     gen:
       go:
         package: partnerssql

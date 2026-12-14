@@ -432,9 +432,14 @@ SELECT
     (
         COALESCE((SELECT sum(r.total_settled) FROM partners.receipts r
                   WHERE r.company_id = $1 AND r.customer_id = $2 AND r.status = 'posted'), 0.00)
+        + COALESCE((SELECT sum(cn.total) FROM partners.credit_notes cn
+                    WHERE cn.company_id = $1 AND cn.customer_id = $2 AND cn.status = 'posted'), 0.00)
         - COALESCE((SELECT sum(a.amount) FROM partners.allocations a
-                    JOIN partners.receipts r ON r.company_id = a.company_id AND r.id = a.receipt_id
-                    WHERE a.company_id = $1 AND a.customer_id = $2 AND a.status = 'active' AND r.status = 'posted'), 0.00)
+                    WHERE a.company_id = $1 AND a.customer_id = $2 AND a.status = 'active'
+                      AND (
+                          EXISTS (SELECT FROM partners.receipts r WHERE r.company_id = a.company_id AND r.id = a.receipt_id AND r.status = 'posted')
+                          OR EXISTS (SELECT FROM partners.credit_notes cn WHERE cn.company_id = a.company_id AND cn.id = a.credit_note_id AND cn.status = 'posted')
+                      )), 0.00)
     )::text AS unapplied_credits
 `
 
