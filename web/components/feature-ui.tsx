@@ -213,12 +213,14 @@ export function Pagination({
   );
 }
 
+export type TableColumn = string | { label: string; align?: "left" | "right" };
+
 export function Table({
   columns,
   children,
   footer,
 }: {
-  columns: string[];
+  columns: TableColumn[];
   children: ReactNode;
   footer?: ReactNode;
 }) {
@@ -227,11 +229,22 @@ export function Table({
       <table className="w-full border-collapse text-left text-sm">
         <thead className="bg-muted/65 text-xs text-muted-foreground">
           <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col" className="px-4 py-3 font-semibold">
-                {column}
-              </th>
-            ))}
+            {columns.map((column) => {
+              const { label, align } =
+                typeof column === "string" ? { label: column } : column;
+              return (
+                <th
+                  key={label}
+                  scope="col"
+                  className={cn(
+                    "px-4 py-3 font-semibold",
+                    align === "right" && "text-right",
+                  )}
+                >
+                  {label}
+                </th>
+              );
+            })}
           </tr>
         </thead>
         <tbody className="divide-y divide-border [&_td]:px-4 [&_td]:py-3 [&_td]:align-middle">

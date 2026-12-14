@@ -249,7 +249,15 @@ function PreviewResults({ report }: { report: OpeningBalancePreview }) {
         </div>
       )}
       <div className="overflow-hidden rounded-lg border border-border">
-        <Table columns={["Line", "Account code", "Debit", "Credit", "Issues"]}>
+        <Table
+          columns={[
+            "Line",
+            "Account code",
+            { label: "Debit", align: "right" },
+            { label: "Credit", align: "right" },
+            "Issues",
+          ]}
+        >
           {report.rows.map((row) => (
             <tr key={row.line}>
               <td className="tabular-nums">{row.line}</td>

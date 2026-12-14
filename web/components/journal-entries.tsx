@@ -189,8 +189,8 @@ function JournalList({
                 "Date",
                 "Description",
                 "Status",
-                "Debit",
-                "Credit",
+                { label: "Debit", align: "right" },
+                { label: "Credit", align: "right" },
               ]}
             >
               {query.data.items.map((entry) => (
@@ -517,7 +517,15 @@ function JournalLines({
       </p>
     );
   return (
-    <Table columns={["Line", "Account", "Debit", "Credit", "Memo"]}>
+    <Table
+      columns={[
+        "Line",
+        "Account",
+        { label: "Debit", align: "right" },
+        { label: "Credit", align: "right" },
+        "Memo",
+      ]}
+    >
       {entry.lines.map((line) => (
         <tr key={line.id}>
           <td className="text-muted-foreground tabular-nums">

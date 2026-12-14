@@ -363,3 +363,267 @@ Codex should use these defaults and log any change in `docs/DECISIONS.md`. Take 
 | Batch numbering | `B-000001`, taken at creation, gaps allowed. |
 | Batch mode exemptions | Opening-balance entries and reversals post individually. |
 | Batches in later phases | Journal entries only now. Invoices and payments can join in Phase 3. |
+
+---
+
+# Phase 3: Customers and Sales (Receivables) (Steps 3.1 to 3.12)
+
+**Goal:** bill customers and collect money. A finance user can set up customers and tax rates, issue invoices, record receipts, issue credit notes, and see who owes what and for how long. Every document posts a journal entry automatically.
+
+**Done when:** every posted document creates a balanced journal entry, the accounts receivable balance in the ledger always equals the sum of customer balances, no allocation can exceed what is owed, and invoice, receipt, and credit note numbers have no gaps.
+
+Step numbers use the phase first (Step 3.1, 3.2, and so on). The rules for this phase are in `AGENTS.md`. Before each step, read `docs/STATUS.md` and `docs/DECISIONS.md`.
+
+## New module
+
+A new module `partners` (schema `partners`) holds customers now and vendors in Phase 4. It calls `accounting` only through exported interfaces: `Poster` (create and post an entry), a reverser for document entries, and an account lookup and validation interface. It calls `audit` for every change. It never writes accounting tables.
+
+## Roles for Phase 3
+
+| Action | Admin | Finance |
+|---|:---:|:---:|
+| View customers, documents, aging, statements, reconciliation | Yes | Yes |
+| Create and edit customers | Yes | Yes |
+| Deactivate or reactivate customers | Yes | No |
+| Create and edit draft invoices, receipts, credit notes | Yes | Yes |
+| Post documents and allocate receipts or credit notes | Yes | Yes |
+| Void a posted document | Yes | No |
+| Manage tax rates and account mappings | Yes | No |
+| Import customer opening balances | Yes | No |
+
+## Money rules for all documents
+
+- Line net = quantity times unit price, rounded half-up to 2 decimals.
+- Line VAT = line net times rate divided by 100, rounded half-up to 2 decimals.
+- Document totals are the sums of the rounded line values. The server is the source of truth for totals. The UI may preview them.
+- Quantity and unit price use `NUMERIC(18,4)`. All other amounts use `NUMERIC(18,2)` and travel as strings in JSON.
+- A document total must be above zero.
+
+## Step 3.1: Tax rates, account mappings, control accounts
+
+**Tables** (tenant tables: RLS in the same migration, isolation tests, unique `(company_id, id)`):
+- `accounting.tax_rates`: id, company_id, name, rate `NUMERIC(7,4)` (a percentage, 0 to 100), kind (`vat` or `withholding`), applies_to (`sales`, `purchases`, `both`), account_id (nullable; for VAT on sales it is the output VAT liability account), is_active, created_at, updated_at. Unique on (company_id, name). A rate of 0 means zero-rated.
+- `accounting.account_mappings`: company_id, key, account_id. Primary key on (company_id, key). Keys now: `accounts_receivable` (asset, postable) and `withholding_receivable` (asset, postable). Phase 4 adds the payable keys. The service validates the account type for each key.
+
+**Endpoints:** `GET /tax-rates`, `POST /tax-rates`, `PATCH /tax-rates/{id}`, `POST /tax-rates/{id}/deactivate`, `POST /tax-rates/defaults` (creates `VAT 15%` and `Zero-rated 0%`, without an account until the Admin sets one), `GET /account-mappings`, `PUT /account-mappings/{key}`.
+
+**Rules**
+- Admin writes, Finance reads.
+- A VAT rate used on a posted document cannot change its rate or account. Deactivate it and create a new one.
+- Withholding rates are stored now so the UI can suggest withholding on receipts. They are used for posting in Phase 4.
+- **Control accounts:** an account mapped as `accounts_receivable` refuses manual journal lines (error `control_account_manual_entry`). Only documents and opening-balance entries may post to it. Add the check inside the shared journal validation, based on the entry's `source_type`.
+- A mapped account cannot be deactivated, deleted, retyped, or made a header.
+- If the company has an account with subtype `accounts_receivable`, suggest it as the default mapping.
+- Add nullable `partner_id` (a plain UUID, no foreign key) to `accounting.journal_lines`. Only document posting fills it.
+- Extend the journal entry `source_type` values with `sales_invoice`, `receipt`, and `credit_note`. The manual reverse and copy endpoints must refuse entries whose source type is a document type (409 `managed_by_document`).
+
+**Tests:** CRUD and roles; mapping type validation; manual line on the AR account refused, opening-balance entry allowed; mapped account cannot be deactivated; used VAT rate locked; reverse and copy refused for document entries; RLS guard and isolation; audit rows.
+
+## Step 3.2: Customers
+
+**Table:** `partners.customers` (tenant table): id, company_id, code (auto, `C-000001` from `number_sequences` key `customer`), name, tin, vat_registration_number, contact_name, phone, email, address, payment_terms_days (default 0), credit_limit (nullable), is_withholding_agent (boolean, default false), is_active, notes, created_by, created_at, updated_at. Unique on (company_id, code). Name is required.
+
+**Endpoints:** `GET /customers` (search by name, code, TIN; filter active; paginated), `POST /customers`, `GET /customers/{id}`, `PATCH /customers/{id}`, `POST /customers/{id}/deactivate`, `POST /customers/{id}/reactivate`, `GET /customers/{id}/balance`.
+
+**Rules**
+- Customers are never deleted. An inactive customer cannot receive new documents but keeps its history.
+- A duplicate TIN within a company returns a warning in the response, not an error.
+- `balance` returns the invoices outstanding, the unapplied credits, and the net balance. It is computed from documents and allocations, never stored.
+- The credit limit is a warning only. Posting an invoice that exceeds it succeeds and returns the warning `credit_limit_exceeded`.
+
+**Tests:** CRUD, search, code sequencing, deactivation rules, balance computation (stubbed until documents exist), roles, isolation, audit rows.
+
+## Step 3.3: Sales invoices
+
+**Tables** (tenant tables, RLS and isolation tests):
+- `partners.sales_invoices`: id, company_id, customer_id, invoice_number (nullable until posted), number_seq, invoice_date, due_date, status (`draft`, `posted`, `void`), reference, notes, subtotal, vat_total, total, journal_entry_id (nullable), is_opening (boolean, default false), external_number (nullable), version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id. Composite foreign keys on `(company_id, customer_id)`.
+- `partners.sales_invoice_lines`: id, company_id, invoice_id, line_number, description, quantity, unit_price, line_net, account_id (a revenue account), tax_rate_id (nullable), vat_amount, line_total.
+
+**Endpoints:** `GET /sales-invoices` (filters: status, customer, date range, overdue, text; paginated), `POST /sales-invoices` (draft), `GET /sales-invoices/{id}`, `PUT /sales-invoices/{id}` (drafts only, needs `version`), `DELETE /sales-invoices/{id}` (drafts only), `POST /sales-invoices/{id}/post`, `POST /sales-invoices/{id}/void` (Admin, body: `reason`, optional `void_date`).
+
+**Posting** runs in one transaction:
+1. Lock the customer, then the invoice (`FOR UPDATE`). It must be a draft. The customer must be active.
+2. Validate: at least one line (at most 200), every line account active, postable, and of type revenue, every tax rate active and applying to sales with an account set when the rate is above zero, the `accounts_receivable` mapping present, and `invoice_date` in an open period.
+3. Recompute totals on the server.
+4. Take the next number `INV-000001` from `number_sequences` key `sales_invoice`.
+5. Post through `Poster` with `source_type = sales_invoice`. Debit accounts receivable for the total. Credit each revenue account for its net amount (aggregated by account). Credit each VAT account for its VAT (aggregated). Set `partner_id` on the AR line. The description names the invoice number and customer.
+6. Store `journal_entry_id`, status `posted`, posted_by, and posted_at. Write the audit record.
+
+**Void** (Admin only): requires status `posted`, no active allocations, and an open period for the void date (default today). Reverse the entry through the accounting reverser, set status `void`, and fill the void fields. The invoice number stays visible and is never reused. If the invoice has allocations, the user must issue a credit note or reverse the allocations first.
+
+**Rules**
+- Drafts are editable and deletable. Posted invoices are immutable. A mistake is corrected by void and re-issue, or by a credit note.
+- `due_date` defaults to `invoice_date` plus the customer's payment terms. It cannot be earlier than the invoice date.
+- Responses include `amount_allocated`, `balance_due`, and a derived `payment_status` (`unpaid`, `partially_paid`, `paid`, `overdue`). These are never stored.
+- Lock order for any transaction touching several rows: customer, then invoices ordered by id, then number sequences. Never the reverse.
+- Until Step 3.8 exists, posting mode is not enforced for documents.
+
+**Tests:** create, edit, delete drafts; totals and rounding with hand-calculated fixtures (multiple lines, multiple VAT rates, zero-rated); post produces the expected balanced entry; numbers gap-free under 20 concurrent posts; a failed post consumes no number; closed period, inactive customer, bad account, and missing mapping rejected; void creates a reversal and keeps the number; void refused with allocations; posted invoice cannot be edited; roles; isolation; audit rows.
+
+## Step 3.4: Receipts and allocation
+
+**Tables** (tenant tables):
+- `partners.receipts`: id, company_id, customer_id, receipt_number (nullable until posted), number_seq, receipt_date, account_id (cash or bank ledger account, an active postable asset), payment_method (`cash`, `bank_transfer`, `cheque`, `mobile_money`, `other`), reference, amount_received, withholding_amount (default 0), total_settled (amount received plus withholding, stored), status (`draft`, `posted`, `void`), journal_entry_id, notes, version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id.
+- `partners.allocations`: id, company_id, customer_id, invoice_id, receipt_id (nullable), credit_note_id (nullable), amount, status (`pending`, `active`, `reversed`), applied_on (date), reversed_on (nullable date), created_by, created_at. Exactly one of `receipt_id` and `credit_note_id` is set. Composite foreign keys on every reference.
+
+**Endpoints:** `GET /receipts`, `POST /receipts` (draft, may include proposed `allocations`), `GET /receipts/{id}`, `PUT /receipts/{id}` (drafts only), `DELETE /receipts/{id}` (drafts only), `POST /receipts/{id}/post`, `POST /receipts/{id}/void` (Admin), `POST /receipts/{id}/allocations` (body: `invoice_id`, `amount`; posted receipts with an unapplied balance), `DELETE /allocations/{id}` (reverses an active allocation).
+
+**Posting:** number `RCT-000001` (key `receipt`). Journal: debit the chosen cash or bank account for `amount_received`. Debit the `withholding_receivable` account for `withholding_amount` when it is above zero (the mapping must exist). Credit accounts receivable for `total_settled`, with `partner_id` set. Pending allocations become active with `applied_on = receipt_date`.
+
+**Rules**
+- An allocation must target a posted invoice of the same customer, and its amount cannot exceed the invoice's current balance due. The sum of a receipt's allocations cannot exceed `total_settled`. Lock the invoices in id order before checking.
+- The unallocated remainder of a receipt stays as an unapplied credit on the customer. The AR credit is already posted. Allocating later changes no journal entry.
+- Void (Admin only): refused unless... the receipt is posted. It reverses the entry and reverses all its allocations (`reversed_on` set), so the invoices become due again.
+- Reversing an allocation sets `status = reversed` and `reversed_on`. Allocations are never deleted.
+- `withholding_amount` is only allowed when the customer is a withholding agent, or when an Admin sets `force_withholding: true` (audited).
+- **Database backstop:** a deferred constraint trigger rejects any state where active allocations on an invoice exceed its total, or allocations on a receipt exceed its `total_settled`.
+- A receipt can be created for an inactive customer only by an Admin.
+
+**Tests:** post a receipt with full, partial, and no allocation; overpayment leaves unapplied credit; withholding posts to the right accounts; allocation exceeding the balance rejected; **concurrency:** two receipts allocating to the same invoice at once cannot over-allocate; void reverses allocations and re-opens invoices; reverse a single allocation; trigger backstop through raw SQL; numbering gap-free; roles; isolation; audit rows.
+
+## Step 3.5: Credit notes
+
+**Tables:** `partners.credit_notes` (same columns as invoices, plus `original_invoice_id` nullable and `reason` required, number `CN-000001`, key `credit_note`) and `partners.credit_note_lines` (same shape as invoice lines). Tenant tables, RLS, composite foreign keys. Credit note allocations use `partners.allocations`.
+
+**Endpoints:** the same set as invoices: `GET /credit-notes`, `POST /credit-notes`, `GET /credit-notes/{id}`, `PUT`, `DELETE` (drafts), `POST /credit-notes/{id}/post`, `POST /credit-notes/{id}/void` (Admin), plus `POST /credit-notes/{id}/allocations`.
+
+**Posting:** debit each revenue account for its net amount, debit each VAT account for its VAT, credit accounts receivable for the total with `partner_id` set. The source type is `credit_note`.
+
+**Rules**
+- A credit note linked to an invoice cannot, together with earlier credit notes for it, exceed that invoice's total.
+- Allocation works as for receipts. Pending allocations (for example to the original invoice) become active at posting. The sum cannot exceed the credit note total, and an invoice's balance due cannot go below zero.
+- The unallocated remainder is an unapplied credit on the customer.
+- Void (Admin only) needs no active allocations and reverses the entry.
+- Refunding cash to a customer is out of scope. Record it as a manual journal entry for now. Refunds need the Phase 4 payments machinery.
+
+**Tests:** post, allocate, partial and over-credit limits, void rules, VAT correctness on credits, numbering, roles, isolation, audit rows.
+
+## Step 3.6: Customer opening balances
+
+**Endpoints:** `POST /customers/opening-balances/import` (CSV with `customer_code,external_number,invoice_date,due_date,amount`, supports `?dry_run=true`), `GET /customers/opening-balances/check`.
+
+**Rules**
+- Admin only.
+- Each row creates a posted invoice with `is_opening = true`, the given `external_number`, a single total and no lines, and **no journal entry**. The company's opening-balance journal entry (Step 2.7) already holds the AR total.
+- Dates must be on or before the opening date. Only positive amounts are accepted. Customers' opening credits are out of scope. Record them as a credit note dated after cut-over.
+- The dry run reports per-row errors (unknown customer, bad date, bad amount, duplicate external number for the same customer) and the total, and saves nothing.
+- `check` compares the sum of opening invoices with the AR amount in the posted opening-balance entry and shows the difference. A difference is a warning, not an error. The reconciliation report in Step 3.7 will show it as well.
+- Opening invoices are included in aging, statements, allocation, and receipts like normal invoices. They cannot be voided.
+
+**Tests:** dry run saves nothing; import creates the invoices; row errors; duplicate rows; check matches and mismatches; receipts can be allocated to opening invoices; roles; isolation; audit rows.
+
+## Step 3.7: Aging, statements, and reconciliation
+
+**Endpoints**
+- `GET /reports/receivables-aging?as_of=&customer_id=&basis=`: one row per customer with buckets Not yet due, 1 to 30, 31 to 60, 61 to 90, and over 90 days overdue, the balance due, unapplied credits, and net balance, plus grand totals. `basis` is `due_date` (default) or `invoice_date`.
+- `GET /customers/{id}/statement?from=&to=`: opening balance, then invoices, receipts, and credit notes in date order with a running balance, then the closing balance.
+- `GET /reports/receivables-reconciliation?as_of=`: the accounts receivable balance from the ledger, the total of customer balances, the difference, and the same figures per customer using `journal_lines.partner_id`. A `reconciled` flag is true when the difference is zero.
+
+**Rules**
+- Historical results must be correct. An invoice counts if `invoice_date` is on or before `as_of` and it was not voided on or before `as_of`. An allocation counts if `applied_on` is on or before `as_of` and it was not reversed on or before `as_of`.
+- Unapplied credits are shown in their own column and are not netted into the age buckets.
+- Draft documents are excluded.
+- Opening invoices are included.
+- Finance and Admin can read all three.
+
+**Tests:** hand-calculated fixtures for every bucket boundary; as-of dates before and after receipts, voids, and allocation reversals; statement running balance; reconciliation equals zero after any sequence of invoices, receipts, credits, and voids; reconciliation shows a difference when opening invoices do not match; isolation.
+
+## Step 3.8: Posting mode and batches for documents
+
+Depends on Step 2.3b. Before starting, read `docs/STATUS.md` and `docs/DECISIONS.md` to see how batches were actually built, and adapt this step to that design. Record the adaptation in `docs/DECISIONS.md`.
+
+**Tasks**
+- Add a small registry in `accounting`: a batch item type provides `Preview` (the journal lines it would create), `Validate`, and `Post`. `partners` registers `sales_invoice`, `receipt`, and `credit_note`. Journal entries are an item type too.
+- Add nullable `batch_id` (composite foreign key on `(company_id, batch_id)`) to the three document tables.
+- In batch mode, `post` on a document is refused with 409 `batch_mode_requires_batch`. In real-time mode, documents keep posting individually, and the create form offers Save and post.
+- The batch endpoints list items of all types. `POST /journal-batches/{id}/entries` is generalized, or a sibling `POST /journal-batches/{id}/items` takes `{item_type, item_id}`.
+- Batch posting validates every item of every type, collecting all failures. It then posts items ordered by `(created_at, id)` in one transaction, all-or-nothing, as in Step 2.3b. Document numbers and entry numbers are all gap-free.
+- The control total compares against the sum of the debit totals of the journal entries the items will create.
+- The second-poster setting applies.
+- Voids always post immediately in both modes.
+
+**Tests:** batch with mixed items posts in order; one invalid document blocks the whole batch and consumes no numbers; batch mode refuses single posting; real-time unaffected; control total with documents; concurrency on one batch; roles; isolation; audit rows.
+
+## Step 3.9: PDF output
+
+**Endpoints:** `GET /sales-invoices/{id}/pdf`, `GET /credit-notes/{id}/pdf`, `GET /receipts/{id}/pdf`, `GET /customers/{id}/statement/pdf?from=&to=`.
+
+**Rules**
+- Generate PDFs on the server with a pure-Go library (record the choice in `docs/DECISIONS.md`). Do not add a headless browser.
+- An invoice shows the company name, TIN, and address; the customer name, TIN, and address; invoice number, date, and due date; lines with quantity, price, net, VAT, and total; a VAT summary by rate; the grand total; and the notes. Draft documents carry a DRAFT watermark and void documents a VOID watermark.
+- Latin text only for now. Amharic fonts are out of scope.
+- The layout is a generic template. Required tax-authority formats (fiscal machine or e-invoice) are not built. Record that in `docs/DECISIONS.md`.
+- Finance and Admin can download. The response sets a safe filename such as `INV-000012.pdf`.
+
+**Tests:** the PDF is generated and non-empty for each type; watermark for draft and void; filename; roles; cross-tenant access denied; text extraction check for the number and total.
+
+## Step 3.10: Frontend, customers, tax settings, invoices
+
+- Settings pages (Admin): tax rates with the defaults button, and account mappings with a clear explanation of each key.
+- Customers: list with search and an active filter, create and edit form, a detail page with balance, tabs for invoices, receipts, credit notes, and statement, and deactivate or reactivate for Admin.
+- Invoice form: customer picker (active customers only), invoice and due dates (due date follows the customer's terms), a line grid with description, quantity, unit price, a revenue account picker, and a tax rate select, live totals as a preview, and Save draft, Save and post (real-time mode), or Add to batch (batch mode).
+- Invoice list with filters for status, customer, date range, and overdue, and payment status badges.
+- Invoice detail: lines, totals, the linked journal entry, allocations, PDF download, and Post, Void (Admin, reason dialog), Copy as draft, and Delete draft actions that depend on role and state. Void invoices are clearly marked.
+- Show credit-limit warnings after posting.
+
+**Tests:** Playwright flow covering set up a mapping and rates, create a customer, create and post an invoice, download the PDF, void it as Admin, and confirm Finance cannot see Void.
+
+## Step 3.11: Frontend, receipts, credit notes, opening balances, reports
+
+- Receipt form: customer, date, bank or cash account, method, reference, amount received, withholding amount (suggested from withholding rates when the customer is a withholding agent), and an allocation grid listing the customer's open invoices with a Allocate oldest first button. It shows the unapplied remainder clearly.
+- Apply an unapplied receipt or credit note later from its detail page, and reverse an allocation.
+- Credit note form, built like the invoice form, with an optional original invoice and auto-suggested allocation.
+- Receipts and credit notes lists and detail pages with PDF, Post, and Void.
+- Opening balances wizard: upload CSV, review the dry-run table, import, and view the check against the ledger.
+- Receivables aging report with bucket table, a toggle for the aging basis, drill-down to a customer's open items, and CSV export.
+- Customer statement page with a date range and PDF download.
+- Reconciliation panel: ledger AR balance, customer total, difference, and a per-customer table of differences.
+- Batch screens now list documents of all types (when Step 3.8 is done).
+
+**Tests:** Playwright flow covering import opening invoices, post a receipt that allocates part of an invoice, view the aging report, view the statement, and check that the reconciliation shows zero.
+
+## Step 3.12: Hardening and demo data
+
+- Invariant test: generate random sequences of invoices, receipts (with withholding and overpayments), credit notes, allocations, reversals of allocations, and voids. After every operation assert that the AR balance in the ledger equals the sum of customer balances, that no invoice has a negative balance due, and that the trial balance still balances.
+- Concurrency suite: simultaneous allocations on the same invoice, simultaneous posts in the same company, and a batch post running alongside single posts. There must be no deadlocks, no over-allocation, and no gaps in any number series.
+- Performance: seed about 20,000 invoices and 20,000 allocations across two companies. Aging, statements, and reconciliation should each take under one second. Add indexes if needed and record the query plans in `docs/DECISIONS.md`.
+- Extend the route inventory test so every new route has role and cross-tenant tests.
+- Update the OpenAPI file. Extend `make seed` with customers, tax rates, mappings, and sample documents for two companies.
+- Update `docs/STATUS.md` and the README.
+
+## Phase 3 acceptance checklist
+
+- [ ] A finance user can create customers, invoices, receipts, and credit notes, and post and allocate them. An Admin can void them.
+- [ ] Every posted document creates a balanced journal entry, and document entries cannot be reversed or edited directly.
+- [ ] Manual journal lines on the accounts receivable account are refused.
+- [ ] The AR balance in the ledger equals the sum of customer balances after any sequence of operations, proven by the invariant test.
+- [ ] No allocation can exceed what is owed, even under concurrency, and the database backstop holds.
+- [ ] Invoice, receipt, and credit note numbers are gap-free, and voided numbers stay visible.
+- [ ] Aging and statements are correct for historical dates.
+- [ ] Customer opening balances can be imported and checked against the opening journal entry.
+- [ ] PDFs download for invoices, credit notes, receipts, and statements.
+- [ ] Real-time and batch posting modes both work for documents.
+- [ ] Every new action is audited, and every new table has RLS and an isolation test.
+
+## Phase 3 decisions with defaults
+
+Use these defaults and log any change in `docs/DECISIONS.md`. Take the starred items to the finance specialist before building the step they affect.
+
+| Decision | Default |
+|---|---|
+| VAT | Standard rate 15% plus a zero-rated option. The Admin enters rates and accounts. * |
+| Withholding by customers | Recorded on the receipt as an amount, posted to a withholding receivable account. * |
+| Withholding rates | Not preloaded. The Admin enters them. * |
+| Rounding | Half-up to 2 decimals, per line. * |
+| Invoice numbering | One continuous sequence per company, `INV-000001`. * |
+| Receipt and credit note numbering | `RCT-000001` and `CN-000001`, one sequence each. * |
+| Aging basis | Days overdue from the due date. Invoice date is available as an option. * |
+| Aging buckets | Not due, 1 to 30, 31 to 60, 61 to 90, over 90. * |
+| Credit limit | Warning only. |
+| Overpayments | Stay as unapplied credit on the customer. Refunds are manual journal entries for now. |
+| Void | Admin only, only when no active allocations exist. The number stays visible. |
+| Invoice revenue accounts | Revenue-type accounts only. * |
+| Opening customer balances | Open invoices only, no journal entry. Opening credits are out of scope. |
+| Tax-authority invoice format | Not built. Generic PDF template. * |
+| Currency | Base currency only. |
+| Attachments on documents | Not in Phase 3. |

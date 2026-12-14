@@ -1,79 +1,50 @@
 # Project status
 
-## Phase 2
+Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 Steps 2.1–2.9 (core ledger) are implemented across the Go API (`api/`), PostgreSQL 16 migrations (`000001`–`000017`), Next.js app (`web/`), and `api/openapi.yaml`. Only Step 2.10 hardening/demo items remain.
+- `TestLedgerAndTrialBalanceProperties` verifies trial balance and account line-sum invariants across random posted entries and reversals.
 
-- Step 2.1 adds tenant-scoped fiscal years and periods with forced RLS and database overlap constraints.
-- Company admins create consecutive fiscal years using Gregorian months or custom periods. Admins and finance members can list fiscal years and periods and read year details.
-- Creation records a year audit entry and one entry per period in the same transaction. Integration tests cover calendar rules, roles, isolation, concurrency, and rollback.
-- Step 2.2 adds tenant-scoped journal entries and lines with forced RLS, same-company foreign keys, and exact decimal amounts.
-- Company admins and finance members can list and filter entries, read details, and create, replace, or delete any company draft. Replacements check the current version.
-- Draft writes record the full header and lines in the same transaction. Account lifecycle rules now check journal usage in PostgreSQL.
-- Step 2.3 lets admins and finance members post balanced drafts to open fiscal periods through `accounting.Poster`.
-- Posting assigns a gap-free company journal number, records the actor and totals, and rolls back the number if the transaction fails.
-- PostgreSQL enforces posted balances and immutability. Integration tests cover concurrent and duplicate posts, rollback, role checks, and tenant isolation.
-- Step 2.3b adds audited posting-mode settings and tenant-scoped journal batches. Real-time creation posts by default, and `save_as_draft` keeps the entry editable.
-- Admins and finance members can manage batches, review validation issues and totals, and post a batch atomically with consecutive journal numbers.
-- Company admins can require a different member to post a batch. Open batches block the switch back to real-time mode.
-- Step 2.4 lets admins post a linked reversal in either posting mode, records the reversal reason, and protects against duplicate reversals.
-- Admins and finance members can copy an entry into a new draft. Tests cover net-zero balances, closed periods, tenant access, and audit rollback.
-- Step 2.5 adds audited fiscal closing and reopening for admins. Drafts block period closing, and the error lists the draft and batch IDs.
-- All periods must close before their year can close. Reopening requires a reason, and the year must be reopened before any of its periods.
-- Step 2.6 adds the account ledger and trial balance API endpoints for admins and finance members.
-- Both reports use posted lines across fiscal years and return company-wide draft and open batch counts. The ledger carries running balances across pages, and the trial balance offers header rollups.
-- Integration tests cover the four-entry example, reversals, pagination, validation, roles, and tenant isolation.
-- Step 2.7 lets company admins preview opening-balance CSVs and import them as one audited journal draft dated in an open fiscal period.
-- The current entry can post individually in either mode. Deleting its draft or reversing its posting allows a replacement.
-- Integration tests cover row errors, decimal totals, concurrent imports, audit rollback, roles, and tenant isolation.
-- Step 2.8 adds fiscal-year and period views with monthly or custom year creation for admins.
-- Journal screens include filters, a keyboard-friendly line editor, exact live totals, draft conflict recovery, reversal links, and entry audit history.
-- Company admins can set the posting mode and second-poster rule. Batch screens support draft selection, control totals, and linked posting failures.
-- Playwright covers the fiscal setup and posting flow, reversal permissions, batch validation, and draft reload after a version conflict.
-- Step 2.9 adds account ledgers with date filters and journal links, plus a filterable trial balance with header rollups and CSV export.
-- Both reports link to unposted drafts and open batches when the company uses batch posting.
-- Admins can preview opening-balance CSVs and review the imported draft before posting. Fiscal closing and reopening are available with links to any blocking drafts and batches.
-- Playwright covers import through posting and reporting, closed-period rejection, closing blockers, reopening, and finance access.
-- Browser feedback confirms draft and batch deletion, distinguishes incorrect sign-in details from expired sessions, and displays errors without request IDs.
-- Playwright provisions one verified accounting owner per test stack and creates a separate company for each case, keeping parallel fixtures within the signup limit.
+## Modules and tables
 
-## Phase 1 (Steps 0–12)
+- `platform`: config, `db.Pool.WithTx` (`app.company_id`, `app.user_id`, request ID), SMTP, JSON errors, `/healthz`, `/readyz`, Swagger; migrations `000001`–`000002` and `000011` enable `citext`, `pgcrypto`, `btree_gist`, and module schemas.
+- `auth`: `auth.users`, `auth.refresh_tokens`, `auth.email_tokens`; verified signup, password reset, Argon2id, SHA-256 token hashes, JWT cookies, CSRF (`X-CSRF-Protection`), rate limits, lockout.
+- `company` & `cmd/create-platform-admin`: `company.companies` (including `posting_mode`, `batch_requires_second_poster`, `guard_posting_mode` trigger), `company.memberships` (`admin`, `finance`), `company.invitations`; registration, switching, setup gating, 7-day invites, platform review.
+- `audit`: `audit.audit_logs` (append-only trigger, forced tenant RLS, nullable `company_id` for global auth, `actor_is_platform` flag, allowlisted snapshots, `finance_can_view_all_activity`).
+- `accounting`: `accounting.accounts`, `account_templates`, `account_template_lines`, `fiscal_years`, `fiscal_periods`, `journal_entries`, `journal_lines`, `number_sequences` (`journal` `JE-000001`, `batch` `B-000001`), `journal_batches`. Enforces posted immutability, balance, open-period lock, batch guards, unique reversals, and one non-reversed opening balance via DB triggers/indexes; exports `Poster` and internal `batchItem` interface.
+- `web/`: Next.js App Router proxy to `/api/v1`, auth, workspace, setup, team, COA/templates/CSV, audit diffs, platform queue, fiscal years/periods, journal editor/detail/reversals/copies, posting settings/batches, account ledger, trial balance (+ CSV export), opening-balance wizard, fiscal close/reopen, and Playwright specs (`auth`, `workspace`, `accounting`, `period-end`).
 
-Phase 1 delivered company registration and approval, user access, company setup, audit history, and a chart of accounts. The changes run from the repository foundation (`67f2676`) through database-backed draft templates and CSV export (`bb4a914`).
+## HTTP endpoints
 
-### Modules and tables
+Paths under `/api/v1` unless noted; documented in [openapi.yaml](../api/openapi.yaml).
 
-- `platform` provides configuration, pgx transactions, SMTP, request IDs, structured logs, JSON errors, health checks, and Swagger. Migrations `000001`–`000010` define the PostgreSQL 16 schema and enable `citext` and `pgcrypto`.
-- `auth` owns `auth.users`, `auth.refresh_tokens`, and `auth.email_tokens`. It supports verified signup, password recovery, rotating refresh tokens, and JWT access cookies. It uses Argon2id password hashing, SHA-256 token hashes, CSRF checks, rate limits, and login lockout.
-- `company` owns `company.companies`, `company.memberships`, and `company.invitations`. It handles registration, company switching, profile and accounting settings, seven-day email invitations, and `admin` and `finance` memberships. Admins can change roles or disable members while keeping at least one active admin. Protected operations check live membership, role, and company status.
-- Platform staff use `cmd/create-platform-admin` to create or promote admins. They can review registrations, approve or reject with email notification, suspend and reactivate companies, and read cross-company audit history.
-- `audit` owns `audit.audit_logs`. Changes are recorded in the same transaction with actor, time, action, entity, request metadata, and allowlisted before and after values. A database trigger enforces append-only history. Company admins see all company activity. Finance members see their own unless `finance_can_view_all_activity` is enabled.
-- `accounting` owns `accounting.accounts`, `accounting.account_templates`, and `accounting.account_template_lines`. Accounts have tenant-unique codes, derived normal balances, same-company parents, flat and tree views, and lifecycle controls. Admins can apply draft `service` and `trading` templates to an empty chart, preview row errors and warnings for UTF-8 CSV imports up to 2 MiB, and commit the batch if every row passes. Admins and finance members can export CSV, including inactive accounts.
-- `web/` provides a themed Next.js workspace with a same-origin Go API proxy, authentication, company switching, setup, chart maintenance, team management, audit filters and diffs, and platform review. Playwright covers authentication and the registration-to-setup workflow. Go integration tests use PostgreSQL via Testcontainers.
+- **Ops**: `GET /healthz`, `/readyz`, `/openapi.yaml`, `/swagger`, `/swagger/`.
+- **Auth**: `GET /auth/me`; `POST /auth/{signup,login,logout,refresh,verify-email,forgot-password,reset-password}`.
+- **Tenancy, team, audit**: `POST /companies`, `GET /me/companies`, `POST /me/active-company`, `GET`/`PATCH /company`, `GET /company/setup-status`, `GET /company/users`, `PATCH /company/users/{id}`, `GET`/`POST /company/invitations`, `DELETE /company/invitations/{id}`, `POST /invitations/{token}/accept`, `GET /audit-logs`.
+- **Platform**: `GET /platform/companies`, `GET /platform/companies/{id}`, `POST /platform/companies/{id}/{approve,reject,suspend,reactivate}`, `GET /platform/audit-logs`.
+- **Accounts**: `GET`/`POST /accounts`, `GET`/`PATCH`/`DELETE /accounts/{id}`, `POST /accounts/{id}/{deactivate,reactivate}`, `GET /account-templates`, `POST /accounts/apply-template`, `POST /accounts/import` (`?dry_run=true`), `GET /accounts/export` (deprecated `/account-templates/{key}/apply`, `/accounts/import/preview`).
+- **Fiscal & opening balances**: `GET`/`POST /fiscal-years`, `GET /fiscal-years/{id}`, `GET /fiscal-periods`, `POST /fiscal-{years,periods}/{id}/{close,reopen}`, `GET /opening-balances`, `POST /opening-balances/import` (`?dry_run=true`).
+- **Journals, batches & reports**: `GET`/`POST /journal-entries`, `GET`/`PUT`/`DELETE /journal-entries/{id}`, `POST /journal-entries/{id}/{post,reverse,copy}`, `GET`/`POST /journal-batches`, `GET`/`PATCH`/`DELETE /journal-batches/{id}`, `POST /journal-batches/{id}/entries`, `DELETE /journal-batches/{id}/entries/{entry_id}`, `POST /journal-batches/{id}/post`, `GET /accounts/{id}/ledger`, `GET /reports/trial-balance`.
 
-### HTTP endpoints
+## Make targets
 
-Business paths are relative to `/api/v1`. See the [OpenAPI spec](../api/openapi.yaml).
+- `up` / `down`: Docker Compose stack (PostgreSQL 16, Mailpit, API, Next.js); `up` runs migrations first.
+- `migrate` / `migrate-version`: apply pending `fin_owner` migrations and inspect version/dirty state.
+- `test`, `lint`, `build`: run Go + Playwright suites, `golangci-lint` + ESLint 9 + Prettier, and app builds.
+- `seed`: still a Step 0 no-op placeholder; `000010` provides starter account templates.
 
-- Operational routes are `GET /healthz`, `GET /readyz`, `GET /openapi.yaml`, `GET /swagger`, and `GET /swagger/`.
-- Auth uses `GET /auth/me` and `POST` to `/auth/signup`, `/auth/login`, `/auth/logout`, `/auth/refresh`, `/auth/verify-email`, `/auth/forgot-password`, and `/auth/reset-password`.
-- Tenancy uses `POST /companies`, `GET /me/companies`, `POST /me/active-company`, `GET` and `PATCH` on `/company`, and `GET /company/setup-status`.
-- Team management uses `GET /company/users`, `PATCH /company/users/{id}`, `GET` and `POST` on `/company/invitations`, `DELETE /company/invitations/{id}`, and `POST /invitations/{token}/accept`.
-- Company audit uses `GET /audit-logs` with filters and pagination.
-- Accounts use `GET` and `POST` on `/accounts`, `GET`, `PATCH`, and `DELETE` on `/accounts/{id}`, and `POST` to `/accounts/{id}/deactivate` and `/accounts/{id}/reactivate`.
-- Templates and CSV use `GET /account-templates`, `POST /accounts/apply-template`, `POST /accounts/import` (with `?dry_run=true` for preview), and `GET /accounts/export`. Deprecated paths are `POST /account-templates/{key}/apply` and `POST /accounts/import/preview`.
-- Platform staff use `GET /platform/companies`, `GET /platform/companies/{id}`, and `GET /platform/audit-logs`. They can `POST` to `/platform/companies/{id}/approve`, `/platform/companies/{id}/reject`, `/platform/companies/{id}/suspend`, and `/platform/companies/{id}/reactivate`.
+## Key decisions
 
-### Make targets
+See [DECISIONS.md](DECISIONS.md) for full rationale.
 
-- `make up` starts PostgreSQL 16 and Mailpit and builds and starts the Go API and Next.js app with Docker Compose. It applies pending migrations before the API starts. `make down` stops the stack and keeps the database volume.
-- `make migrate` applies pending migrations. `make migrate-version` shows the migration version and dirty flag.
-- `make test` runs Go and Playwright tests. `make lint` runs golangci-lint, ESLint, and Prettier checks. `make build` builds both apps. GitHub Actions runs checks and exercises the Compose stack.
-- `make seed` is a placeholder. Migration `000010` supplies the draft templates.
+- **Roles & RLS**: `fin_owner` owns schemas and runs forward-only `.up.sql` migrations; `fin_app` runs the API without `BYPASSRLS`. Tenant tables use `public.enable_company_rls` and `NULLIF(current_setting(...), '')::uuid`. Platform actions require `is_platform_admin` with empty tenant scope (CLI uses `fin_owner`, `platform_cli`).
+- **Fiscal calendar & closing**: Gregorian inclusive dates (13-month cap; `custom` covers Ethiopian 13-period calendars) with `btree_gist` exclusion constraints; closing periods blocks on dated drafts/open batches (`draft_ids`, `batch_ids`), years close after all periods, reopening requires a reason and open parent year.
+- **Posting & immutability**: `NUMERIC(18,2)` serialized as strings; `accounting.Poster.Post` posts via savepoint inside caller tx under company lock, assigning gap-free `JE-` numbers with zero-consumption rollback and DB immutability/balance/period triggers.
+- **Posting mode & batches**: `realtime` default (`POST /journal-entries` posts immediately unless `save_as_draft: true`); `batch` mode saves manual entries as drafts and blocks individual posting (`opening_balance` and `reversal` exempt). Batches (`B-`) validate all entries before allocating consecutive `JE-` numbers, enforce optional `control_total` and `batch_requires_second_poster`, and block switching back to `realtime` while open batches exist.
+- **Reversals, opening balances & reports**: Admin-only reversals post immediately; copies create manual drafts. One non-reversed `opening_balance` entry per company via CSV preview/draft import. Ledger and trial balance read repeatable-read snapshots across years without closing entries, include draft/open-batch warning counts, and support header rollups.
 
-### Decisions already recorded
+## Not implemented from Phase 2 (`PLAN.md`)
 
-- PostgreSQL bootstraps both roles before migration. `fin_owner` owns the module schemas and runs numbered, forward-only `.up.sql` migrations. `fin_app` runs the API with schema usage and explicit grants.
-- `platform/db.Pool.WithTx` carries request IDs and sets `app.company_id` and `app.user_id` transaction-locally. RLS policies handle empty settings with `NULLIF(current_setting(..., true), '')` before UUID casts.
-- The company row's `id` is its tenant key. Memberships allow company discovery, registration creates the company and founding admin under a server-generated scope, and a signed access token selects the company. `public.enable_company_rls` enables and forces tenant policies. The company and membership policy follow-up is in `622797c`.
-- Company audit rows use forced RLS in tenant scope. Global auth events, including company switches, retain a null `company_id`.
-- Platform access requires an active, verified platform admin, a transaction-local flag, and empty tenant scope. Guarded functions handle company status changes. The CLI connects as `fin_owner` and records the affected user's ID with source `platform_cli`. HTTP actions record the staff user as actor.
-- ESLint is pinned to major version 9 for Next.js plugin peer compatibility. See [DECISIONS.md](DECISIONS.md).
+From Step 2.10 (OpenAPI and the property-style test are implemented):
+- ~200,000-line performance benchmark across two companies (<1s target) and query plans in `DECISIONS.md`.
+- Automated route inventory test verifying role and cross-tenant coverage for every route.
+- `make seed` demo data (fiscal year, template chart, sample entries for two companies).
+- Ledger section in `README.md`.

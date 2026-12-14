@@ -236,9 +236,9 @@ function LedgerReport({ companyId, id }: { companyId: string; id: string }) {
                     "Entry",
                     "Description",
                     "Memo",
-                    "Debit",
-                    "Credit",
-                    "Running balance",
+                    { label: "Debit", align: "right" },
+                    { label: "Credit", align: "right" },
+                    { label: "Running balance", align: "right" },
                   ]}
                 >
                   {ledger.data.items.map((line) => (
@@ -392,7 +392,10 @@ function TrialBalanceReport({ companyId }: { companyId: string }) {
               <Table
                 columns={[
                   "Account",
-                  ...balanceColumns.map(([, label]) => label),
+                  ...balanceColumns.map(([, label]) => ({
+                    label,
+                    align: "right" as const,
+                  })),
                 ]}
                 footer={
                   <tr className="font-semibold">

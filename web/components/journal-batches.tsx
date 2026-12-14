@@ -114,7 +114,14 @@ function BatchList({
       ) : (
         <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
           {query.data.items.length ? (
-            <Table columns={["Batch", "Name", "Status", "Control total"]}>
+            <Table
+              columns={[
+                "Batch",
+                "Name",
+                "Status",
+                { label: "Control total", align: "right" },
+              ]}
+            >
               {query.data.items.map((batch) => (
                 <tr key={batch.id} className="hover:bg-muted/40">
                   <td className="whitespace-nowrap">{batch.batch_number}</td>
@@ -129,7 +136,7 @@ function BatchList({
                   <td>
                     <AccountingBadge status={batch.status} />
                   </td>
-                  <td className="tabular-nums">
+                  <td className="text-right tabular-nums">
                     {batch.control_total ?? text.none}
                   </td>
                 </tr>
@@ -541,8 +548,8 @@ function BatchDetails({
                 "Entry",
                 "Date",
                 "Status",
-                "Debit",
-                "Credit",
+                { label: "Debit", align: "right" },
+                { label: "Credit", align: "right" },
                 "Posting issues",
                 ...(open ? ["Actions"] : []),
               ]}
