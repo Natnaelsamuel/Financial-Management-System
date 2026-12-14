@@ -373,7 +373,7 @@ func (s *Service) PostReceipt(ctx context.Context, identity auth.Identity, id uu
 		receivedCents := parseCentsString(rct.AmountReceived)
 		whtCents := parseCentsString(rct.WithholdingAmount)
 		settledCents := parseCentsString(rct.TotalSettled)
-		if whtCents > 0 && !cust.IsWithholdingAgent && !(rct.ForceWithholding && role == company.Admin) {
+		if !canApplyWithholding(whtCents, cust.IsWithholdingAgent, rct.ForceWithholding, role) {
 			return problem("forbidden", "Withholding tax requires a withholding agent customer or admin override")
 		}
 
@@ -720,7 +720,7 @@ func (s *Service) prepareReceiptDraft(ctx context.Context, tx pgx.Tx, q *partner
 	if input.ForceWithholding && role != company.Admin {
 		return preparedReceipt{}, problem("forbidden", "Only company admins can override withholding tax rules")
 	}
-	if whtCents > 0 && !cust.IsWithholdingAgent && !(input.ForceWithholding && role == company.Admin) {
+	if !canApplyWithholding(whtCents, cust.IsWithholdingAgent, input.ForceWithholding, role) {
 		return preparedReceipt{}, problem("forbidden", "Withholding tax is only allowed for withholding agent customers")
 	}
 
@@ -817,6 +817,13 @@ func lockAndCheckInvoicesForAllocations(ctx context.Context, q *partnerssql.Quer
 		}
 	}
 	return nil
+}
+
+func canApplyWithholding(whtCents int64, isAgent, force bool, role string) bool {
+	if whtCents <= 0 || isAgent {
+		return true
+	}
+	return force && role == company.Admin
 }
 
 func (s *Service) validateCashOrBankAccount(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID) error {
