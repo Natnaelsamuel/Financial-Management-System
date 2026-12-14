@@ -396,6 +396,102 @@ func (s *Service) GetOpeningBalanceARAmountInTx(ctx context.Context, tx pgx.Tx, 
 	return amount, true, err
 }
 
+type ARReconciliation struct {
+	HasMapping      bool
+	LedgerARBalance string
+	UnattributedAR  string
+	PartnerBalances map[uuid.UUID]string
+}
+
+// GetEntryDatesInTx returns entry_date keyed by journal entry id for the given company.
+func (s *Service) GetEntryDatesInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entryIDs []uuid.UUID) (map[uuid.UUID]time.Time, error) {
+	dates := make(map[uuid.UUID]time.Time, len(entryIDs))
+	if len(entryIDs) == 0 {
+		return dates, nil
+	}
+	rows, err := tx.Query(ctx, `
+		SELECT id, entry_date
+		FROM accounting.journal_entries
+		WHERE company_id = $1 AND id = ANY($2::uuid[])
+	`, companyID, entryIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id uuid.UUID
+		var d pgtype.Date
+		if err := rows.Scan(&id, &d); err != nil {
+			return nil, err
+		}
+		if d.Valid {
+			dates[id] = d.Time
+		}
+	}
+	return dates, rows.Err()
+}
+
+// GetARReconciliationInTx returns the posted accounts receivable ledger balance and per-partner subtotals as of asOf.
+func (s *Service) GetARReconciliationInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, asOf time.Time) (ARReconciliation, error) {
+	result := ARReconciliation{
+		LedgerARBalance: "0.00",
+		UnattributedAR:  "0.00",
+		PartnerBalances: map[uuid.UUID]string{},
+	}
+	mapping, err := accountingsql.New(tx).GetAccountMapping(ctx, accountingsql.GetAccountMappingParams{
+		CompanyID: companyID, Key: "accounts_receivable",
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return result, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	result.HasMapping = true
+	asOfDate := pgtype.Date{Time: asOf, Valid: true}
+
+	if err := tx.QueryRow(ctx, `
+		SELECT
+			COALESCE(sum(jl.debit - jl.credit), 0.00)::text,
+			COALESCE(sum(jl.debit - jl.credit) FILTER (WHERE jl.partner_id IS NULL), 0.00)::text
+		FROM accounting.journal_lines jl
+		JOIN accounting.journal_entries je
+			ON je.company_id = jl.company_id AND je.id = jl.entry_id
+		WHERE je.company_id = $1
+		  AND je.status = 'posted'
+		  AND je.entry_date <= $2
+		  AND jl.account_id = $3
+	`, companyID, asOfDate, mapping.AccountID).Scan(&result.LedgerARBalance, &result.UnattributedAR); err != nil {
+		return result, err
+	}
+
+	rows, err := tx.Query(ctx, `
+		SELECT jl.partner_id, COALESCE(sum(jl.debit - jl.credit), 0.00)::text
+		FROM accounting.journal_lines jl
+		JOIN accounting.journal_entries je
+			ON je.company_id = jl.company_id AND je.id = jl.entry_id
+		WHERE je.company_id = $1
+		  AND je.status = 'posted'
+		  AND je.entry_date <= $2
+		  AND jl.account_id = $3
+		  AND jl.partner_id IS NOT NULL
+		GROUP BY jl.partner_id
+	`, companyID, asOfDate, mapping.AccountID)
+	if err != nil {
+		return result, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var partnerID uuid.UUID
+		var bal string
+		if err := rows.Scan(&partnerID, &bal); err != nil {
+			return result, err
+		}
+		result.PartnerBalances[partnerID] = bal
+	}
+	return result, rows.Err()
+}
+
 func isValidMappingKey(key string) bool {
 	return key == "accounts_receivable" || key == "withholding_receivable"
 }

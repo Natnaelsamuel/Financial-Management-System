@@ -160,3 +160,12 @@ Playwright creates and verifies one accounting owner during disposable stack set
 Opening invoices share the `sales_invoice` `INV-` sequence and `partners.sales_invoices` table (`is_opening = true`, `external_number` unique per `(company_id, customer_id)`) with `journal_entry_id = NULL`, enabled by updating `sales_invoices_check1` in `000023` and refusing voids on opening invoices.
 
 CSV import enforces `invoice_date <= opening_date`, while allowing `due_date` after `opening_date` (defaulting from `payment_terms_days`). `GET /api/v1/customers/opening-balances/check` compares posted opening invoices against posted non-reversed `opening_balance` journal lines mapped to `accounts_receivable` via `accounting.Service.GetOpeningBalanceARAmountInTx`, returning a warning rather than an error on mismatch.
+
+
+## Aging, statements, and reconciliation
+
+Historical void dates are resolved from the void reversal journal entry's `entry_date` via `accounting.Service.GetEntryDatesInTx` (falling back to UTC `voided_at` date only if absent), matching ledger posting dates when `as_of` falls before or after a backdated/future void. All three reports run inside `RepeatableRead` transactions.
+
+Customer statements compute `opening_balance` as of `from - 1 day` and emit document voids as reversal lines (`invoice_void`, `receipt_void`, `credit_note_void`) on their void date so opening balances remain historically invariant and `opening_balance + sum(debit - credit) == closing_balance`.
+
+Receivables reconciliation queries `accounting.Service.GetARReconciliationInTx` for total AR balance, unattributed AR (`partner_id IS NULL`, e.g., `opening_balance` entries), and per-partner balances (`journal_lines.partner_id`). Top-level `reconciled` is true when `ledger_ar_balance - customer_balances_total == 0.00`.

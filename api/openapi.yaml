@@ -698,6 +698,83 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/customers/{id}/statement:
+    get:
+      tags: [Partners]
+      operationId: getCustomerStatement
+      summary: Get customer statement with running balance as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: Customer statement
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CustomerStatement"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reports/receivables-aging:
+    get:
+      tags: [Partners]
+      operationId: getReceivablesAging
+      summary: Get receivables aging report as of a date
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: as_of
+          in: query
+          schema: {type: string, format: date}
+        - name: customer_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: basis
+          in: query
+          schema: {type: string, enum: [due_date, invoice_date], default: due_date}
+      responses:
+        "200":
+          description: Receivables aging report
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReceivablesAgingReport"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reports/receivables-reconciliation:
+    get:
+      tags: [Partners]
+      operationId: getReceivablesReconciliation
+      summary: Reconcile accounts receivable ledger balance against customer sub-ledger balances
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: as_of
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: Receivables reconciliation report
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReceivablesReconciliationReport"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/customers/opening-balances/import:
     post:
       tags: [Partners]
@@ -4556,3 +4633,63 @@ components:
         warnings:
           type: array
           items: {type: string}
+    AgingAmounts:
+      type: object
+      required: [not_yet_due, days_1_to_30, days_31_to_60, days_61_to_90, days_over_90, balance_due, unapplied_credits, net_balance]
+      properties:
+        not_yet_due: {type: string}
+        days_1_to_30: {type: string}
+        days_31_to_60: {type: string}
+        days_61_to_90: {type: string}
+        days_over_90: {type: string}
+        balance_due: {type: string}
+        unapplied_credits: {type: string}
+        net_balance: {type: string}
+    AgingCustomerRow:
+      allOf:
+        - type: object
+          required: [customer_id, customer_code, customer_name]
+          properties:
+            customer_id: {type: string, format: uuid}
+            customer_code: {type: string}
+            customer_name: {type: string}
+        - $ref: "#/components/schemas/AgingAmounts"
+    ReceivablesAgingReport:
+      type: object
+      required: [as_of, basis, items, totals]
+      properties:
+        as_of: {type: string, format: date}
+        basis: {type: string, enum: [due_date, invoice_date]}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/AgingCustomerRow"}
+        totals: {$ref: "#/components/schemas/AgingAmounts"}
+    StatementLine:
+      type: object
+      required: [type, document_id, document_number, date, reference, debit, credit, running_balance]
+      properties:
+        type: {type: string, enum: [invoice, receipt, credit_note, invoice_void, receipt_void, credit_note_void]}
+        document_id: {type: string, format: uuid}
+        document_number: {type: string}
+        date: {type: string, format: date}
+        due_date: {type: string, format: date}
+        external_number: {type: string}
+        reference: {type: string}
+        debit: {type: string}
+        credit: {type: string}
+        running_balance: {type: string}
+    CustomerStatement:
+      type: object
+      required: [customer_id, customer_code, customer_name, from, to, opening_balance, lines, closing_balance]
+      properties:
+        customer_id: {type: string, format: uuid}
+        customer_code: {type: string}
+        customer_name: {type: string}
+        from: {type: string}
+        to: {type: string}
+        opening_balance: {type: string}
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/StatementLine"}
+        closing_balance: {type: string}
+    ReconciliationCustomerRow:
