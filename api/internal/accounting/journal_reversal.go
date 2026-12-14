@@ -52,6 +52,9 @@ func (p Poster) reverse(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID,
 	if err != nil {
 		return JournalEntryDetail{}, err
 	}
+	if isDocumentSourceType(original.SourceType) {
+		return JournalEntryDetail{}, problem("managed_by_document", "Document journal entries can only be voided through their source document")
+	}
 	if original.Status != "posted" {
 		return JournalEntryDetail{}, problem("conflict", "Only a posted journal entry can be reversed")
 	}
@@ -106,6 +109,9 @@ func (s *Service) CopyJournalEntry(ctx context.Context, identity auth.Identity, 
 		source, err := getJournalEntry(ctx, accountingsql.New(tx), identity.CompanyID, id)
 		if err != nil {
 			return err
+		}
+		if isDocumentSourceType(source.SourceType) {
+			return problem("managed_by_document", "Document journal entries cannot be copied manually")
 		}
 		draft, err := prepareJournalDraft(NewJournalDraft{
 			EntryDate: date, Description: source.Description, Lines: journalLineInputs(source.Lines),

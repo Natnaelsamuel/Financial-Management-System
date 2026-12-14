@@ -173,7 +173,8 @@ CROSS JOIN LATERAL (
     SELECT sum(l.debit) AS total_debit, sum(l.credit) AS total_credit,
            jsonb_agg(jsonb_build_object(
                'id', l.id, 'company_id', l.company_id, 'entry_id', l.entry_id, 'line_number', l.line_number,
-               'account_id', l.account_id, 'debit', l.debit::text, 'credit', l.credit::text, 'memo', l.memo
+               'account_id', l.account_id, 'debit', l.debit::text, 'credit', l.credit::text, 'memo', l.memo,
+               'partner_id', l.partner_id
            ) ORDER BY l.line_number) AS lines
     FROM accounting.journal_lines l WHERE l.company_id = e.company_id AND l.entry_id = e.id
 ) t

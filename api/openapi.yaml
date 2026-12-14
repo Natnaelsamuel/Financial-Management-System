@@ -351,6 +351,178 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/tax-rates:
+    get:
+      tags: [Accounting]
+      operationId: listTaxRates
+      summary: List tax rates as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated tax rates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/TaxRate"}
+                  page: {type: integer}
+                  page_size: {type: integer}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Accounting]
+      operationId: createTaxRate
+      summary: Create a tax rate as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewTaxRate"}
+      responses:
+        "201":
+          description: Created tax rate
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaxRate"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/tax-rates/defaults:
+    post:
+      tags: [Accounting]
+      operationId: createDefaultTaxRates
+      summary: Create default VAT 15% and Zero-rated 0% tax rates as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Default tax rates
+          content:
+            application/json:
+              schema:
+                type: array
+                items: {$ref: "#/components/schemas/TaxRate"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/tax-rates/{id}:
+    patch:
+      tags: [Accounting]
+      operationId: updateTaxRate
+      summary: Update a tax rate as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateTaxRate"}
+      responses:
+        "200":
+          description: Updated tax rate
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaxRate"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/tax-rates/{id}/deactivate:
+    post:
+      tags: [Accounting]
+      operationId: deactivateTaxRate
+      summary: Deactivate a tax rate as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Deactivated tax rate
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/TaxRate"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/account-mappings:
+    get:
+      tags: [Accounting]
+      operationId: listAccountMappings
+      summary: List configured account mappings and default suggestions
+      security:
+        - AccessCookie: []
+      responses:
+        "200":
+          description: Account mappings and suggestions
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AccountMappingsList"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/account-mappings/{key}:
+    put:
+      tags: [Accounting]
+      operationId: putAccountMapping
+      summary: Set an account mapping as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: key
+          in: path
+          required: true
+          schema: {type: string, enum: [accounts_receivable, withholding_receivable]}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [account_id]
+              properties:
+                account_id: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Saved account mapping
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/AccountMapping"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/fiscal-years:
     get:
       tags: [Accounting]
@@ -2672,7 +2844,7 @@ components:
         fiscal_period_id: {type: [string, "null"], format: uuid}
         batch_id: {type: [string, "null"], format: uuid}
         description: {type: string}
-        source_type: {type: string, enum: [manual, opening_balance, reversal]}
+        source_type: {type: string, enum: [manual, opening_balance, reversal, sales_invoice, receipt, credit_note]}
         source_id: {type: [string, "null"], format: uuid}
         status: {$ref: "#/components/schemas/JournalStatus"}
         version: {type: integer, format: int32, minimum: 1}
@@ -2709,6 +2881,7 @@ components:
         debit: {$ref: "#/components/schemas/JournalAmount"}
         credit: {$ref: "#/components/schemas/JournalAmount"}
         memo: {type: string, maxLength: 500}
+        partner_id: {type: [string, "null"], format: uuid}
     JournalDraftContent:
       type: object
       required: [entry_date]
@@ -3104,3 +3277,54 @@ components:
                 type: object
             request_id:
               type: string
+    TaxRate:
+      type: object
+      required: [id, company_id, name, rate, kind, applies_to, account_id, is_active, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        name: {type: string}
+        rate: {type: string}
+        kind: {type: string, enum: [vat, withholding]}
+        applies_to: {type: string, enum: [sales, purchases, both]}
+        account_id: {type: [string, "null"], format: uuid}
+        is_active: {type: boolean}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    NewTaxRate:
+      type: object
+      required: [name, rate, kind, applies_to]
+      properties:
+        name: {type: string}
+        rate: {type: string}
+        kind: {type: string, enum: [vat, withholding]}
+        applies_to: {type: string, enum: [sales, purchases, both]}
+        account_id: {type: [string, "null"], format: uuid}
+    UpdateTaxRate:
+      type: object
+      properties:
+        name: {type: string}
+        rate: {type: string}
+        kind: {type: string, enum: [vat, withholding]}
+        applies_to: {type: string, enum: [sales, purchases, both]}
+        account_id: {type: [string, "null"], format: uuid}
+    AccountMapping:
+      type: object
+      required: [key, account_id, account_code, account_name, account_type, account_subtype]
+      properties:
+        key: {type: string, enum: [accounts_receivable, withholding_receivable]}
+        account_id: {type: string, format: uuid}
+        account_code: {type: string}
+        account_name: {type: string}
+        account_type: {type: string}
+        account_subtype: {type: string}
+    AccountMappingsList:
+      type: object
+      required: [items, suggestions]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/AccountMapping"}
+        suggestions:
+          type: object
+          additionalProperties: {type: string, format: uuid}

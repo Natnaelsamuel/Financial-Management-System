@@ -45,13 +45,31 @@ type CompanyTransactions interface {
 	WithMemberWriteTx(context.Context, auth.Identity, func(pgx.Tx, string) error, ...string) error
 }
 
-type Service struct {
-	db        *db.Pool
-	companies CompanyTransactions
+// TaxRateUsageChecker reports whether a tax rate has been used on a posted document.
+type TaxRateUsageChecker func(ctx context.Context, tx pgx.Tx, companyID, taxRateID uuid.UUID) (bool, error)
+
+// ServiceOption configures optional dependencies for the accounting service.
+type ServiceOption func(*Service)
+
+// WithTaxRateUsageChecker configures how the service checks whether a tax rate is used on posted documents.
+func WithTaxRateUsageChecker(checker TaxRateUsageChecker) ServiceOption {
+	return func(s *Service) { s.taxRateUsed = checker }
 }
 
-func NewService(pool *db.Pool, companies CompanyTransactions) *Service {
-	return &Service{db: pool, companies: companies}
+type Service struct {
+	db          *db.Pool
+	companies   CompanyTransactions
+	taxRateUsed TaxRateUsageChecker
+}
+
+func NewService(pool *db.Pool, companies CompanyTransactions, opts ...ServiceOption) *Service {
+	s := &Service{db: pool, companies: companies}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(s)
+		}
+	}
+	return s
 }
 
 func (s *Service) Get(ctx context.Context, identity auth.Identity, id uuid.UUID) (Account, error) {
@@ -182,6 +200,15 @@ func (s *Service) SetActive(ctx context.Context, identity auth.Identity, id uuid
 		if before.IsSystem && !active {
 			return problem("conflict", "System accounts cannot be deactivated")
 		}
+		if !active {
+			mapped, err := q.AccountHasMappings(ctx, accountingsql.AccountHasMappingsParams{CompanyID: before.CompanyID, AccountID: id})
+			if err != nil {
+				return err
+			}
+			if mapped {
+				return problem("conflict", "Mapped accounts cannot be deactivated")
+			}
+		}
 		result, err = setActive(ctx, tx, q, identity, before, active)
 		return err
 	})
@@ -197,6 +224,13 @@ func (s *Service) Delete(ctx context.Context, identity auth.Identity, id uuid.UU
 		}
 		if before.IsSystem {
 			return problem("conflict", "System accounts cannot be deleted")
+		}
+		mapped, err := q.AccountHasMappings(ctx, accountingsql.AccountHasMappingsParams{CompanyID: before.CompanyID, AccountID: id})
+		if err != nil {
+			return err
+		}
+		if mapped {
+			return problem("conflict", "Mapped accounts cannot be deleted or deactivated")
 		}
 		hasChildren, err := q.HasChildren(ctx, accountingsql.HasChildrenParams{CompanyID: before.CompanyID, ParentID: id})
 		if err != nil {

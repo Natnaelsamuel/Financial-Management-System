@@ -127,7 +127,7 @@ func validatePosting(ctx context.Context, q *accountingsql.Queries, entry Journa
 	for _, line := range entry.Lines {
 		accountIDs = append(accountIDs, line.AccountID)
 	}
-	accountIssues, err := journalAccountIssues(ctx, q, entry.CompanyID, accountIDs, lockAccounts)
+	accountIssues, err := journalAccountIssues(ctx, q, entry.CompanyID, entry.SourceType, accountIDs, lockAccounts)
 	if err != nil {
 		return uuid.Nil, nil, err
 	}

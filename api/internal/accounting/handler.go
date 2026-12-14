@@ -85,6 +85,14 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	journalWrites.Post("/api/v1/journal-batches/{id}/entries", h.addJournalBatchEntries)
 	journalWrites.Delete("/api/v1/journal-batches/{id}/entries/{entry_id}", h.removeJournalBatchEntry)
 	journalWrites.Post("/api/v1/journal-batches/{id}/post", h.postJournalBatch)
+
+	members.Get("/api/v1/tax-rates", h.listTaxRates)
+	adminWrites.Post("/api/v1/tax-rates", h.createTaxRate)
+	adminWrites.Post("/api/v1/tax-rates/defaults", h.createDefaultTaxRates)
+	adminWrites.Patch("/api/v1/tax-rates/{id}", h.updateTaxRate)
+	adminWrites.Post("/api/v1/tax-rates/{id}/deactivate", h.deactivateTaxRate)
+	members.Get("/api/v1/account-mappings", h.listAccountMappings)
+	adminWrites.Put("/api/v1/account-mappings/{key}", h.putAccountMapping)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -201,7 +209,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &issue) {
 		status := http.StatusBadRequest
 		switch issue.Code {
-		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch":
+		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "control_account_manual_entry", "managed_by_document":
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound

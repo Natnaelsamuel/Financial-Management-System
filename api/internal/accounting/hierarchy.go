@@ -51,6 +51,15 @@ func validateUpdate(ctx context.Context, q *accountingsql.Queries, before, after
 		return fieldProblem("conflict", "System accounts cannot be retyped", "type")
 	}
 	if typeChanged || before.Code != after.Code || (before.IsPostable && !after.IsPostable) {
+		if typeChanged || (before.IsPostable && !after.IsPostable) {
+			mapped, err := q.AccountHasMappings(ctx, accountingsql.AccountHasMappingsParams{CompanyID: before.CompanyID, AccountID: before.ID})
+			if err != nil {
+				return err
+			}
+			if mapped {
+				return problem("conflict", "Mapped accounts cannot change type or become headers")
+			}
+		}
 		posted, err := q.AccountHasPostings(ctx, accountingsql.AccountHasPostingsParams{CompanyID: before.CompanyID, AccountID: before.ID})
 		if err != nil {
 			return err

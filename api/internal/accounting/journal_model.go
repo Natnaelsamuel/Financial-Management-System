@@ -46,14 +46,24 @@ type JournalEntryDetail struct {
 }
 
 type JournalLine struct {
-	ID         uuid.UUID `json:"id"`
-	CompanyID  uuid.UUID `json:"company_id"`
-	EntryID    uuid.UUID `json:"entry_id"`
-	LineNumber int32     `json:"line_number"`
-	AccountID  uuid.UUID `json:"account_id"`
-	Debit      string    `json:"debit"`
-	Credit     string    `json:"credit"`
-	Memo       string    `json:"memo"`
+	ID         uuid.UUID  `json:"id"`
+	CompanyID  uuid.UUID  `json:"company_id"`
+	EntryID    uuid.UUID  `json:"entry_id"`
+	LineNumber int32      `json:"line_number"`
+	AccountID  uuid.UUID  `json:"account_id"`
+	Debit      string     `json:"debit"`
+	Credit     string     `json:"credit"`
+	Memo       string     `json:"memo"`
+	PartnerID  *uuid.UUID `json:"partner_id,omitempty"`
+}
+
+func isDocumentSourceType(sourceType string) bool {
+	switch sourceType {
+	case "sales_invoice", "receipt", "credit_note":
+		return true
+	default:
+		return false
+	}
 }
 
 type NewJournalDraft struct {

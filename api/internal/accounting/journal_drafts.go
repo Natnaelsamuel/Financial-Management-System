@@ -105,7 +105,7 @@ func (Poster) saveDraft(ctx context.Context, tx pgx.Tx, identity auth.Identity, 
 	for _, line := range draft.lines {
 		accountIDs = append(accountIDs, line.accountID)
 	}
-	if err := validateJournalAccounts(ctx, q, companyID, accountIDs); err != nil {
+	if err := validateJournalAccounts(ctx, q, companyID, draft.sourceType, accountIDs); err != nil {
 		return JournalEntryDetail{}, err
 	}
 
@@ -172,8 +172,8 @@ func (Poster) deleteDraft(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUI
 	})
 }
 
-func validateJournalAccounts(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, accountIDs []uuid.UUID) error {
-	issues, err := journalAccountIssues(ctx, q, companyID, accountIDs, true)
+func validateJournalAccounts(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, sourceType string, accountIDs []uuid.UUID) error {
+	issues, err := journalAccountIssues(ctx, q, companyID, sourceType, accountIDs, true)
 	if err != nil {
 		return err
 	}
@@ -183,7 +183,7 @@ func validateJournalAccounts(ctx context.Context, q *accountingsql.Queries, comp
 	return nil
 }
 
-func journalAccountIssues(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, accountIDs []uuid.UUID, lock bool) ([]Error, error) {
+func journalAccountIssues(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, sourceType string, accountIDs []uuid.UUID, lock bool) ([]Error, error) {
 	if len(accountIDs) == 0 {
 		return nil, nil
 	}
@@ -201,10 +201,28 @@ func journalAccountIssues(ctx context.Context, q *accountingsql.Queries, company
 	for _, id := range accounts {
 		eligible[id] = struct{}{}
 	}
+	var controlAccounts map[uuid.UUID]struct{}
+	if sourceType == "manual" {
+		controls, err := q.FindControlAccounts(ctx, accountingsql.FindControlAccountsParams{CompanyID: companyID, AccountIds: accountIDs})
+		if err != nil {
+			return nil, err
+		}
+		if len(controls) > 0 {
+			controlAccounts = make(map[uuid.UUID]struct{}, len(controls))
+			for _, id := range controls {
+				controlAccounts[id] = struct{}{}
+			}
+		}
+	}
 	var issues []Error
 	for i, id := range accountIDs {
+		field := fmt.Sprintf("lines[%d].account_id", i)
 		if _, ok := eligible[id]; !ok {
-			issues = append(issues, fieldProblem("validation_failed", "Select an active postable account in this company", fmt.Sprintf("lines[%d].account_id", i)))
+			issues = append(issues, fieldProblem("validation_failed", "Select an active postable account in this company", field))
+			continue
+		}
+		if _, blocked := controlAccounts[id]; blocked {
+			issues = append(issues, fieldProblem("control_account_manual_entry", "Accounts mapped as accounts receivable cannot be used on manual journal lines", field))
 		}
 	}
 	return issues, nil
