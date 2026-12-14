@@ -84,16 +84,18 @@ type ReplaceJournalDraft struct {
 }
 
 type NewJournalLine struct {
-	AccountID uuid.UUID `json:"account_id"`
-	Debit     *string   `json:"debit"`
-	Credit    *string   `json:"credit"`
-	Memo      string    `json:"memo"`
+	AccountID uuid.UUID  `json:"account_id"`
+	Debit     *string    `json:"debit"`
+	Credit    *string    `json:"credit"`
+	Memo      string     `json:"memo"`
+	PartnerID *uuid.UUID `json:"-"`
 }
 
 type journalDraft struct {
 	batchID         *uuid.UUID
 	reversesEntryID *uuid.UUID
 	sourceType      string
+	sourceID        *uuid.UUID
 	date            pgtype.Date
 	description     string
 	lines           []journalDraftLine
@@ -104,6 +106,7 @@ type journalDraftLine struct {
 	debit     pgtype.Numeric
 	credit    pgtype.Numeric
 	memo      string
+	partnerID *uuid.UUID
 }
 
 const maxJournalLines = 200
@@ -154,7 +157,7 @@ func prepareJournalLine(index int, input NewJournalLine) (journalDraftLine, erro
 	if debit.Int.Sign() == credit.Int.Sign() {
 		return journalDraftLine{}, fieldProblem("validation_failed", "A line must have exactly one positive debit or credit amount", field)
 	}
-	return journalDraftLine{accountID: input.AccountID, debit: debit, credit: credit, memo: input.Memo}, nil
+	return journalDraftLine{accountID: input.AccountID, debit: debit, credit: credit, memo: input.Memo, partnerID: input.PartnerID}, nil
 }
 
 func parseJournalAmount(input *string, field string) (pgtype.Numeric, error) {

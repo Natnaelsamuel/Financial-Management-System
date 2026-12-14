@@ -43,6 +43,14 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	memberWrites.Patch("/api/v1/customers/{id}", h.updateCustomer)
 	adminWrites.Post("/api/v1/customers/{id}/deactivate", h.setCustomerActive(false))
 	adminWrites.Post("/api/v1/customers/{id}/reactivate", h.setCustomerActive(true))
+
+	members.Get("/api/v1/sales-invoices", h.listSalesInvoices)
+	members.Get("/api/v1/sales-invoices/{id}", h.getSalesInvoice)
+	memberWrites.Post("/api/v1/sales-invoices", h.createSalesInvoice)
+	memberWrites.Put("/api/v1/sales-invoices/{id}", h.updateSalesInvoice)
+	memberWrites.Delete("/api/v1/sales-invoices/{id}", h.deleteSalesInvoice)
+	memberWrites.Post("/api/v1/sales-invoices/{id}/post", h.postSalesInvoice)
+	adminWrites.Post("/api/v1/sales-invoices/{id}/void", h.voidSalesInvoice)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -165,7 +173,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &issue) {
 		status := http.StatusBadRequest
 		switch issue.Code {
-		case "conflict":
+		case "conflict", "version_conflict", "period_closed":
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound

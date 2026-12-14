@@ -194,9 +194,9 @@ SELECT id FROM accounting.accounts
 WHERE company_id = $1 AND id = ANY(sqlc.arg(account_ids)::uuid[]) AND is_active AND is_postable;
 
 -- name: CreateJournalDraft :one
-INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id, source_type, reverses_entry_id)
+INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id, source_type, source_id, reverses_entry_id)
 VALUES (sqlc.arg(company_id), sqlc.arg(entry_date), sqlc.arg(description), sqlc.arg(user_id), sqlc.arg(user_id),
-        sqlc.narg(batch_id), sqlc.arg(source_type), sqlc.narg(reverses_entry_id)) RETURNING id;
+        sqlc.narg(batch_id), sqlc.arg(source_type), sqlc.narg(source_id), sqlc.narg(reverses_entry_id)) RETURNING id;
 
 -- name: UpdateJournalDraft :execrows
 UPDATE accounting.journal_entries
@@ -207,8 +207,8 @@ WHERE company_id = $1 AND id = $2 AND status = 'draft' AND version = sqlc.arg(ol
 DELETE FROM accounting.journal_entries WHERE company_id = $1 AND id = $2 AND status = 'draft';
 
 -- name: CreateJournalLine :exec
-INSERT INTO accounting.journal_lines (company_id, entry_id, line_number, account_id, debit, credit, memo)
-VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO accounting.journal_lines (company_id, entry_id, line_number, account_id, debit, credit, memo, partner_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
 
 -- name: DeleteJournalLines :exec
 DELETE FROM accounting.journal_lines WHERE company_id = $1 AND entry_id = $2;

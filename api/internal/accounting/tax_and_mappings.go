@@ -331,6 +331,39 @@ func (s *Service) PutAccountMapping(ctx context.Context, identity auth.Identity,
 	return result, err
 }
 
+// GetAccountInTx returns an account in the caller's company-scoped transaction.
+func (s *Service) GetAccountInTx(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID) (Account, error) {
+	return getAccount(ctx, accountingsql.New(tx), companyID, id)
+}
+
+// GetAccountMappingInTx returns a configured account mapping in the caller's transaction.
+func (s *Service) GetAccountMappingInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, key string) (AccountMapping, error) {
+	row, err := accountingsql.New(tx).GetAccountMapping(ctx, accountingsql.GetAccountMappingParams{
+		CompanyID: companyID, Key: key,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AccountMapping{}, problem("not_found", "Account mapping not configured")
+	}
+	if err != nil {
+		return AccountMapping{}, err
+	}
+	return accountMappingFrom(row), nil
+}
+
+// GetTaxRateInTx returns a tax rate in the caller's company-scoped transaction.
+func (s *Service) GetTaxRateInTx(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID) (TaxRate, error) {
+	row, err := accountingsql.New(tx).GetTaxRate(ctx, accountingsql.GetTaxRateParams{
+		CompanyID: companyID, ID: id,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return TaxRate{}, problem("not_found", "Tax rate not found")
+	}
+	if err != nil {
+		return TaxRate{}, err
+	}
+	return taxRateFrom(row), nil
+}
+
 func isValidMappingKey(key string) bool {
 	return key == "accounts_receivable" || key == "withholding_receivable"
 }

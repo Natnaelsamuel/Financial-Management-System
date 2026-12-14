@@ -113,7 +113,7 @@ func (Poster) saveDraft(ctx context.Context, tx pgx.Tx, identity auth.Identity, 
 	if version == 0 {
 		createdID, err := q.CreateJournalDraft(ctx, accountingsql.CreateJournalDraftParams{
 			CompanyID: companyID, EntryDate: draft.date, Description: draft.description, UserID: identity.UserID, BatchID: draft.batchID,
-			SourceType: draft.sourceType, ReversesEntryID: draft.reversesEntryID,
+			SourceType: draft.sourceType, SourceID: draft.sourceID, ReversesEntryID: draft.reversesEntryID,
 		})
 		if err != nil {
 			return JournalEntryDetail{}, err
@@ -137,7 +137,7 @@ func (Poster) saveDraft(ctx context.Context, tx pgx.Tx, identity auth.Identity, 
 	for i, line := range draft.lines {
 		if err := q.CreateJournalLine(ctx, accountingsql.CreateJournalLineParams{
 			CompanyID: companyID, EntryID: id, LineNumber: int32(i + 1), AccountID: line.accountID,
-			Debit: line.debit, Credit: line.credit, Memo: line.memo,
+			Debit: line.debit, Credit: line.credit, Memo: line.memo, PartnerID: line.partnerID,
 		}); err != nil {
 			return JournalEntryDetail{}, err
 		}

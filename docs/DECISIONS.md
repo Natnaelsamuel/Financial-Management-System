@@ -137,3 +137,9 @@ Playwright creates and verifies one accounting owner during disposable stack set
 `partners` allocates `C-000001` customer codes through `accounting.Service.NextNumber` (`partners.Numberer` interface) inside the caller's transaction so `partners` never writes `accounting` tables directly. `partners.Service` accepts `WithBalanceCalculator`, returning `"0.00"` totals until sales invoices, receipts, and credit notes are added in Steps 3.3–3.5.
 
 `PATCH /customers/{id}` uses `OptionalString` for `credit_limit` so an explicit `null` clears the limit while omitting the field preserves it. Duplicate non-empty TINs within a company return a warning in `warnings` rather than failing the write.
+
+## Sales invoices and document posting
+
+`accounting.Poster` accepts internal `SourceType`, `SourceID`, and `PartnerID` fields (`json:"-"` on HTTP input structs) and exports `ReverseDocument` so `partners` posts and voids document entries through `Poster` without exposing those fields to manual journal HTTP callers. Document posting bypasses batch mode until Step 3.8.
+
+`partners.Service` uses `WithAllocationChecker` to reject voiding when active allocations exist until Step 3.4 adds `partners.allocations`. `main.go` wires `partners.IsTaxRateUsed` into `accounting.WithTaxRateUsageChecker` so posted/voided invoice lines lock VAT rate and account edits without introducing a package cycle. Line net and VAT amounts round half-up to 2 decimals per line before summing invoice totals.

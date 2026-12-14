@@ -55,6 +55,24 @@ func (p Poster) reverse(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID,
 	if isDocumentSourceType(original.SourceType) {
 		return JournalEntryDetail{}, problem("managed_by_document", "Document journal entries can only be voided through their source document")
 	}
+	return p.reverseEntry(ctx, tx, companyID, original, date, reason)
+}
+
+// ReverseDocument reverses a posted document journal entry inside the caller's transaction.
+func (p Poster) ReverseDocument(ctx context.Context, tx pgx.Tx, companyID, entryID uuid.UUID, date, reason string) (JournalEntryDetail, error) {
+	original, err := getLockedJournalEntry(ctx, accountingsql.New(tx), companyID, entryID)
+	if err != nil {
+		return JournalEntryDetail{}, err
+	}
+	if !isDocumentSourceType(original.SourceType) {
+		return JournalEntryDetail{}, problem("conflict", "Only document journal entries can be reversed by a document")
+	}
+	return p.reverseEntry(ctx, tx, companyID, original, date, reason)
+}
+
+func (p Poster) reverseEntry(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, original JournalEntryDetail, date, reason string) (JournalEntryDetail, error) {
+	q := accountingsql.New(tx)
+	id := original.ID
 	if original.Status != "posted" {
 		return JournalEntryDetail{}, problem("conflict", "Only a posted journal entry can be reversed")
 	}
@@ -68,6 +86,7 @@ func (p Poster) reverse(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID,
 	lines := journalLineInputs(original.Lines)
 	for i := range lines {
 		lines[i].Debit, lines[i].Credit = lines[i].Credit, lines[i].Debit
+		lines[i].PartnerID = original.Lines[i].PartnerID
 	}
 	reversal, err := p.Post(ctx, tx, NewEntry{CompanyID: companyID, reversesEntryID: &original.ID, NewJournalDraft: NewJournalDraft{
 		EntryDate: date, Description: "Reversal of " + *original.EntryNumber + " — " + reason, Lines: lines,

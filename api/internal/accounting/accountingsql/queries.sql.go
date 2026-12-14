@@ -244,9 +244,9 @@ func (q *Queries) CreateFiscalYear(ctx context.Context, arg CreateFiscalYearPara
 }
 
 const createJournalDraft = `-- name: CreateJournalDraft :one
-INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id, source_type, reverses_entry_id)
+INSERT INTO accounting.journal_entries (company_id, entry_date, description, created_by, updated_by, batch_id, source_type, source_id, reverses_entry_id)
 VALUES ($1, $2, $3, $4, $4,
-        $5, $6, $7) RETURNING id
+        $5, $6, $7, $8) RETURNING id
 `
 
 type CreateJournalDraftParams struct {
@@ -256,6 +256,7 @@ type CreateJournalDraftParams struct {
 	UserID          uuid.UUID
 	BatchID         *uuid.UUID
 	SourceType      string
+	SourceID        *uuid.UUID
 	ReversesEntryID *uuid.UUID
 }
 
@@ -267,6 +268,7 @@ func (q *Queries) CreateJournalDraft(ctx context.Context, arg CreateJournalDraft
 		arg.UserID,
 		arg.BatchID,
 		arg.SourceType,
+		arg.SourceID,
 		arg.ReversesEntryID,
 	)
 	var id uuid.UUID
@@ -275,8 +277,8 @@ func (q *Queries) CreateJournalDraft(ctx context.Context, arg CreateJournalDraft
 }
 
 const createJournalLine = `-- name: CreateJournalLine :exec
-INSERT INTO accounting.journal_lines (company_id, entry_id, line_number, account_id, debit, credit, memo)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO accounting.journal_lines (company_id, entry_id, line_number, account_id, debit, credit, memo, partner_id)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type CreateJournalLineParams struct {
@@ -287,6 +289,7 @@ type CreateJournalLineParams struct {
 	Debit      pgtype.Numeric
 	Credit     pgtype.Numeric
 	Memo       string
+	PartnerID  *uuid.UUID
 }
 
 func (q *Queries) CreateJournalLine(ctx context.Context, arg CreateJournalLineParams) error {
@@ -298,6 +301,7 @@ func (q *Queries) CreateJournalLine(ctx context.Context, arg CreateJournalLinePa
 		arg.Debit,
 		arg.Credit,
 		arg.Memo,
+		arg.PartnerID,
 	)
 	return err
 }

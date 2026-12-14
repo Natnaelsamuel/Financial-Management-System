@@ -18,8 +18,10 @@ import (
 
 // NewEntry selects an existing draft by ID or supplies the data to create and post a new entry.
 type NewEntry struct {
-	CompanyID uuid.UUID
-	DraftID   uuid.UUID
+	CompanyID  uuid.UUID
+	DraftID    uuid.UUID
+	SourceType string     `json:"-"`
+	SourceID   *uuid.UUID `json:"-"`
 	NewJournalDraft
 	reversesEntryID *uuid.UUID
 }
@@ -67,7 +69,7 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 		}
 		id := input.DraftID
 		if id == uuid.Nil {
-			if settings.Mode == company.PostingBatch && input.reversesEntryID == nil {
+			if settings.Mode == company.PostingBatch && input.reversesEntryID == nil && !isDocumentSourceType(input.SourceType) {
 				return errBatchRequired
 			}
 			draft, err := prepareJournalDraft(input.NewJournalDraft)
@@ -77,6 +79,9 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 			if input.reversesEntryID != nil {
 				draft.sourceType = "reversal"
 				draft.reversesEntryID = input.reversesEntryID
+			} else if isDocumentSourceType(input.SourceType) {
+				draft.sourceType = input.SourceType
+				draft.sourceID = input.SourceID
 			}
 			created, err := p.saveDraft(ctx, tx, identity, uuid.Nil, 0, draft)
 			if err != nil {

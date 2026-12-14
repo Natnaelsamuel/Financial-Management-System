@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
@@ -43,11 +44,15 @@ type CompanyTransactions interface {
 	WithMemberWriteTx(context.Context, auth.Identity, func(pgx.Tx, string) error, ...string) error
 }
 
-type Numberer interface {
+type Accounting interface {
 	NextNumber(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, key string) (int64, error)
+	GetAccountInTx(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID) (accounting.Account, error)
+	GetAccountMappingInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, key string) (accounting.AccountMapping, error)
+	GetTaxRateInTx(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUID) (accounting.TaxRate, error)
 }
 
 type BalanceCalculator func(ctx context.Context, tx pgx.Tx, companyID, customerID uuid.UUID) (CustomerBalance, error)
+type AllocationChecker func(ctx context.Context, tx pgx.Tx, companyID, invoiceID uuid.UUID) (bool, error)
 
 type ServiceOption func(*Service)
 
@@ -55,21 +60,31 @@ func WithBalanceCalculator(calc BalanceCalculator) ServiceOption {
 	return func(s *Service) { s.balanceCalc = calc }
 }
 
-type Service struct {
-	db          *db.Pool
-	companies   CompanyTransactions
-	numbers     Numberer
-	balanceCalc BalanceCalculator
+func WithAllocationChecker(checker AllocationChecker) ServiceOption {
+	return func(s *Service) { s.allocChecker = checker }
 }
 
-func NewService(pool *db.Pool, companies CompanyTransactions, numbers Numberer, opts ...ServiceOption) *Service {
-	s := &Service{db: pool, companies: companies, numbers: numbers}
+type Service struct {
+	db           *db.Pool
+	companies    CompanyTransactions
+	accounting   Accounting
+	balanceCalc  BalanceCalculator
+	allocChecker AllocationChecker
+}
+
+func NewService(pool *db.Pool, companies CompanyTransactions, acct Accounting, opts ...ServiceOption) *Service {
+	s := &Service{db: pool, companies: companies, accounting: acct}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(s)
 		}
 	}
 	return s
+}
+
+// IsTaxRateUsed reports whether a tax rate is referenced by any posted or voided sales document.
+func IsTaxRateUsed(ctx context.Context, tx pgx.Tx, companyID, taxRateID uuid.UUID) (bool, error) {
+	return partnerssql.New(tx).IsTaxRateUsedOnPostedInvoice(ctx, companyID, taxRateID)
 }
 
 type Page[T any] struct {
@@ -209,7 +224,7 @@ func (s *Service) CreateCustomer(ctx context.Context, identity auth.Identity, in
 	var result Customer
 	err = s.companies.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, role string) error {
 		q := partnerssql.New(tx)
-		seq, err := s.numbers.NextNumber(ctx, tx, identity.CompanyID, "customer")
+		seq, err := s.accounting.NextNumber(ctx, tx, identity.CompanyID, "customer")
 		if err != nil {
 			return err
 		}
@@ -349,11 +364,15 @@ func (s *Service) GetCustomerBalance(ctx context.Context, identity auth.Identity
 			result, err = s.balanceCalc(ctx, tx, identity.CompanyID, id)
 			return err
 		}
+		outstanding, err := partnerssql.New(tx).GetCustomerPostedInvoicesTotal(ctx, identity.CompanyID, id)
+		if err != nil {
+			return err
+		}
 		result = CustomerBalance{
 			CustomerID:          id,
-			InvoicesOutstanding: "0.00",
+			InvoicesOutstanding: outstanding,
 			UnappliedCredits:    "0.00",
-			NetBalance:          "0.00",
+			NetBalance:          outstanding,
 		}
 		return nil
 	})
