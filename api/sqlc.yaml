@@ -59,3 +59,22 @@ sql:
               import: github.com/google/uuid
               type: UUID
               pointer: true
+  - engine: postgresql
+    schema: migrations
+    queries: internal/partners/queries.sql
+    gen:
+      go:
+        package: partnerssql
+        out: internal/partners/partnerssql
+        sql_package: pgx/v5
+        omit_unused_structs: true
+        emit_pointers_for_null_types: true
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: UUID
+              pointer: true

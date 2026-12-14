@@ -14,6 +14,7 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/partners"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/config"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/db"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/email"
@@ -54,7 +55,9 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	logs := audit.NewHandler(pool, logger)
 	companyHandler.RegisterAudit(router, logs)
 	companyHandler.RegisterPlatform(router, logs)
-	accounting.NewHandler(accounting.NewService(pool, companies), logger).Register(router, sessions.Authenticate, companyHandler)
+	acctService := accounting.NewService(pool, companies)
+	accounting.NewHandler(acctService, logger).Register(router, sessions.Authenticate, companyHandler)
+	partners.NewHandler(partners.NewService(pool, companies, acctService), logger).Register(router, sessions.Authenticate, companyHandler)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           router,

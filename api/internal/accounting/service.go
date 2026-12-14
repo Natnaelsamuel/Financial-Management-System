@@ -72,6 +72,11 @@ func NewService(pool *db.Pool, companies CompanyTransactions, opts ...ServiceOpt
 	return s
 }
 
+// NextNumber allocates the next sequential number for key in the caller's company-scoped transaction.
+func (s *Service) NextNumber(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, key string) (int64, error) {
+	return accountingsql.New(tx).TakeNumber(ctx, accountingsql.TakeNumberParams{CompanyID: companyID, Key: key})
+}
+
 func (s *Service) Get(ctx context.Context, identity auth.Identity, id uuid.UUID) (Account, error) {
 	var account Account
 	err := s.db.WithTx(ctx, identity.TxOptions(), func(tx pgx.Tx) error {

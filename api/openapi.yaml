@@ -523,6 +523,181 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/customers:
+    get:
+      tags: [Partners]
+      operationId: listCustomers
+      summary: List customers as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: q
+          in: query
+          schema: {type: string}
+        - name: is_active
+          in: query
+          schema: {type: boolean}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated customers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Customer"}
+                  page: {type: integer}
+                  page_size: {type: integer}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Partners]
+      operationId: createCustomer
+      summary: Create a customer as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewCustomer"}
+      responses:
+        "201":
+          description: Created customer
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Customer"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/customers/{id}:
+    get:
+      tags: [Partners]
+      operationId: getCustomer
+      summary: Get a customer as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Customer details
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Customer"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    patch:
+      tags: [Partners]
+      operationId: updateCustomer
+      summary: Update a customer as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateCustomer"}
+      responses:
+        "200":
+          description: Updated customer
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Customer"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/customers/{id}/deactivate:
+    post:
+      tags: [Partners]
+      operationId: deactivateCustomer
+      summary: Deactivate a customer as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Deactivated customer
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Customer"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/customers/{id}/reactivate:
+    post:
+      tags: [Partners]
+      operationId: reactivateCustomer
+      summary: Reactivate a customer as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Reactivated customer
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Customer"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/customers/{id}/balance:
+    get:
+      tags: [Partners]
+      operationId: getCustomerBalance
+      summary: Get computed customer balance as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Customer balance
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CustomerBalance"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/fiscal-years:
     get:
       tags: [Accounting]
@@ -3328,3 +3503,65 @@ components:
         suggestions:
           type: object
           additionalProperties: {type: string, format: uuid}
+    Customer:
+      type: object
+      required: [id, company_id, code, name, tin, vat_registration_number, contact_name, phone, email, address, payment_terms_days, credit_limit, is_withholding_agent, is_active, notes, created_by, created_at, updated_at, warnings]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        tin: {type: string}
+        vat_registration_number: {type: string}
+        contact_name: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        address: {type: string}
+        payment_terms_days: {type: integer}
+        credit_limit: {type: [string, "null"]}
+        is_withholding_agent: {type: boolean}
+        is_active: {type: boolean}
+        notes: {type: string}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        warnings:
+          type: array
+          items: {type: string}
+    NewCustomer:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        tin: {type: string}
+        vat_registration_number: {type: string}
+        contact_name: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        address: {type: string}
+        payment_terms_days: {type: integer, minimum: 0}
+        credit_limit: {type: [string, "null"]}
+        is_withholding_agent: {type: boolean}
+        notes: {type: string}
+    UpdateCustomer:
+      type: object
+      properties:
+        name: {type: string}
+        tin: {type: string}
+        vat_registration_number: {type: string}
+        contact_name: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        address: {type: string}
+        payment_terms_days: {type: integer, minimum: 0}
+        credit_limit: {type: [string, "null"]}
+        is_withholding_agent: {type: boolean}
+        notes: {type: string}
+    CustomerBalance:
+      type: object
+      required: [customer_id, invoices_outstanding, unapplied_credits, net_balance]
+      properties:
+        customer_id: {type: string, format: uuid}
+        invoices_outstanding: {type: string}
+        unapplied_credits: {type: string}
+        net_balance: {type: string}

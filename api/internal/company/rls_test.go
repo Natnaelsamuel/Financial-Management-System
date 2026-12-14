@@ -27,7 +27,7 @@ func TestCompanyRowLevelSecurity(t *testing.T) {
 				SELECT format('%I.%I', n.nspname, c.relname)
 				FROM pg_class c
 				JOIN pg_namespace n ON n.oid = c.relnamespace
-				WHERE n.nspname IN ('company', 'accounting', 'audit')
+				WHERE n.nspname IN ('company', 'accounting', 'audit', 'partners')
 				  AND c.relkind IN ('r', 'p')
 				  AND (
 				      (n.nspname = 'company' AND c.relname = 'companies')

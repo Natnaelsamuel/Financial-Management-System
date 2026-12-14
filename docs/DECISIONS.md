@@ -131,3 +131,9 @@ Playwright creates and verifies one accounting owner during disposable stack set
 `accounting.Service` accepts a `WithTaxRateUsageChecker` option so Step 3.1 enforces and tests the used-VAT-rate lock (`409 conflict` on rate or account changes) before Step 3.3 adds `partners.sales_invoices`. `GET /tax-rates` uses standard `page`/`page_size` pagination, and `GET /account-mappings` returns configured mappings alongside `suggestions.accounts_receivable` when an unmapped active postable asset has subtype `accounts_receivable`.
 
 `control_account_manual_entry` and `managed_by_document` map to `409 Conflict` in the accounting handler, matching `period_closed` and `batch_mode_requires_batch`. Output VAT rates on sales (`kind = 'vat'`, `applies_to = 'sales'`) require a postable active `liability` account when an account is supplied.
+
+## Partners and customers
+
+`partners` allocates `C-000001` customer codes through `accounting.Service.NextNumber` (`partners.Numberer` interface) inside the caller's transaction so `partners` never writes `accounting` tables directly. `partners.Service` accepts `WithBalanceCalculator`, returning `"0.00"` totals until sales invoices, receipts, and credit notes are added in Steps 3.3–3.5.
+
+`PATCH /customers/{id}` uses `OptionalString` for `credit_limit` so an explicit `null` clears the limit while omitting the field preserves it. Duplicate non-empty TINs within a company return a warning in `warnings` rather than failing the write.

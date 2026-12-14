@@ -3,6 +3,7 @@
 Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 Steps 2.1–2.9 (core ledger) are implemented across the Go API (`api/`), PostgreSQL 16 migrations (`000001`–`000017`), Next.js app (`web/`), and `api/openapi.yaml`. Only Step 2.10 hardening/demo items remain.
 - `TestLedgerAndTrialBalanceProperties` verifies trial balance and account line-sum invariants across random posted entries and reversals.
 - Step 3.1 adds `accounting.tax_rates` and `accounting.account_mappings` (`000018`, forced RLS), tax rate CRUD/defaults/deactivation, AR/withholding mappings with subtype suggestions, mapped-account and control-account guards (`control_account_manual_entry`), `journal_lines.partner_id`, and `managed_by_document` reversal/copy locks.
+- Step 3.2 adds the `partners` module and `partners.customers` (`000019`, forced RLS), `C-000001` sequencing via `accounting.Service.NextNumber`, customer CRUD/search/filtering, duplicate TIN warnings, Admin-only deactivation/reactivation, and computed balance endpoint.
 
 ## Modules and tables
 
