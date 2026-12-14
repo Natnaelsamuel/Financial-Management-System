@@ -326,138 +326,159 @@ func (s *Service) DeleteReceipt(ctx context.Context, identity auth.Identity, id 
 func (s *Service) PostReceipt(ctx context.Context, identity auth.Identity, id uuid.UUID) (Receipt, error) {
 	var result Receipt
 	err := s.companies.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, role string) error {
-		q := partnerssql.New(tx)
-		snap, err := q.GetReceipt(ctx, identity.CompanyID, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errReceiptNotFound
-		}
+		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
 		if err != nil {
 			return err
 		}
-		pendingAllocs, err := q.ListReceiptAllocations(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
+		if settings.Mode == company.PostingBatch {
+			return problem("batch_mode_requires_batch", "This company uses batch posting; add the draft to a batch and post the batch")
 		}
-
-		// Lock order: customer, then invoices ordered by id, then receipt, then number sequences.
-		cust, err := q.LockCustomer(ctx, identity.CompanyID, snap.CustomerID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errReceiptNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := lockAndCheckInvoicesForAllocations(ctx, q, identity.CompanyID, cust.ID, pendingAllocs); err != nil {
-			return err
-		}
-		rct, err := q.LockReceipt(ctx, identity.CompanyID, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errReceiptNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if rct.CustomerID != cust.ID {
-			return problem("conflict", "Receipt customer changed; retry posting")
-		}
-		if rct.Status != "draft" {
-			return errReceiptNotDraft
-		}
-		if !cust.IsActive && role != company.Admin {
-			return problem("forbidden", "Only company admins can post receipts for inactive customers")
-		}
-		if err := s.validateCashOrBankAccount(ctx, tx, identity.CompanyID, rct.AccountID); err != nil {
-			return err
-		}
-
-		receivedCents := parseCentsString(rct.AmountReceived)
-		whtCents := parseCentsString(rct.WithholdingAmount)
-		settledCents := parseCentsString(rct.TotalSettled)
-		if !canApplyWithholding(whtCents, cust.IsWithholdingAgent, rct.ForceWithholding, role) {
-			return problem("forbidden", "Withholding tax requires a withholding agent customer or admin override")
-		}
-
-		arMapping, err := s.accounting.GetAccountMappingInTx(ctx, tx, identity.CompanyID, "accounts_receivable")
-		if err != nil {
-			return fieldProblem("validation_failed", "Configure the accounts receivable mapping before posting receipts", "accounts_receivable")
-		}
-		var whtAccountID *uuid.UUID
-		if whtCents > 0 {
-			whtMapping, err := s.accounting.GetAccountMappingInTx(ctx, tx, identity.CompanyID, "withholding_receivable")
-			if err != nil {
-				return fieldProblem("validation_failed", "Configure the withholding receivable mapping before posting receipts with withholding", "withholding_receivable")
-			}
-			whtAccountID = &whtMapping.AccountID
-		}
-
-		seq, err := s.accounting.NextNumber(ctx, tx, identity.CompanyID, "receipt")
-		if err != nil {
-			return err
-		}
-		rctNumber := fmt.Sprintf("RCT-%06d", seq)
-
-		zeroStr := "0.00"
-		settledStr := formatCents(settledCents)
-		var journalLines []accounting.NewJournalLine
-		if receivedCents > 0 {
-			recStr := formatCents(receivedCents)
-			journalLines = append(journalLines, accounting.NewJournalLine{
-				AccountID: rct.AccountID, Debit: &recStr, Credit: &zeroStr, Memo: rctNumber,
-			})
-		}
-		if whtCents > 0 && whtAccountID != nil {
-			whtStr := formatCents(whtCents)
-			journalLines = append(journalLines, accounting.NewJournalLine{
-				AccountID: *whtAccountID, Debit: &whtStr, Credit: &zeroStr, Memo: rctNumber,
-			})
-		}
-		journalLines = append(journalLines, accounting.NewJournalLine{
-			AccountID: arMapping.AccountID, Debit: &zeroStr, Credit: &settledStr, Memo: rctNumber, PartnerID: &cust.ID,
-		})
-
-		actor := audit.ActorFrom(ctx)
-		actor.UserID, actor.Role = identity.UserID, role
-		je, err := (accounting.Poster{}).Post(audit.WithActor(ctx, actor), tx, accounting.NewEntry{
-			CompanyID:  identity.CompanyID,
-			SourceType: "receipt",
-			SourceID:   &rct.ID,
-			NewJournalDraft: accounting.NewJournalDraft{
-				EntryDate:   rct.ReceiptDate.Time.Format(time.DateOnly),
-				Description: fmt.Sprintf("Receipt %s — %s", rctNumber, cust.Name),
-				Lines:       journalLines,
-			},
-		})
-		if err != nil {
-			return mapAccountingError(err)
-		}
-
-		updated, err := q.MarkReceiptPosted(ctx, partnerssql.MarkReceiptPostedParams{
-			CompanyID: identity.CompanyID, ID: id, ReceiptNumber: rctNumber, NumberSeq: seq,
-			JournalEntryID: je.ID, PostedBy: identity.UserID,
-		})
-		if err != nil {
-			return err
-		}
-		if updated != 1 {
-			return errReceiptNotDraft
-		}
-		if err := q.ActivateReceiptAllocations(ctx, identity.CompanyID, id, rct.ReceiptDate); err != nil {
-			return err
-		}
-
-		afterRow, err := q.GetReceipt(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		afterAllocs, err := q.ListReceiptAllocations(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		before := receiptFrom(rct, pendingAllocs)
-		result = receiptFrom(afterRow, afterAllocs)
-		return recordReceiptAudit(ctx, tx, identity.CompanyID, identity.UserID, role, "receipt_posted", id, receiptSnapshot(before), receiptSnapshot(result))
+		doc, _, err := s.postReceiptInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id, nil)
+		result = doc
+		return err
 	}, company.Admin, company.Finance)
 	return result, err
+}
+
+func (s *Service) postReceiptInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID, batchID *uuid.UUID) (Receipt, accounting.JournalEntryDetail, error) {
+	q := partnerssql.New(tx)
+	snap, err := q.GetReceipt(ctx, companyID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Receipt{}, accounting.JournalEntryDetail{}, errReceiptNotFound
+	}
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	pendingAllocs, err := q.ListReceiptAllocations(ctx, companyID, id)
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+
+	// Lock order: customer, then invoices ordered by id, then receipt, then number sequences.
+	cust, err := q.LockCustomer(ctx, companyID, snap.CustomerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Receipt{}, accounting.JournalEntryDetail{}, errReceiptNotFound
+	}
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	if err := lockAndCheckInvoicesForAllocations(ctx, q, companyID, cust.ID, pendingAllocs); err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	rct, err := q.LockReceipt(ctx, companyID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Receipt{}, accounting.JournalEntryDetail{}, errReceiptNotFound
+	}
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	if rct.CustomerID != cust.ID {
+		return Receipt{}, accounting.JournalEntryDetail{}, problem("conflict", "Receipt customer changed; retry posting")
+	}
+	if rct.Status != "draft" {
+		return Receipt{}, accounting.JournalEntryDetail{}, errReceiptNotDraft
+	}
+	if !cust.IsActive && role != company.Admin {
+		return Receipt{}, accounting.JournalEntryDetail{}, problem("forbidden", "Only company admins can post receipts for inactive customers")
+	}
+	if err := s.validateCashOrBankAccount(ctx, tx, companyID, rct.AccountID); err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+
+	receivedCents := parseCentsString(rct.AmountReceived)
+	whtCents := parseCentsString(rct.WithholdingAmount)
+	settledCents := parseCentsString(rct.TotalSettled)
+	if !canApplyWithholding(whtCents, cust.IsWithholdingAgent, rct.ForceWithholding, role) {
+		return Receipt{}, accounting.JournalEntryDetail{}, problem("forbidden", "Withholding tax requires a withholding agent customer or admin override")
+	}
+
+	arMapping, err := s.accounting.GetAccountMappingInTx(ctx, tx, companyID, "accounts_receivable")
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, fieldProblem("validation_failed", "Configure the accounts receivable mapping before posting receipts", "accounts_receivable")
+	}
+	var whtAccountID *uuid.UUID
+	if whtCents > 0 {
+		whtMapping, err := s.accounting.GetAccountMappingInTx(ctx, tx, companyID, "withholding_receivable")
+		if err != nil {
+			return Receipt{}, accounting.JournalEntryDetail{}, fieldProblem("validation_failed", "Configure the withholding receivable mapping before posting receipts with withholding", "withholding_receivable")
+		}
+		whtAccountID = &whtMapping.AccountID
+	}
+
+	seq, err := s.accounting.NextNumber(ctx, tx, companyID, "receipt")
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	rctNumber := fmt.Sprintf("RCT-%06d", seq)
+
+	journalLines := buildReceiptJournalLines(rct.AccountID, arMapping.AccountID, whtAccountID, cust.ID, rctNumber, receivedCents, whtCents, settledCents)
+	actor := audit.ActorFrom(ctx)
+	actor.UserID, actor.Role = userID, role
+	je, err := (accounting.Poster{}).Post(audit.WithActor(ctx, actor), tx, accounting.NewEntry{
+		CompanyID:  companyID,
+		SourceType: "receipt",
+		SourceID:   &rct.ID,
+		BatchID:    batchID,
+		NewJournalDraft: accounting.NewJournalDraft{
+			EntryDate:   rct.ReceiptDate.Time.Format(time.DateOnly),
+			Description: fmt.Sprintf("Receipt %s — %s", rctNumber, cust.Name),
+			Lines:       journalLines,
+		},
+	})
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, mapAccountingError(err)
+	}
+
+	updated, err := q.MarkReceiptPosted(ctx, partnerssql.MarkReceiptPostedParams{
+		CompanyID: companyID, ID: id, ReceiptNumber: rctNumber, NumberSeq: seq,
+		JournalEntryID: je.ID, PostedBy: userID,
+	})
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	if updated != 1 {
+		return Receipt{}, accounting.JournalEntryDetail{}, errReceiptNotDraft
+	}
+	if err := q.ActivateReceiptAllocations(ctx, companyID, id, rct.ReceiptDate); err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+
+	afterRow, err := q.GetReceipt(ctx, companyID, id)
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	afterAllocs, err := q.ListReceiptAllocations(ctx, companyID, id)
+	if err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	before := receiptFrom(rct, pendingAllocs)
+	result := receiptFrom(afterRow, afterAllocs)
+	if err := recordReceiptAudit(ctx, tx, companyID, userID, role, "receipt_posted", id, receiptSnapshot(before), receiptSnapshot(result)); err != nil {
+		return Receipt{}, accounting.JournalEntryDetail{}, err
+	}
+	return result, je, nil
+}
+
+func buildReceiptJournalLines(depositAccountID, arAccountID uuid.UUID, whtAccountID *uuid.UUID, customerID uuid.UUID, rctNumber string, receivedCents, whtCents, settledCents int64) []accounting.NewJournalLine {
+	zeroStr := "0.00"
+	settledStr := formatCents(settledCents)
+	var journalLines []accounting.NewJournalLine
+	if receivedCents > 0 {
+		recStr := formatCents(receivedCents)
+		journalLines = append(journalLines, accounting.NewJournalLine{
+			AccountID: depositAccountID, Debit: &recStr, Credit: &zeroStr, Memo: rctNumber,
+		})
+	}
+	if whtCents > 0 && whtAccountID != nil {
+		whtStr := formatCents(whtCents)
+		journalLines = append(journalLines, accounting.NewJournalLine{
+			AccountID: *whtAccountID, Debit: &whtStr, Credit: &zeroStr, Memo: rctNumber,
+		})
+	}
+	journalLines = append(journalLines, accounting.NewJournalLine{
+		AccountID: arAccountID, Debit: &zeroStr, Credit: &settledStr, Memo: rctNumber, PartnerID: &customerID,
+	})
+	return journalLines
 }
 
 func (s *Service) VoidReceipt(ctx context.Context, identity auth.Identity, id uuid.UUID, input VoidReceiptInput) (Receipt, error) {

@@ -57,7 +57,9 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	companyHandler.RegisterPlatform(router, logs)
 	acctService := accounting.NewService(pool, companies, accounting.WithTaxRateUsageChecker(partners.IsTaxRateUsed))
 	accounting.NewHandler(acctService, logger).Register(router, sessions.Authenticate, companyHandler)
-	partners.NewHandler(partners.NewService(pool, companies, acctService), logger).Register(router, sessions.Authenticate, companyHandler)
+	partnerService := partners.NewService(pool, companies, acctService)
+	partners.RegisterBatchItemTypes(acctService, partnerService)
+	partners.NewHandler(partnerService, logger).Register(router, sessions.Authenticate, companyHandler)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           router,

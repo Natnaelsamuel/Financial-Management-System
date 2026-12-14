@@ -342,131 +342,148 @@ func (s *Service) DeleteSalesInvoice(ctx context.Context, identity auth.Identity
 func (s *Service) PostSalesInvoice(ctx context.Context, identity auth.Identity, id uuid.UUID) (SalesInvoice, error) {
 	var result SalesInvoice
 	err := s.companies.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, role string) error {
-		q := partnerssql.New(tx)
-		snapshotRow, err := q.GetSalesInvoice(ctx, identity.CompanyID, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errInvoiceNotFound
-		}
+		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
 		if err != nil {
 			return err
 		}
-		// Lock order: customer, then invoice, then number sequences.
-		cust, err := q.LockCustomer(ctx, identity.CompanyID, snapshotRow.CustomerID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errInvoiceNotFound
+		if settings.Mode == company.PostingBatch {
+			return problem("batch_mode_requires_batch", "This company uses batch posting; add the draft to a batch and post the batch")
 		}
-		if err != nil {
-			return err
-		}
-		inv, err := q.LockSalesInvoice(ctx, identity.CompanyID, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errInvoiceNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if inv.CustomerID != cust.ID {
-			return problem("conflict", "Invoice customer changed; retry posting")
-		}
-		if inv.Status != "draft" {
-			return errInvoiceNotDraft
-		}
-		if !cust.IsActive {
-			return problem("conflict", "Inactive customers cannot receive new posted invoices")
-		}
-
-		lineRows, err := q.ListSalesInvoiceLines(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		reinput := NewSalesInvoice{
-			CustomerID:  inv.CustomerID,
-			InvoiceDate: inv.InvoiceDate.Time.Format(time.DateOnly),
-			Reference:   inv.Reference,
-			Notes:       inv.Notes,
-			Lines:       make([]NewSalesInvoiceLine, 0, len(lineRows)),
-		}
-		dueStr := inv.DueDate.Time.Format(time.DateOnly)
-		reinput.DueDate = &dueStr
-		for _, lr := range lineRows {
-			reinput.Lines = append(reinput.Lines, NewSalesInvoiceLine{
-				Description: lr.Description,
-				Quantity:    lr.Quantity,
-				UnitPrice:   lr.UnitPrice,
-				AccountID:   lr.AccountID,
-				TaxRateID:   lr.TaxRateID,
-			})
-		}
-		prep, err := s.prepareInvoiceDraft(ctx, tx, q, identity.CompanyID, reinput, true)
-		if err != nil {
-			return err
-		}
-		arMapping, err := s.accounting.GetAccountMappingInTx(ctx, tx, identity.CompanyID, "accounts_receivable")
-		if err != nil {
-			return fieldProblem("validation_failed", "Configure the accounts receivable mapping before posting sales invoices", "accounts_receivable")
-		}
-
-		seq, err := s.accounting.NextNumber(ctx, tx, identity.CompanyID, "sales_invoice")
-		if err != nil {
-			return err
-		}
-		invNumber := fmt.Sprintf("INV-%06d", seq)
-
-		journalLines := buildInvoiceJournalLines(arMapping.AccountID, cust.ID, invNumber, prep)
-		actor := audit.ActorFrom(ctx)
-		actor.UserID, actor.Role = identity.UserID, role
-		je, err := (accounting.Poster{}).Post(audit.WithActor(ctx, actor), tx, accounting.NewEntry{
-			CompanyID:  identity.CompanyID,
-			SourceType: "sales_invoice",
-			SourceID:   &inv.ID,
-			NewJournalDraft: accounting.NewJournalDraft{
-				EntryDate:   inv.InvoiceDate.Time.Format(time.DateOnly),
-				Description: fmt.Sprintf("Sales invoice %s — %s", invNumber, cust.Name),
-				Lines:       journalLines,
-			},
-		})
-		if err != nil {
-			return mapAccountingError(err)
-		}
-
-		updated, err := q.MarkSalesInvoicePosted(ctx, partnerssql.MarkSalesInvoicePostedParams{
-			CompanyID: identity.CompanyID, ID: id, InvoiceNumber: invNumber, NumberSeq: seq,
-			Subtotal: prep.subtotalNum, VATTotal: prep.vatNum, Total: prep.totalNum,
-			JournalEntryID: je.ID, PostedBy: identity.UserID,
-		})
-		if err != nil {
-			return err
-		}
-		if updated != 1 {
-			return errInvoiceNotDraft
-		}
-
-		var warnings []string
-		if cust.CreditLimit != nil {
-			outstandingStr, err := q.GetCustomerPostedInvoicesTotal(ctx, identity.CompanyID, cust.ID)
-			if err != nil {
-				return err
-			}
-			outRat, ok1 := new(big.Rat).SetString(outstandingStr)
-			limRat, ok2 := new(big.Rat).SetString(*cust.CreditLimit)
-			if ok1 && ok2 && outRat.Cmp(limRat) > 0 {
-				warnings = append(warnings, "credit_limit_exceeded")
-			}
-		}
-
-		afterRow, err := q.GetSalesInvoice(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		afterLines, err := q.ListSalesInvoiceLines(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		before := salesInvoiceFrom(inv, lineRows, nil)
-		result = salesInvoiceFrom(afterRow, afterLines, warnings)
-		return recordInvoiceAudit(ctx, tx, identity.CompanyID, identity.UserID, role, "sales_invoice_posted", id, invoiceSnapshot(before), invoiceSnapshot(result))
+		doc, _, err := s.postSalesInvoiceInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id, nil)
+		result = doc
+		return err
 	}, company.Admin, company.Finance)
 	return result, err
+}
+
+func (s *Service) postSalesInvoiceInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID, batchID *uuid.UUID) (SalesInvoice, accounting.JournalEntryDetail, error) {
+	q := partnerssql.New(tx)
+	snapshotRow, err := q.GetSalesInvoice(ctx, companyID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, errInvoiceNotFound
+	}
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	// Lock order: customer, then invoice, then number sequences.
+	cust, err := q.LockCustomer(ctx, companyID, snapshotRow.CustomerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, errInvoiceNotFound
+	}
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	inv, err := q.LockSalesInvoice(ctx, companyID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, errInvoiceNotFound
+	}
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	if inv.CustomerID != cust.ID {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, problem("conflict", "Invoice customer changed; retry posting")
+	}
+	if inv.Status != "draft" {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, errInvoiceNotDraft
+	}
+	if !cust.IsActive {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, problem("conflict", "Inactive customers cannot receive new posted invoices")
+	}
+
+	lineRows, err := q.ListSalesInvoiceLines(ctx, companyID, id)
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	reinput := NewSalesInvoice{
+		CustomerID:  inv.CustomerID,
+		InvoiceDate: inv.InvoiceDate.Time.Format(time.DateOnly),
+		Reference:   inv.Reference,
+		Notes:       inv.Notes,
+		Lines:       make([]NewSalesInvoiceLine, 0, len(lineRows)),
+	}
+	dueStr := inv.DueDate.Time.Format(time.DateOnly)
+	reinput.DueDate = &dueStr
+	for _, lr := range lineRows {
+		reinput.Lines = append(reinput.Lines, NewSalesInvoiceLine{
+			Description: lr.Description,
+			Quantity:    lr.Quantity,
+			UnitPrice:   lr.UnitPrice,
+			AccountID:   lr.AccountID,
+			TaxRateID:   lr.TaxRateID,
+		})
+	}
+	prep, err := s.prepareInvoiceDraft(ctx, tx, q, companyID, reinput, true)
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	arMapping, err := s.accounting.GetAccountMappingInTx(ctx, tx, companyID, "accounts_receivable")
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, fieldProblem("validation_failed", "Configure the accounts receivable mapping before posting sales invoices", "accounts_receivable")
+	}
+
+	seq, err := s.accounting.NextNumber(ctx, tx, companyID, "sales_invoice")
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	invNumber := fmt.Sprintf("INV-%06d", seq)
+
+	journalLines := buildInvoiceJournalLines(arMapping.AccountID, cust.ID, invNumber, prep)
+	actor := audit.ActorFrom(ctx)
+	actor.UserID, actor.Role = userID, role
+	je, err := (accounting.Poster{}).Post(audit.WithActor(ctx, actor), tx, accounting.NewEntry{
+		CompanyID:  companyID,
+		SourceType: "sales_invoice",
+		SourceID:   &inv.ID,
+		BatchID:    batchID,
+		NewJournalDraft: accounting.NewJournalDraft{
+			EntryDate:   inv.InvoiceDate.Time.Format(time.DateOnly),
+			Description: fmt.Sprintf("Sales invoice %s — %s", invNumber, cust.Name),
+			Lines:       journalLines,
+		},
+	})
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, mapAccountingError(err)
+	}
+
+	updated, err := q.MarkSalesInvoicePosted(ctx, partnerssql.MarkSalesInvoicePostedParams{
+		CompanyID: companyID, ID: id, InvoiceNumber: invNumber, NumberSeq: seq,
+		Subtotal: prep.subtotalNum, VATTotal: prep.vatNum, Total: prep.totalNum,
+		JournalEntryID: je.ID, PostedBy: userID,
+	})
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	if updated != 1 {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, errInvoiceNotDraft
+	}
+
+	var warnings []string
+	if cust.CreditLimit != nil {
+		outstandingStr, err := q.GetCustomerPostedInvoicesTotal(ctx, companyID, cust.ID)
+		if err != nil {
+			return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+		}
+		outRat, ok1 := new(big.Rat).SetString(outstandingStr)
+		limRat, ok2 := new(big.Rat).SetString(*cust.CreditLimit)
+		if ok1 && ok2 && outRat.Cmp(limRat) > 0 {
+			warnings = append(warnings, "credit_limit_exceeded")
+		}
+	}
+
+	afterRow, err := q.GetSalesInvoice(ctx, companyID, id)
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	afterLines, err := q.ListSalesInvoiceLines(ctx, companyID, id)
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	before := salesInvoiceFrom(inv, lineRows, nil)
+	result := salesInvoiceFrom(afterRow, afterLines, warnings)
+	if err := recordInvoiceAudit(ctx, tx, companyID, userID, role, "sales_invoice_posted", id, invoiceSnapshot(before), invoiceSnapshot(result)); err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
+	}
+	return result, je, nil
 }
 
 func (s *Service) VoidSalesInvoice(ctx context.Context, identity auth.Identity, id uuid.UUID, input VoidSalesInvoiceInput) (SalesInvoice, error) {

@@ -2134,6 +2134,58 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         "409": {$ref: "#/components/responses/JournalBatchConflict"}
+  /api/v1/journal-batches/{id}/items:
+    post:
+      tags: [Accounting]
+      operationId: addJournalBatchItem
+      summary: Attach a draft journal entry or partner document to an open batch
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/JournalBatchID"
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [item_type, item_id]
+              properties:
+                item_type: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note]}
+                item_id: {type: string, format: uuid}
+      responses:
+        "204": {$ref: "#/components/responses/JournalBatchNoContent"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/JournalBatchConflict"}
+  /api/v1/journal-batches/{id}/items/{item_type}/{item_id}:
+    delete:
+      tags: [Accounting]
+      operationId: removeJournalBatchItem
+      summary: Remove a draft journal entry or partner document from an open batch
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/JournalBatchID"
+        - name: item_type
+          in: path
+          required: true
+          schema: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note]}
+        - name: item_id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204": {$ref: "#/components/responses/JournalBatchNoContent"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/JournalBatchConflict"}
   /api/v1/journal-batches/{id}/post:
     post:
       tags: [Accounting]
@@ -3911,7 +3963,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/JournalBatch"
         - type: object
-          required: [entry_count, total_debit, total_credit, entries]
+          required: [entry_count, total_debit, total_credit, entries, items]
           properties:
             entry_count: {type: integer, minimum: 0}
             total_debit: {$ref: "#/components/schemas/JournalAmount"}
@@ -3927,6 +3979,40 @@ components:
                       validation_issues:
                         type: array
                         items: {$ref: "#/components/schemas/JournalPostingIssue"}
+            items:
+              type: array
+              items: {$ref: "#/components/schemas/BatchItemSummary"}
+    BatchItemPreviewLine:
+      type: object
+      required: [account_id, account_code, account_name, debit, credit, description]
+      properties:
+        account_id: {type: string, format: uuid}
+        account_code: {type: string}
+        account_name: {type: string}
+        debit: {type: string}
+        credit: {type: string}
+        description: {type: string}
+        partner_id: {type: [string, "null"], format: uuid}
+    BatchItemSummary:
+      type: object
+      required: [item_type, item_id, document_number, date, reference, status, created_at, debit_total, credit_total, preview_lines, validation_issues]
+      properties:
+        item_type: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note]}
+        item_id: {type: string, format: uuid}
+        document_number: {type: [string, "null"]}
+        date: {type: string, format: date}
+        reference: {type: string}
+        status: {type: string}
+        created_at: {type: string, format: date-time}
+        debit_total: {type: string}
+        credit_total: {type: string}
+        journal_entry_id: {type: [string, "null"], format: uuid}
+        preview_lines:
+          type: array
+          items: {$ref: "#/components/schemas/BatchItemPreviewLine"}
+        validation_issues:
+          type: array
+          items: {$ref: "#/components/schemas/JournalPostingIssue"}
     JournalPostingIssue:
       type: object
       required: [code, message]

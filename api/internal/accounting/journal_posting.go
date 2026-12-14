@@ -22,6 +22,7 @@ type NewEntry struct {
 	DraftID    uuid.UUID
 	SourceType string     `json:"-"`
 	SourceID   *uuid.UUID `json:"-"`
+	BatchID    *uuid.UUID `json:"-"`
 	NewJournalDraft
 	reversesEntryID *uuid.UUID
 }
@@ -82,6 +83,7 @@ func (p Poster) Post(ctx context.Context, tx pgx.Tx, input NewEntry) (JournalEnt
 			} else if isDocumentSourceType(input.SourceType) {
 				draft.sourceType = input.SourceType
 				draft.sourceID = input.SourceID
+				draft.batchID = input.BatchID
 			}
 			created, err := p.saveDraft(ctx, tx, identity, uuid.Nil, 0, draft)
 			if err != nil {
@@ -107,7 +109,7 @@ func (p Poster) postDraft(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUI
 	if before.Status != "draft" {
 		return JournalEntryDetail{}, errPostingNotDraft
 	}
-	if before.BatchID != nil || (mode == company.PostingBatch && before.SourceType == "manual") {
+	if (before.BatchID != nil && !isDocumentSourceType(before.SourceType)) || (mode == company.PostingBatch && before.SourceType == "manual") {
 		return JournalEntryDetail{}, errBatchRequired
 	}
 	periodID, issues, err := validatePosting(ctx, q, before, true)
@@ -151,6 +153,36 @@ func validatePosting(ctx context.Context, q *accountingsql.Queries, entry Journa
 		issues = append(issues, errPostingClosed)
 	}
 	return period.ID, issues, nil
+}
+
+// ValidateDraftJournalLinesInTx validates account statuses and posting period for a document's projected journal lines.
+func (s *Service) ValidateDraftJournalLinesInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entryDate, sourceType string, lines []NewJournalLine, lockAccounts bool) ([]Error, error) {
+	q := accountingsql.New(tx)
+	issues := []Error{}
+	accountIDs := make([]uuid.UUID, 0, len(lines))
+	for _, l := range lines {
+		accountIDs = append(accountIDs, l.AccountID)
+	}
+	accountIssues, err := journalAccountIssues(ctx, q, companyID, sourceType, accountIDs, lockAccounts)
+	if err != nil {
+		return nil, err
+	}
+	issues = append(issues, accountIssues...)
+	date, err := parseGregorianDate(entryDate, "entry_date")
+	if err != nil {
+		issues = append(issues, fieldProblem("validation_failed", "Provide a valid document date", "entry_date"))
+		return issues, nil
+	}
+	period, err := q.FindPostingPeriod(ctx, accountingsql.FindPostingPeriodParams{CompanyID: companyID, EntryDate: pgtype.Date{Time: date, Valid: true}})
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		issues = append(issues, errPostingNoPeriod)
+	case err != nil:
+		return nil, err
+	case period.Status != "open":
+		issues = append(issues, errPostingClosed)
+	}
+	return issues, nil
 }
 
 func (Poster) postValidated(ctx context.Context, tx pgx.Tx, before JournalEntryDetail, periodID uuid.UUID) (JournalEntryDetail, error) {

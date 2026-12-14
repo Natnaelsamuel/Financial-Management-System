@@ -84,6 +84,8 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	journalWrites.Delete("/api/v1/journal-batches/{id}", h.deleteJournalBatch)
 	journalWrites.Post("/api/v1/journal-batches/{id}/entries", h.addJournalBatchEntries)
 	journalWrites.Delete("/api/v1/journal-batches/{id}/entries/{entry_id}", h.removeJournalBatchEntry)
+	journalWrites.Post("/api/v1/journal-batches/{id}/items", h.addJournalBatchItem)
+	journalWrites.Delete("/api/v1/journal-batches/{id}/items/{item_type}/{item_id}", h.removeJournalBatchItem)
 	journalWrites.Post("/api/v1/journal-batches/{id}/post", h.postJournalBatch)
 
 	members.Get("/api/v1/tax-rates", h.listTaxRates)

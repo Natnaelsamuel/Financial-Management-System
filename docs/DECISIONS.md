@@ -169,3 +169,12 @@ Historical void dates are resolved from the void reversal journal entry's `entry
 Customer statements compute `opening_balance` as of `from - 1 day` and emit document voids as reversal lines (`invoice_void`, `receipt_void`, `credit_note_void`) on their void date so opening balances remain historically invariant and `opening_balance + sum(debit - credit) == closing_balance`.
 
 Receivables reconciliation queries `accounting.Service.GetARReconciliationInTx` for total AR balance, unattributed AR (`partner_id IS NULL`, e.g., `opening_balance` entries), and per-partner balances (`journal_lines.partner_id`). Top-level `reconciled` is true when `ledger_ar_balance - customer_balances_total == 0.00`.
+
+
+## Document batches and posting mode
+
+`accounting.Service` exposes `RegisterBatchItemType(itemType, BatchItemProvider)` with `"journal_entry"` registered by default, and `partners.RegisterBatchItemTypes` registers `"sales_invoice"`, `"receipt"`, and `"credit_note"` without creating an import cycle.
+
+Each document table (`partners.sales_invoices`, `partners.receipts`, `partners.credit_notes`) gains a nullable `batch_id` (`000024`) with a composite FK to `accounting.journal_batches(company_id, id)` and a `guard_document_batch_assignment` trigger requiring an open batch and draft document. When a document posts inside a batch, `accounting.Poster` attaches `BatchID` to the generated `journal_entry` so `accounting.guard_journal_batch` continues to enforce batch completeness, while `journalEntryBatchProvider` skips `isDocumentSourceType` entries so `items` and `total_debit` are never double-counted.
+
+`JournalBatchDetail` retains `entries` (manual/journal-entry items) for Phase 2 compatibility alongside unified `items` sorted by `(created_at, item_id)` with `preview_lines`, `validation_issues`, `control_total`, and `batch_requires_second_poster` checks. In `batch` mode, single `post` calls on sales invoices, receipts, and credit notes return `409 batch_mode_requires_batch`; voids always post immediately.

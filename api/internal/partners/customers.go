@@ -52,6 +52,7 @@ type Accounting interface {
 	GetOpeningBalanceARAmountInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID) (string, bool, error)
 	GetEntryDatesInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entryIDs []uuid.UUID) (map[uuid.UUID]time.Time, error)
 	GetARReconciliationInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, asOf time.Time) (accounting.ARReconciliation, error)
+	ValidateDraftJournalLinesInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entryDate, sourceType string, lines []accounting.NewJournalLine, lockAccounts bool) ([]accounting.Error, error)
 }
 
 type BalanceCalculator func(ctx context.Context, tx pgx.Tx, companyID, customerID uuid.UUID) (CustomerBalance, error)

@@ -314,134 +314,151 @@ func (s *Service) DeleteCreditNote(ctx context.Context, identity auth.Identity, 
 func (s *Service) PostCreditNote(ctx context.Context, identity auth.Identity, id uuid.UUID) (CreditNote, error) {
 	var result CreditNote
 	err := s.companies.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, role string) error {
-		q := partnerssql.New(tx)
-		snap, err := q.GetCreditNote(ctx, identity.CompanyID, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errCreditNoteNotFound
-		}
+		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
 		if err != nil {
 			return err
 		}
-		pendingAllocs, err := q.ListCreditNoteAllocations(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
+		if settings.Mode == company.PostingBatch {
+			return problem("batch_mode_requires_batch", "This company uses batch posting; add the draft to a batch and post the batch")
 		}
-
-		// Lock order: customer, then invoices ordered by id, then credit note, then number sequences.
-		cust, err := q.LockCustomer(ctx, identity.CompanyID, snap.CustomerID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errCreditNoteNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if err := lockCreditNoteInvoices(ctx, q, identity.CompanyID, cust.ID, snap.OriginalInvoiceID, pendingAllocs); err != nil {
-			return err
-		}
-		cn, err := q.LockCreditNote(ctx, identity.CompanyID, id)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return errCreditNoteNotFound
-		}
-		if err != nil {
-			return err
-		}
-		if cn.CustomerID != cust.ID {
-			return problem("conflict", "Credit note customer changed; retry posting")
-		}
-		if cn.Status != "draft" {
-			return errCreditNoteNotDraft
-		}
-
-		lineRows, err := q.ListCreditNoteLines(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		reinput := NewCreditNote{
-			CustomerID:        cn.CustomerID,
-			OriginalInvoiceID: cn.OriginalInvoiceID,
-			CreditNoteDate:    cn.CreditNoteDate.Time.Format(time.DateOnly),
-			Reason:            cn.Reason,
-			Reference:         cn.Reference,
-			Notes:             cn.Notes,
-			Lines:             make([]NewSalesInvoiceLine, 0, len(lineRows)),
-			Allocations:       make([]ProposedAllocation, 0, len(pendingAllocs)),
-		}
-		for _, lr := range lineRows {
-			reinput.Lines = append(reinput.Lines, NewSalesInvoiceLine{
-				Description: lr.Description, Quantity: lr.Quantity, UnitPrice: lr.UnitPrice,
-				AccountID: lr.AccountID, TaxRateID: lr.TaxRateID,
-			})
-		}
-		for _, ar := range pendingAllocs {
-			reinput.Allocations = append(reinput.Allocations, ProposedAllocation{
-				InvoiceID: ar.InvoiceID, Amount: ar.Amount,
-			})
-		}
-		prep, err := s.prepareCreditNoteDraft(ctx, tx, q, identity.CompanyID, reinput, true)
-		if err != nil {
-			return err
-		}
-
-		arMapping, err := s.accounting.GetAccountMappingInTx(ctx, tx, identity.CompanyID, "accounts_receivable")
-		if err != nil {
-			return fieldProblem("validation_failed", "Configure the accounts receivable mapping before posting credit notes", "accounts_receivable")
-		}
-
-		seq, err := s.accounting.NextNumber(ctx, tx, identity.CompanyID, "credit_note")
-		if err != nil {
-			return err
-		}
-		cnNumber := fmt.Sprintf("CN-%06d", seq)
-
-		journalLines := buildCreditNoteJournalLines(arMapping.AccountID, cust.ID, cnNumber, prep.preparedInvoice)
-		actor := audit.ActorFrom(ctx)
-		actor.UserID, actor.Role = identity.UserID, role
-		je, err := (accounting.Poster{}).Post(audit.WithActor(ctx, actor), tx, accounting.NewEntry{
-			CompanyID:  identity.CompanyID,
-			SourceType: "credit_note",
-			SourceID:   &cn.ID,
-			NewJournalDraft: accounting.NewJournalDraft{
-				EntryDate:   cn.CreditNoteDate.Time.Format(time.DateOnly),
-				Description: fmt.Sprintf("Credit note %s — %s", cnNumber, cust.Name),
-				Lines:       journalLines,
-			},
-		})
-		if err != nil {
-			return mapAccountingError(err)
-		}
-
-		updated, err := q.MarkCreditNotePosted(ctx, partnerssql.MarkCreditNotePostedParams{
-			CompanyID: identity.CompanyID, ID: id, CreditNoteNumber: cnNumber, NumberSeq: seq,
-			Subtotal: prep.subtotalNum, VATTotal: prep.vatNum, Total: prep.totalNum,
-			JournalEntryID: je.ID, PostedBy: identity.UserID,
-		})
-		if err != nil {
-			return err
-		}
-		if updated != 1 {
-			return errCreditNoteNotDraft
-		}
-		if err := q.ActivateCreditNoteAllocations(ctx, identity.CompanyID, id, cn.CreditNoteDate); err != nil {
-			return err
-		}
-
-		afterRow, err := q.GetCreditNote(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		afterLines, err := q.ListCreditNoteLines(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		afterAllocs, err := q.ListCreditNoteAllocations(ctx, identity.CompanyID, id)
-		if err != nil {
-			return err
-		}
-		before := creditNoteFrom(cn, lineRows, pendingAllocs)
-		result = creditNoteFrom(afterRow, afterLines, afterAllocs)
-		return recordCreditNoteAudit(ctx, tx, identity.CompanyID, identity.UserID, role, "credit_note_posted", id, creditNoteSnapshot(before), creditNoteSnapshot(result))
+		doc, _, err := s.postCreditNoteInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id, nil)
+		result = doc
+		return err
 	}, company.Admin, company.Finance)
 	return result, err
+}
+
+func (s *Service) postCreditNoteInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID, batchID *uuid.UUID) (CreditNote, accounting.JournalEntryDetail, error) {
+	q := partnerssql.New(tx)
+	snap, err := q.GetCreditNote(ctx, companyID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CreditNote{}, accounting.JournalEntryDetail{}, errCreditNoteNotFound
+	}
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	pendingAllocs, err := q.ListCreditNoteAllocations(ctx, companyID, id)
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+
+	// Lock order: customer, then invoices ordered by id, then credit note, then number sequences.
+	cust, err := q.LockCustomer(ctx, companyID, snap.CustomerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CreditNote{}, accounting.JournalEntryDetail{}, errCreditNoteNotFound
+	}
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	if err := lockCreditNoteInvoices(ctx, q, companyID, cust.ID, snap.OriginalInvoiceID, pendingAllocs); err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	cn, err := q.LockCreditNote(ctx, companyID, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return CreditNote{}, accounting.JournalEntryDetail{}, errCreditNoteNotFound
+	}
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	if cn.CustomerID != cust.ID {
+		return CreditNote{}, accounting.JournalEntryDetail{}, problem("conflict", "Credit note customer changed; retry posting")
+	}
+	if cn.Status != "draft" {
+		return CreditNote{}, accounting.JournalEntryDetail{}, errCreditNoteNotDraft
+	}
+
+	lineRows, err := q.ListCreditNoteLines(ctx, companyID, id)
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	reinput := NewCreditNote{
+		CustomerID:        cn.CustomerID,
+		OriginalInvoiceID: cn.OriginalInvoiceID,
+		CreditNoteDate:    cn.CreditNoteDate.Time.Format(time.DateOnly),
+		Reason:            cn.Reason,
+		Reference:         cn.Reference,
+		Notes:             cn.Notes,
+		Lines:             make([]NewSalesInvoiceLine, 0, len(lineRows)),
+		Allocations:       make([]ProposedAllocation, 0, len(pendingAllocs)),
+	}
+	for _, lr := range lineRows {
+		reinput.Lines = append(reinput.Lines, NewSalesInvoiceLine{
+			Description: lr.Description, Quantity: lr.Quantity, UnitPrice: lr.UnitPrice,
+			AccountID: lr.AccountID, TaxRateID: lr.TaxRateID,
+		})
+	}
+	for _, ar := range pendingAllocs {
+		reinput.Allocations = append(reinput.Allocations, ProposedAllocation{
+			InvoiceID: ar.InvoiceID, Amount: ar.Amount,
+		})
+	}
+	prep, err := s.prepareCreditNoteDraft(ctx, tx, q, companyID, reinput, true)
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+
+	arMapping, err := s.accounting.GetAccountMappingInTx(ctx, tx, companyID, "accounts_receivable")
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, fieldProblem("validation_failed", "Configure the accounts receivable mapping before posting credit notes", "accounts_receivable")
+	}
+
+	seq, err := s.accounting.NextNumber(ctx, tx, companyID, "credit_note")
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	cnNumber := fmt.Sprintf("CN-%06d", seq)
+
+	journalLines := buildCreditNoteJournalLines(arMapping.AccountID, cust.ID, cnNumber, prep.preparedInvoice)
+	actor := audit.ActorFrom(ctx)
+	actor.UserID, actor.Role = userID, role
+	je, err := (accounting.Poster{}).Post(audit.WithActor(ctx, actor), tx, accounting.NewEntry{
+		CompanyID:  companyID,
+		SourceType: "credit_note",
+		SourceID:   &cn.ID,
+		BatchID:    batchID,
+		NewJournalDraft: accounting.NewJournalDraft{
+			EntryDate:   cn.CreditNoteDate.Time.Format(time.DateOnly),
+			Description: fmt.Sprintf("Credit note %s — %s", cnNumber, cust.Name),
+			Lines:       journalLines,
+		},
+	})
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, mapAccountingError(err)
+	}
+
+	updated, err := q.MarkCreditNotePosted(ctx, partnerssql.MarkCreditNotePostedParams{
+		CompanyID: companyID, ID: id, CreditNoteNumber: cnNumber, NumberSeq: seq,
+		Subtotal: prep.subtotalNum, VATTotal: prep.vatNum, Total: prep.totalNum,
+		JournalEntryID: je.ID, PostedBy: userID,
+	})
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	if updated != 1 {
+		return CreditNote{}, accounting.JournalEntryDetail{}, errCreditNoteNotDraft
+	}
+	if err := q.ActivateCreditNoteAllocations(ctx, companyID, id, cn.CreditNoteDate); err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+
+	afterRow, err := q.GetCreditNote(ctx, companyID, id)
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	afterLines, err := q.ListCreditNoteLines(ctx, companyID, id)
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	afterAllocs, err := q.ListCreditNoteAllocations(ctx, companyID, id)
+	if err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	before := creditNoteFrom(cn, lineRows, pendingAllocs)
+	result := creditNoteFrom(afterRow, afterLines, afterAllocs)
+	if err := recordCreditNoteAudit(ctx, tx, companyID, userID, role, "credit_note_posted", id, creditNoteSnapshot(before), creditNoteSnapshot(result)); err != nil {
+		return CreditNote{}, accounting.JournalEntryDetail{}, err
+	}
+	return result, je, nil
 }
 
 func (s *Service) VoidCreditNote(ctx context.Context, identity auth.Identity, id uuid.UUID, input VoidCreditNoteInput) (CreditNote, error) {

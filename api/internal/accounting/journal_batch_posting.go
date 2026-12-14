@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
 )
@@ -23,6 +24,7 @@ type JournalBatchDetail struct {
 	TotalDebit  string              `json:"total_debit"`
 	TotalCredit string              `json:"total_credit"`
 	Entries     []JournalBatchEntry `json:"entries"`
+	Items       []BatchItemSummary  `json:"items"`
 }
 
 type batchItem interface {
@@ -58,11 +60,7 @@ func (s *Service) GetJournalBatch(ctx context.Context, identity auth.Identity, i
 		if err != nil {
 			return err
 		}
-		ids, err := q.GetJournalBatchEntryIDs(ctx, accountingsql.GetJournalBatchEntryIDsParams{CompanyID: identity.CompanyID, BatchID: &id})
-		if err != nil {
-			return err
-		}
-		inspection, err := inspectJournalBatch(ctx, q, row, ids, false)
+		inspection, err := s.inspectJournalBatch(ctx, tx, q, row, false)
 		result = inspection.detail
 		return err
 	})
@@ -77,13 +75,6 @@ func (s *Service) PostJournalBatch(ctx context.Context, identity auth.Identity, 
 		if err != nil {
 			return err
 		}
-		ids, err := q.LockJournalBatchEntries(ctx, accountingsql.LockJournalBatchEntriesParams{CompanyID: identity.CompanyID, BatchID: &id})
-		if err != nil {
-			return err
-		}
-		if len(ids) == 0 {
-			return problem("conflict", "Add at least one draft before posting the batch")
-		}
 		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
 		if err != nil {
 			return err
@@ -91,9 +82,12 @@ func (s *Service) PostJournalBatch(ctx context.Context, identity auth.Identity, 
 		if settings.RequiresSecondPoster && row.CreatedBy == identity.UserID {
 			return problem("same_user_cannot_post", "A different company member must post this batch")
 		}
-		inspection, err := inspectJournalBatch(ctx, q, row, ids, true)
+		inspection, err := s.inspectJournalBatch(ctx, tx, q, row, true)
 		if err != nil {
 			return err
+		}
+		if len(inspection.detail.Items) == 0 {
+			return problem("conflict", "Add at least one draft before posting the batch")
 		}
 		if err := inspection.check(); err != nil {
 			return err
@@ -101,15 +95,33 @@ func (s *Service) PostJournalBatch(ctx context.Context, identity auth.Identity, 
 
 		result = inspection.detail
 		before := result.snapshot()
-		numbers := make([]string, 0, len(ids))
-		for i, item := range inspection.items {
-			entry, err := item.post(ctx, tx)
+		role := audit.ActorFrom(ctx).Role
+		numbers := make([]string, 0, len(result.Items))
+		jeIndex := make(map[uuid.UUID]int, len(result.Entries))
+		for idx, e := range result.Entries {
+			jeIndex[e.ID] = idx
+		}
+
+		for i, item := range result.Items {
+			provider := s.batchProviders[item.ItemType]
+			posted, err := provider.PostBatchItem(ctx, tx, identity.CompanyID, identity.UserID, role, id, item.ItemID)
 			if err != nil {
 				return err
 			}
-			result.Entries[i].JournalEntryDetail = entry
-			numbers = append(numbers, *entry.EntryNumber)
+			result.Items[i].Status = "posted"
+			result.Items[i].DocumentNumber = posted.DocumentNumber
+			jeID := posted.JournalEntry.ID
+			result.Items[i].JournalEntryID = &jeID
+			if posted.DocumentNumber != nil {
+				numbers = append(numbers, *posted.DocumentNumber)
+			} else if posted.JournalEntry.EntryNumber != nil {
+				numbers = append(numbers, *posted.JournalEntry.EntryNumber)
+			}
+			if idx, ok := jeIndex[item.ItemID]; ok && item.ItemType == "journal_entry" {
+				result.Entries[idx].JournalEntryDetail = posted.JournalEntry
+			}
 		}
+
 		posted, err := q.MarkJournalBatchPosted(ctx, accountingsql.MarkJournalBatchPostedParams{CompanyID: identity.CompanyID, ID: id, PostedBy: identity.UserID})
 		if err != nil {
 			return err
@@ -130,50 +142,94 @@ func (s *Service) PostJournalBatch(ctx context.Context, identity auth.Identity, 
 
 type batchInspection struct {
 	detail     JournalBatchDetail
-	items      []batchItem
 	difference string
 }
 
-func inspectJournalBatch(ctx context.Context, q *accountingsql.Queries, row accountingsql.AccountingJournalBatch, ids []uuid.UUID, lockAccounts bool) (batchInspection, error) {
+func (s *Service) inspectJournalBatch(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, row accountingsql.AccountingJournalBatch, lock bool) (batchInspection, error) {
 	batch, err := journalBatchFrom(row)
 	if err != nil {
 		return batchInspection{}, err
 	}
-	totals, err := q.GetJournalBatchTotals(ctx, accountingsql.GetJournalBatchTotalsParams{CompanyID: row.CompanyID, BatchID: &row.ID, ControlTotal: row.ControlTotal})
-	if err != nil {
-		return batchInspection{}, err
-	}
-	result := batchInspection{
-		detail: JournalBatchDetail{JournalBatch: batch, EntryCount: len(ids), TotalDebit: totals.TotalDebit, TotalCredit: totals.TotalCredit,
-			Entries: make([]JournalBatchEntry, 0, len(ids))},
-		difference: totals.Difference,
-	}
-	for _, id := range ids {
-		entry, err := getJournalEntry(ctx, q, row.CompanyID, id)
+
+	var allItems []BatchItemSummary
+	for _, provider := range s.batchProviders {
+		items, err := provider.ListBatchItems(ctx, tx, row.CompanyID, row.ID, lock)
 		if err != nil {
 			return batchInspection{}, err
 		}
-		issues := []Error{}
+		allItems = append(allItems, items...)
+	}
+	sortBatchItems(allItems)
+
+	debits := make([]string, 0, len(allItems))
+	credits := make([]string, 0, len(allItems))
+	jeEntries := make([]JournalBatchEntry, 0)
+
+	for i := range allItems {
+		allItems[i].ValidationIssues = []Error{}
 		if batch.Status == "open" {
-			var item batchItem = &journalBatchItem{entry: entry}
-			issues, err = item.validate(ctx, q, lockAccounts)
+			provider := s.batchProviders[allItems[i].ItemType]
+			issues, err := provider.ValidateBatchItem(ctx, tx, row.CompanyID, allItems[i].ItemID, lock)
 			if err != nil {
 				return batchInspection{}, err
 			}
-			if lockAccounts {
-				result.items = append(result.items, item)
+			if issues != nil {
+				allItems[i].ValidationIssues = issues
 			}
 		}
-		result.detail.Entries = append(result.detail.Entries, JournalBatchEntry{JournalEntryDetail: entry, ValidationIssues: issues})
+		debits = append(debits, allItems[i].DebitTotal)
+		credits = append(credits, allItems[i].CreditTotal)
+		if allItems[i].ItemType == "journal_entry" {
+			entry, err := getJournalEntry(ctx, q, row.CompanyID, allItems[i].ItemID)
+			if err != nil {
+				return batchInspection{}, err
+			}
+			jeEntries = append(jeEntries, JournalBatchEntry{
+				JournalEntryDetail: entry,
+				ValidationIssues:   allItems[i].ValidationIssues,
+			})
+		}
 	}
-	return result, nil
+
+	totalDebit, err := sumBatchRat(debits)
+	if err != nil {
+		return batchInspection{}, err
+	}
+	totalCredit, err := sumBatchRat(credits)
+	if err != nil {
+		return batchInspection{}, err
+	}
+	diff := "0.00"
+	if batch.ControlTotal != nil {
+		diff, err = diffBatchRat(totalDebit, *batch.ControlTotal)
+		if err != nil {
+			return batchInspection{}, err
+		}
+	}
+
+	return batchInspection{
+		detail: JournalBatchDetail{
+			JournalBatch: batch,
+			EntryCount:   len(allItems),
+			TotalDebit:   totalDebit,
+			TotalCredit:  totalCredit,
+			Entries:      jeEntries,
+			Items:        allItems,
+		},
+		difference: diff,
+	}, nil
 }
 
 func (inspection batchInspection) check() error {
 	var failures []map[string]any
-	for _, entry := range inspection.detail.Entries {
-		if len(entry.ValidationIssues) > 0 {
-			failures = append(failures, map[string]any{"entry_id": entry.ID, "issues": entry.ValidationIssues})
+	for _, item := range inspection.detail.Items {
+		if len(item.ValidationIssues) > 0 {
+			failures = append(failures, map[string]any{
+				"item_type": item.ItemType,
+				"item_id":   item.ItemID,
+				"entry_id":  item.ItemID,
+				"issues":    item.ValidationIssues,
+			})
 		}
 	}
 	if len(failures) > 0 {

@@ -285,7 +285,9 @@ func newFixture(t *testing.T) fixture {
 	companyHandler.RegisterAudit(router, audit.NewHandler(pool, logger))
 	acctSvc := accounting.NewService(pool, companies)
 	accounting.NewHandler(acctSvc, logger).Register(router, sessions.Authenticate, companyHandler)
-	partners.NewHandler(partners.NewService(pool, companies, acctSvc), logger).Register(router, sessions.Authenticate, companyHandler)
+	partnerSvc := partners.NewService(pool, companies, acctSvc)
+	partners.RegisterBatchItemTypes(acctSvc, partnerSvc)
+	partners.NewHandler(partnerSvc, logger).Register(router, sessions.Authenticate, companyHandler)
 	return fixture{pool: pool, owner: owner, router: router, mail: mail}
 }
 

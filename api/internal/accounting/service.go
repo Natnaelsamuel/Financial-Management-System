@@ -57,13 +57,18 @@ func WithTaxRateUsageChecker(checker TaxRateUsageChecker) ServiceOption {
 }
 
 type Service struct {
-	db          *db.Pool
-	companies   CompanyTransactions
-	taxRateUsed TaxRateUsageChecker
+	db             *db.Pool
+	companies      CompanyTransactions
+	taxRateUsed    TaxRateUsageChecker
+	batchProviders map[string]BatchItemProvider
 }
 
 func NewService(pool *db.Pool, companies CompanyTransactions, opts ...ServiceOption) *Service {
-	s := &Service{db: pool, companies: companies}
+	s := &Service{
+		db:             pool,
+		companies:      companies,
+		batchProviders: map[string]BatchItemProvider{"journal_entry": &journalEntryBatchProvider{}},
+	}
 	for _, opt := range opts {
 		if opt != nil {
 			opt(s)

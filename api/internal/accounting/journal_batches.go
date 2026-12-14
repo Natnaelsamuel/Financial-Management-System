@@ -164,12 +164,14 @@ func (s *Service) DeleteJournalBatch(ctx context.Context, identity auth.Identity
 		if err != nil {
 			return err
 		}
-		hasEntries, err := q.JournalBatchHasEntries(ctx, accountingsql.JournalBatchHasEntriesParams{CompanyID: identity.CompanyID, BatchID: &id})
-		if err != nil {
-			return err
-		}
-		if hasEntries {
-			return problem("conflict", "Only an empty journal batch can be deleted")
+		for _, provider := range s.batchProviders {
+			items, err := provider.ListBatchItems(ctx, tx, identity.CompanyID, id, false)
+			if err != nil {
+				return err
+			}
+			if len(items) > 0 {
+				return problem("conflict", "Only an empty journal batch can be deleted")
+			}
 		}
 		batch, err := journalBatchFrom(row)
 		if err != nil {
