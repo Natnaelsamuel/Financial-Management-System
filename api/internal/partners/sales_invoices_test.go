@@ -97,12 +97,7 @@ func TestSalesInvoices(t *testing.T) {
 	yearRes := admin.request(t, "POST", "/api/v1/fiscal-years", map[string]any{
 		"name": "FY 2043", "start_date": "2043-01-01", "end_date": "2043-02-28", "mode": "monthly",
 	}, 201)
-	var fy struct {
-		Periods []struct {
-			ID uuid.UUID `json:"id"`
-		} `json:"periods"`
-	}
-	fy = decode[struct {
+	fy := decode[struct {
 		Periods []struct {
 			ID uuid.UUID `json:"id"`
 		} `json:"periods"`
