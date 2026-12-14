@@ -27,26 +27,6 @@ type JournalBatchDetail struct {
 	Items       []BatchItemSummary  `json:"items"`
 }
 
-type batchItem interface {
-	validate(context.Context, *accountingsql.Queries, bool) ([]Error, error)
-	post(context.Context, pgx.Tx) (JournalEntryDetail, error)
-}
-
-type journalBatchItem struct {
-	entry    JournalEntryDetail
-	periodID uuid.UUID
-}
-
-func (item *journalBatchItem) validate(ctx context.Context, q *accountingsql.Queries, lockAccounts bool) ([]Error, error) {
-	periodID, issues, err := validatePosting(ctx, q, item.entry, lockAccounts)
-	item.periodID = periodID
-	return issues, err
-}
-
-func (item *journalBatchItem) post(ctx context.Context, tx pgx.Tx) (JournalEntryDetail, error) {
-	return (Poster{}).postValidated(ctx, tx, item.entry, item.periodID)
-}
-
 func (s *Service) GetJournalBatch(ctx context.Context, identity auth.Identity, id uuid.UUID) (JournalBatchDetail, error) {
 	var result JournalBatchDetail
 	opts := identity.TxOptions()
