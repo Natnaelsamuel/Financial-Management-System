@@ -42,6 +42,7 @@ var errCustomerNotFound = problem("not_found", "Customer not found")
 type CompanyTransactions interface {
 	WithAdminTx(context.Context, auth.Identity, func(pgx.Tx) error) error
 	WithMemberWriteTx(context.Context, auth.Identity, func(pgx.Tx, string) error, ...string) error
+	Membership(context.Context, auth.Identity) (company.Membership, error)
 }
 
 type Accounting interface {

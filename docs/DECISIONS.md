@@ -178,3 +178,10 @@ Receivables reconciliation queries `accounting.Service.GetARReconciliationInTx` 
 Each document table (`partners.sales_invoices`, `partners.receipts`, `partners.credit_notes`) gains a nullable `batch_id` (`000024`) with a composite FK to `accounting.journal_batches(company_id, id)` and a `guard_document_batch_assignment` trigger requiring an open batch and draft document. When a document posts inside a batch, `accounting.Poster` attaches `BatchID` to the generated `journal_entry` so `accounting.guard_journal_batch` continues to enforce batch completeness, while `journalEntryBatchProvider` skips `isDocumentSourceType` entries so `items` and `total_debit` are never double-counted.
 
 `JournalBatchDetail` retains `entries` (manual/journal-entry items) for Phase 2 compatibility alongside unified `items` sorted by `(created_at, item_id)` with `preview_lines`, `validation_issues`, `control_total`, and `batch_requires_second_poster` checks. In `batch` mode, single `post` calls on sales invoices, receipts, and credit notes return `409 batch_mode_requires_batch`; voids always post immediately.
+
+
+## PDF output
+
+Server-side PDFs for sales invoices, credit notes, receipts, and customer statements are generated with `github.com/go-pdf/fpdf` (pure Go, no CGO or headless browser), using built-in Helvetica Latin fonts (`Amharic` glyphs are out of scope).
+
+Documents use a generic business template showing company/customer details, line items, VAT summary by rate, totals, notes, safe `Content-Disposition` filenames, and diagonal `DRAFT`/`VOID` watermarks. Required tax-authority formats (fiscal machine or e-invoice) are not built.

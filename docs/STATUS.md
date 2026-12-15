@@ -10,6 +10,7 @@ Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 S
 - Step 3.6 adds CSV customer opening balance import (`POST /api/v1/customers/opening-balances/import`, `?dry_run=true`) and AR reconciliation (`GET /api/v1/customers/opening-balances/check`), updating `sales_invoices_check1` (`000023`) for posted opening invoices without journal entries or voiding.
 - Step 3.7 adds `GET /api/v1/reports/receivables-aging`, `GET /api/v1/customers/{id}/statement`, and `GET /api/v1/reports/receivables-reconciliation` (Finance & Admin), using `accounting.Service.GetEntryDatesInTx`/`GetARReconciliationInTx` and `RepeatableRead` snapshots for historical `as_of` aging, voids, and allocation reversals.
 - Step 3.8 generalizes `accounting` batches via `BatchItemProvider` (`POST /journal-batches/{id}/items`, `DELETE /journal-batches/{id}/items/{item_type}/{item_id}`), adds `batch_id` (`000024`) to `sales_invoices`, `receipts`, and `credit_notes`, enforces `409 batch_mode_requires_batch` on single document posts (voids remain immediate), and posts mixed batches atomically in `(created_at, id)` order.
+- Step 3.9 adds server-side pure-Go PDF downloads (`GET /sales-invoices/{id}/pdf`, `GET /credit-notes/{id}/pdf`, `GET /receipts/{id}/pdf`, `GET /customers/{id}/statement/pdf`, Finance & Admin) using `github.com/go-pdf/fpdf` with `DRAFT`/`VOID` watermarks, VAT rate summaries, and safe attachment filenames.
 
 ## Modules and tables
 

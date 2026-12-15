@@ -44,6 +44,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	members.Get("/api/v1/customers/{id}", h.getCustomer)
 	members.Get("/api/v1/customers/{id}/balance", h.getCustomerBalance)
 	members.Get("/api/v1/customers/{id}/statement", h.getCustomerStatement)
+	members.Get("/api/v1/customers/{id}/statement/pdf", h.getCustomerStatementPDF)
 	members.Get("/api/v1/reports/receivables-aging", h.getReceivablesAging)
 	members.Get("/api/v1/reports/receivables-reconciliation", h.getReceivablesReconciliation)
 	memberWrites.Post("/api/v1/customers", h.createCustomer)
@@ -53,6 +54,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 
 	members.Get("/api/v1/sales-invoices", h.listSalesInvoices)
 	members.Get("/api/v1/sales-invoices/{id}", h.getSalesInvoice)
+	members.Get("/api/v1/sales-invoices/{id}/pdf", h.getSalesInvoicePDF)
 	memberWrites.Post("/api/v1/sales-invoices", h.createSalesInvoice)
 	memberWrites.Put("/api/v1/sales-invoices/{id}", h.updateSalesInvoice)
 	memberWrites.Delete("/api/v1/sales-invoices/{id}", h.deleteSalesInvoice)
@@ -61,6 +63,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 
 	members.Get("/api/v1/receipts", h.listReceipts)
 	members.Get("/api/v1/receipts/{id}", h.getReceipt)
+	members.Get("/api/v1/receipts/{id}/pdf", h.getReceiptPDF)
 	memberWrites.Post("/api/v1/receipts", h.createReceipt)
 	memberWrites.Put("/api/v1/receipts/{id}", h.updateReceipt)
 	memberWrites.Delete("/api/v1/receipts/{id}", h.deleteReceipt)
@@ -71,6 +74,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 
 	members.Get("/api/v1/credit-notes", h.listCreditNotes)
 	members.Get("/api/v1/credit-notes/{id}", h.getCreditNote)
+	members.Get("/api/v1/credit-notes/{id}/pdf", h.getCreditNotePDF)
 	memberWrites.Post("/api/v1/credit-notes", h.createCreditNote)
 	memberWrites.Put("/api/v1/credit-notes/{id}", h.updateCreditNote)
 	memberWrites.Delete("/api/v1/credit-notes/{id}", h.deleteCreditNote)
