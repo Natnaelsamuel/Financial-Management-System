@@ -45,7 +45,12 @@ import {
 import { api, ApiError, type Company } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
-import { journalBatchPath, journalEntryPath, routes } from "@/lib/routes";
+import {
+  journalBatchPath,
+  journalEntryPath,
+  routes,
+  salesInvoicePath,
+} from "@/lib/routes";
 
 const controlSchema = z.object({
   control_total: z
@@ -289,7 +294,13 @@ function BatchData({
 }
 
 type BatchAction =
-  { type: "post" | "delete" } | { type: "add" | "remove"; entryId: string };
+  | { type: "post" | "delete" }
+  | { type: "add" | "remove"; entryId: string }
+  | {
+      type: "removeItem";
+      itemType: "sales_invoice" | "receipt" | "credit_note";
+      itemId: string;
+    };
 
 function BatchDetails({
   company,
@@ -306,6 +317,10 @@ function BatchDetails({
   const [dialog, setDialog] = useState<"delete" | "add" | null>(null);
   const [version, setVersion] = useState(batch.version);
   const open = batch.status === "open";
+  const documents = (batch.items ?? []).filter(
+    (item) => item.item_type !== "journal_entry",
+  );
+  const hasBatchContent = documents.length > 0 || batch.entries.length > 0;
   const needsSecondPoster =
     company.batch_requires_second_poster && batch.created_by === userId;
   const control = useForm<z.infer<typeof controlSchema>>({
@@ -337,6 +352,12 @@ function BatchDetails({
           return api.addJournalBatchEntry(batch.id, action.entryId);
         case "remove":
           return api.removeJournalBatchEntry(batch.id, action.entryId);
+        case "removeItem":
+          return api.removeJournalBatchItem(
+            batch.id,
+            action.itemType,
+            action.itemId,
+          );
       }
     },
     onSuccess: async (saved, action) => {
@@ -420,7 +441,7 @@ function BatchDetails({
                 <Button
                   disabled={
                     busy ||
-                    !batch.entry_count ||
+                    !hasBatchContent ||
                     needsSecondPoster ||
                     control.formState.isDirty
                   }
@@ -451,7 +472,7 @@ function BatchDetails({
                   <Plus aria-hidden="true" />
                   Add existing draft
                 </Button>
-                {!batch.entry_count && (
+                {!hasBatchContent && (
                   <Button
                     variant="ghost"
                     className="text-destructive"
@@ -607,6 +628,87 @@ function BatchDetails({
             </p>
           )}
         </section>
+        <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          <h2 className="px-4 py-4 text-lg font-semibold">Batch documents</h2>
+          {documents.length ? (
+            <Table
+              columns={[
+                "Document",
+                "Type",
+                "Date",
+                "Status",
+                { label: "Debit", align: "right" },
+                { label: "Credit", align: "right" },
+                "Posting issues",
+                ...(open ? ["Actions"] : []),
+              ]}
+            >
+              {documents.map((item) => (
+                <tr key={`${item.item_type}-${item.item_id}`}>
+                  <td className="min-w-36">
+                    {item.item_type === "sales_invoice" ? (
+                      <Link
+                        href={salesInvoicePath(item.item_id)}
+                        className={accountingLink}
+                      >
+                        {(item.document_number ?? item.reference) ||
+                          "Draft invoice"}
+                      </Link>
+                    ) : (
+                      (item.document_number ?? item.reference) || item.item_id
+                    )}
+                  </td>
+                  <td className="text-muted-foreground">
+                    {item.item_type.replace("_", " ")}
+                  </td>
+                  <td className="whitespace-nowrap">{formatDate(item.date)}</td>
+                  <td>
+                    <AccountingBadge status={item.status as "draft"} />
+                  </td>
+                  <td className="text-right tabular-nums">
+                    {item.debit_total}
+                  </td>
+                  <td className="text-right tabular-nums">
+                    {item.credit_total}
+                  </td>
+                  <td className="min-w-40">
+                    {item.validation_issues.length ? (
+                      <IssueList issues={item.validation_issues} />
+                    ) : (
+                      <span className="text-muted-foreground">{text.none}</span>
+                    )}
+                  </td>
+                  {open && (
+                    <td>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Remove ${
+                          item.document_number ?? item.item_type
+                        } from batch`}
+                        disabled={busy}
+                        onClick={() =>
+                          action.mutate({
+                            type: "removeItem",
+                            itemType: item.item_type as
+                              "sales_invoice" | "receipt" | "credit_note",
+                            itemId: item.item_id,
+                          })
+                        }
+                      >
+                        Remove
+                      </Button>
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </Table>
+          ) : (
+            <p className="border-t border-border px-4 py-6 text-sm text-muted-foreground">
+              This batch has no documents.
+            </p>
+          )}
+        </section>
       </div>
       {dialog === "delete" && (
         <Confirm
@@ -662,14 +764,30 @@ function BatchFailure({
             const entry = batch.entries.find(
               (candidate) => candidate.id === entry_id,
             );
+            const documentItem = (batch.items ?? []).find(
+              (candidate) => candidate.item_id === entry_id,
+            );
+            const label = entry
+              ? journalReference(entry)
+              : documentItem?.item_type === "sales_invoice"
+                ? (documentItem.document_number ?? "Draft sales invoice")
+                : entry_id;
+            const href =
+              documentItem?.item_type === "sales_invoice"
+                ? salesInvoicePath(entry_id)
+                : journalEntryPath(entry_id);
             return (
               <li key={entry_id}>
-                <Link
-                  href={journalEntryPath(entry_id)}
-                  className="text-sm font-semibold underline underline-offset-2"
-                >
-                  {entry ? journalReference(entry) : entry_id}
-                </Link>
+                {entry || documentItem?.item_type === "sales_invoice" ? (
+                  <Link
+                    href={href}
+                    className="text-sm font-semibold underline underline-offset-2"
+                  >
+                    {label}
+                  </Link>
+                ) : (
+                  <span className="text-sm font-semibold">{label}</span>
+                )}
                 <IssueList issues={issues} />
               </li>
             );

@@ -17,6 +17,11 @@ const statuses = {
   posted: "Posted",
   reversed: "Reversed",
   reversal: "Reversal",
+  void: "Void",
+  unpaid: "Unpaid",
+  paid: "Paid",
+  overdue: "Overdue",
+  partially_paid: "Partially paid",
 } as const;
 
 export function AccountingBadge({ status }: { status: keyof typeof statuses }) {
@@ -24,9 +29,15 @@ export function AccountingBadge({ status }: { status: keyof typeof statuses }) {
     <span
       className={cn(
         "inline-flex rounded-full px-2.5 py-1 text-xs leading-none font-semibold",
-        status === "open" || status === "posted"
+        status === "open" ||
+          status === "posted" ||
+          status === "paid" ||
+          status === "partially_paid"
           ? "bg-accent text-accent-foreground"
-          : status === "reversed" || status === "reversal"
+          : status === "reversed" ||
+              status === "reversal" ||
+              status === "overdue" ||
+              status === "void"
             ? "bg-warning text-warning-foreground"
             : "bg-muted text-muted-foreground",
       )}
@@ -102,6 +113,14 @@ export function fiscalYearKey(companyId: string, id: string) {
   return ["tenant", companyId, "fiscal-years", "detail", id] as const;
 }
 
+export function customerKey(companyId: string, customerId: string) {
+  return ["tenant", companyId, "customers", "detail", customerId] as const;
+}
+
+export function salesInvoiceKey(companyId: string, invoiceId: string) {
+  return ["tenant", companyId, "sales-invoices", "detail", invoiceId] as const;
+}
+
 export async function refreshJournal(
   client: QueryClient,
   companyId: string,
@@ -120,6 +139,10 @@ export async function refreshJournal(
       "audit",
       "reports",
       "opening-balances",
+      "customers",
+      "sales-invoices",
+      "tax-rates",
+      "account-mappings",
     ].map((resource) =>
       client.invalidateQueries({
         queryKey: ["tenant", companyId, resource],

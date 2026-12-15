@@ -154,13 +154,11 @@ Playwright creates and verifies one accounting owner during disposable stack set
 
 `partners.credit_notes` enforces the cumulative linked-credit limit (`prior posted credit notes + new total <= original invoice total`) under customer and invoice row locks at posting as well as on draft saves. `allocations_balance_guard` is extended in `000022` to enforce active allocation totals against posted credit notes, and customer `unapplied_credits` and `IsTaxRateUsed` include posted/voided credit notes.
 
-
 ## Customer opening balances
 
 Opening invoices share the `sales_invoice` `INV-` sequence and `partners.sales_invoices` table (`is_opening = true`, `external_number` unique per `(company_id, customer_id)`) with `journal_entry_id = NULL`, enabled by updating `sales_invoices_check1` in `000023` and refusing voids on opening invoices.
 
 CSV import enforces `invoice_date <= opening_date`, while allowing `due_date` after `opening_date` (defaulting from `payment_terms_days`). `GET /api/v1/customers/opening-balances/check` compares posted opening invoices against posted non-reversed `opening_balance` journal lines mapped to `accounts_receivable` via `accounting.Service.GetOpeningBalanceARAmountInTx`, returning a warning rather than an error on mismatch.
-
 
 ## Aging, statements, and reconciliation
 
@@ -170,7 +168,6 @@ Customer statements compute `opening_balance` as of `from - 1 day` and emit docu
 
 Receivables reconciliation queries `accounting.Service.GetARReconciliationInTx` for total AR balance, unattributed AR (`partner_id IS NULL`, e.g., `opening_balance` entries), and per-partner balances (`journal_lines.partner_id`). Top-level `reconciled` is true when `ledger_ar_balance - customer_balances_total == 0.00`.
 
-
 ## Document batches and posting mode
 
 `accounting.Service` exposes `RegisterBatchItemType(itemType, BatchItemProvider)` with `"journal_entry"` registered by default, and `partners.RegisterBatchItemTypes` registers `"sales_invoice"`, `"receipt"`, and `"credit_note"` without creating an import cycle.
@@ -179,9 +176,16 @@ Each document table (`partners.sales_invoices`, `partners.receipts`, `partners.c
 
 `JournalBatchDetail` retains `entries` (manual/journal-entry items) for Phase 2 compatibility alongside unified `items` sorted by `(created_at, item_id)` with `preview_lines`, `validation_issues`, `control_total`, and `batch_requires_second_poster` checks. In `batch` mode, single `post` calls on sales invoices, receipts, and credit notes return `409 batch_mode_requires_batch`; voids always post immediately.
 
-
 ## PDF output
 
 Server-side PDFs for sales invoices, credit notes, receipts, and customer statements are generated with `github.com/go-pdf/fpdf` (pure Go, no CGO or headless browser), using built-in Helvetica Latin fonts (`Amharic` glyphs are out of scope).
 
 Documents use a generic business template showing company/customer details, line items, VAT summary by rate, totals, notes, safe `Content-Disposition` filenames, and diagonal `DRAFT`/`VOID` watermarks. Required tax-authority formats (fiscal machine or e-invoice) are not built.
+
+## Step 3.10 frontend decisions
+
+Tax-rate and account-mapping management live under `/settings/tax-rates` and `/settings/account-mappings`, rendered only for Admins (workspace redirect mirrors the API's admin-only writes) and linked from the Admin navigation. Mapping rows explain each key's posting role, restrict choices to active postable `asset` accounts, and preselect the `accounts_receivable` subtype suggestion when unmapped.
+
+Sales-invoice "Copy as draft" is implemented client-side: the detail action routes to `/sales-invoices/new?copy={id}`, and the editor prefills header and lines from that invoice, because the API exposes no invoice copy endpoint (journal entries keep their server-side copy). The editor previews subtotal, VAT, and total with BigInt math scaled by 1e4 (quantity/unit price) and half-up rounding per line, matching the server's per-line rounding; posting still relies on server validation.
+
+In batch posting mode the invoice editor offers an open-batch picker and `Add to batch`, which creates the draft and attaches it through `POST /journal-batches/{id}/items` before routing to the batch detail, since single-document posting returns `409 batch_mode_requires_batch`. Batch detail screens now render document items alongside journal entries and gate Post/Delete on any item type; `accounting` now serializes empty batch `items` as `[]` (previously `null`), and the web client also guards a null `items` array defensively.

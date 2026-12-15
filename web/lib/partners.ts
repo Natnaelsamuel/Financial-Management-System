@@ -1,0 +1,271 @@
+import type { BatchItemSummary, JournalIssue } from "./accounting";
+
+export type { BatchItemSummary, JournalIssue };
+
+export type TaxRate = {
+  id: string;
+  company_id: string;
+  name: string;
+  rate: string;
+  kind: string;
+  applies_to: string;
+  account_id: string | null;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type NewTaxRate = {
+  name: string;
+  rate: string;
+  kind: string;
+  applies_to: string;
+  account_id?: string | null;
+};
+
+export type TaxRatePatch = Partial<
+  Pick<NewTaxRate, "name" | "rate" | "kind" | "applies_to" | "account_id">
+>;
+
+export type AccountMapping = {
+  key: string;
+  account_id: string;
+  account_code: string;
+  account_name: string;
+  account_type: string;
+  account_subtype: string;
+};
+
+export type AccountMappingsList = {
+  items: AccountMapping[];
+  suggestions: {
+    accounts_receivable?: string;
+    withholding_receivable?: string;
+  };
+};
+
+export const mappingExplanations: Record<string, string> = {
+  accounts_receivable:
+    "Receives the debit for every posted sales invoice and carries the customer sub-ledger balance.",
+  withholding_receivable:
+    "Holds withholding tax receivable withheld from customer receipts.",
+};
+
+export const mappingTitles: Record<string, string> = {
+  accounts_receivable: "Accounts receivable",
+  withholding_receivable: "Withholding receivable",
+};
+
+export type Customer = {
+  id: string;
+  company_id: string;
+  code: string;
+  name: string;
+  tin: string;
+  vat_registration_number: string;
+  contact_name: string;
+  phone: string;
+  email: string;
+  address: string;
+  payment_terms_days: number;
+  credit_limit: string | null;
+  is_withholding_agent: boolean;
+  is_active: boolean;
+  notes: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  warnings: string[];
+};
+
+export type CustomerInput = {
+  name: string;
+  tin: string;
+  vat_registration_number: string;
+  contact_name: string;
+  phone: string;
+  email: string;
+  address: string;
+  payment_terms_days: number;
+  credit_limit: string | null;
+  is_withholding_agent: boolean;
+  notes: string;
+};
+
+export type CustomerPatch = CustomerInput;
+
+export type CustomerFilters = Partial<Record<"is_active" | "q", string>>;
+
+export type CustomerBalance = {
+  customer_id: string;
+  invoices_outstanding: string;
+  unapplied_credits: string;
+  net_balance: string;
+};
+
+export type SalesInvoiceLineInput = {
+  description: string;
+  quantity: string;
+  unit_price: string;
+  account_id: string;
+  tax_rate_id: string;
+};
+
+export type NewSalesInvoice = {
+  customer_id: string;
+  invoice_date: string;
+  due_date?: string;
+  reference: string;
+  notes: string;
+  lines: Array<
+    Omit<SalesInvoiceLineInput, "tax_rate_id"> & {
+      tax_rate_id?: string | null;
+    }
+  >;
+};
+
+export type SalesInvoiceLine = {
+  id: string;
+  line_number: number;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  line_net: string;
+  account_id: string;
+  tax_rate_id: string | null;
+  vat_amount: string;
+  line_total: string;
+};
+
+export type SalesInvoice = Omit<NewSalesInvoice, "lines" | "due_date"> & {
+  id: string;
+  company_id: string;
+  invoice_number: string | null;
+  number_seq: number | null;
+  due_date: string;
+  status: "draft" | "posted" | "void";
+  subtotal: string;
+  vat_total: string;
+  total: string;
+  journal_entry_id: string | null;
+  is_opening: boolean;
+  external_number: string | null;
+  version: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  posted_at: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  void_entry_id: string | null;
+  amount_allocated: string;
+  balance_due: string;
+  payment_status: "unpaid" | "paid" | "overdue" | "partially_paid";
+  warnings: string[];
+  lines?: SalesInvoiceLine[];
+};
+
+export type SalesInvoiceDetail = SalesInvoice & { lines: SalesInvoiceLine[] };
+
+export type InvoiceFilters = Partial<
+  Record<"status" | "customer_id" | "from" | "to" | "overdue" | "q", string>
+>;
+
+export type DocumentListFilters = Partial<
+  Record<"status" | "customer_id" | "from" | "to" | "q", string>
+>;
+
+export type Receipt = {
+  id: string;
+  customer_id: string;
+  receipt_number: string | null;
+  receipt_date: string;
+  payment_method: string;
+  reference: string;
+  amount_received: string;
+  withholding_amount: string;
+  total_settled: string;
+  status: "draft" | "posted" | "void";
+  journal_entry_id: string | null;
+  amount_allocated: string;
+  unapplied_amount: string;
+};
+
+export type CreditNote = {
+  id: string;
+  customer_id: string;
+  credit_note_number: string | null;
+  credit_note_date: string;
+  reason: string;
+  reference: string;
+  total: string;
+  status: "draft" | "posted" | "void";
+  journal_entry_id: string | null;
+  amount_allocated: string;
+  unapplied_amount: string;
+};
+
+export type StatementLine = {
+  type: string;
+  document_id: string;
+  document_number: string;
+  date: string;
+  due_date?: string | null;
+  external_number?: string | null;
+  reference: string;
+  debit: string;
+  credit: string;
+  running_balance: string;
+};
+
+export type CustomerStatement = {
+  customer_id: string;
+  customer_code: string;
+  customer_name: string;
+  from: string;
+  to: string;
+  opening_balance: string;
+  lines: StatementLine[];
+  closing_balance: string;
+};
+
+const decimal4Pattern = /^[0-9]{1,14}(\.[0-9]{1,4})?$/;
+const ratePattern = /^[0-9]{1,3}(\.[0-9]{1,4})?$/;
+const rounding = BigInt(500000);
+const million = BigInt(1000000);
+
+function scaled4(value: string): bigint | null {
+  const [whole, fraction = ""] = value.trim().split(".");
+  if (!/^\d+$/.test(whole) || !/^\d*$/.test(fraction) || fraction.length > 4)
+    return null;
+  return BigInt(whole + fraction.padEnd(4, "0"));
+}
+
+export const quantityInputHint =
+  "Use up to 14 whole digits and 4 decimal places.";
+
+export function parseDecimal4(value: string): bigint | null {
+  const amount = value.trim();
+  if (!amount) return null;
+  return decimal4Pattern.test(amount) ? scaled4(amount) : null;
+}
+
+export function parseTaxRate(value: string): bigint | null {
+  const amount = value.trim();
+  if (!amount) return null;
+  return ratePattern.test(amount) ? scaled4(amount) : null;
+}
+
+// net cents = round half up(quantity * unit price), inputs scaled by 1e4.
+export function invoiceLineCents(quantity4: bigint, price4: bigint): bigint {
+  return (quantity4 * price4 + rounding) / million;
+}
+
+// vat cents = round half up(net cents * rate / 100), rate scaled by 1e4.
+export function invoiceVatCents(netCents: bigint, rate4: bigint): bigint {
+  return (netCents * rate4 + rounding) / million;
+}
+
+export function invoiceReference(invoice: SalesInvoice) {
+  return invoice.invoice_number ?? "Draft invoice";
+}

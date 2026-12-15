@@ -64,11 +64,34 @@ export type JournalBatch = NewJournalBatch & {
   version: number;
   created_by: string;
 };
+export type BatchItemPreviewLine = {
+  account_id: string;
+  account_code: string;
+  account_name: string;
+  debit: string;
+  credit: string;
+  description: string;
+  partner_id?: string;
+};
+export type BatchItemSummary = {
+  item_type: "journal_entry" | "sales_invoice" | "receipt" | "credit_note";
+  item_id: string;
+  document_number: string | null;
+  date: string;
+  reference: string;
+  status: string;
+  created_at: string;
+  debit_total: string;
+  credit_total: string;
+  journal_entry_id?: string | null;
+  validation_issues: JournalIssue[];
+};
 export type JournalBatchDetail = JournalBatch & {
   entry_count: number;
   total_debit: string;
   total_credit: string;
   entries: (JournalEntryDetail & { validation_issues: JournalIssue[] })[];
+  items: BatchItemSummary[];
 };
 
 export type ReportDates = { from: string; to: string };

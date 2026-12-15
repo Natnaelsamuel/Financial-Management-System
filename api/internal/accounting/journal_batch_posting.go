@@ -131,7 +131,7 @@ func (s *Service) inspectJournalBatch(ctx context.Context, tx pgx.Tx, q *account
 		return batchInspection{}, err
 	}
 
-	var allItems []BatchItemSummary
+	var allItems = make([]BatchItemSummary, 0)
 	for _, provider := range s.batchProviders {
 		items, err := provider.ListBatchItems(ctx, tx, row.CompanyID, row.ID, lock)
 		if err != nil {

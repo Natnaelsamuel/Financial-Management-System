@@ -19,6 +19,46 @@ import type {
   ReportDates,
   TrialBalance,
 } from "./accounting";
+import type {
+  AccountMapping,
+  AccountMappingsList,
+  CreditNote,
+  Customer,
+  CustomerBalance,
+  CustomerInput,
+  CustomerPatch,
+  CustomerStatement,
+  CustomerFilters,
+  DocumentListFilters,
+  InvoiceFilters,
+  NewSalesInvoice,
+  NewTaxRate,
+  Receipt,
+  SalesInvoice,
+  SalesInvoiceDetail,
+  TaxRate,
+  TaxRatePatch,
+} from "./partners";
+
+export type {
+  AccountMapping,
+  AccountMappingsList,
+  CreditNote,
+  Customer,
+  CustomerBalance,
+  CustomerInput,
+  CustomerPatch,
+  CustomerStatement,
+  CustomerFilters,
+  InvoiceFilters,
+  NewSalesInvoice,
+  NewTaxRate,
+  Receipt,
+  SalesInvoice,
+  SalesInvoiceDetail,
+  TaxRate,
+  TaxRatePatch,
+} from "./partners";
 
 export type User = {
   id: string;
@@ -159,6 +199,8 @@ type ApiErrorDetail = {
   field?: string;
   message?: string;
   entry_id?: string;
+  item_type?: string;
+  item_id?: string;
   issues?: JournalIssue[];
   expected?: string;
   actual?: string;
@@ -566,6 +608,130 @@ export const api = {
     authenticated<JournalBatchDetail>(`/journal-batches/${id}/post`, {
       method: "POST",
     }),
+  addJournalBatchItem: (
+    id: string,
+    itemType: "sales_invoice" | "receipt" | "credit_note",
+    itemId: string,
+  ) =>
+    authenticated<void>(`/journal-batches/${id}/items`, {
+      method: "POST",
+      body: { item_type: itemType, item_id: itemId },
+    }),
+  removeJournalBatchItem: (
+    id: string,
+    itemType: "sales_invoice" | "receipt" | "credit_note",
+    itemId: string,
+  ) =>
+    authenticated<void>(
+      `/journal-batches/${id}/items/${itemType}/${encodeURIComponent(itemId)}`,
+      { method: "DELETE" },
+    ),
+  taxRates: (page: number, signal?: AbortSignal) =>
+    paginated<TaxRate>("/tax-rates", page, signal),
+  allTaxRates: (signal?: AbortSignal) =>
+    allPaginated<TaxRate>("/tax-rates", signal),
+  createTaxRate: (body: NewTaxRate) =>
+    authenticated<TaxRate>("/tax-rates", { method: "POST", body }),
+  createDefaultTaxRates: () =>
+    authenticated<TaxRate[]>("/tax-rates/defaults", { method: "POST" }),
+  updateTaxRate: (id: string, body: TaxRatePatch) =>
+    authenticated<TaxRate>(`/tax-rates/${id}`, { method: "PATCH", body }),
+  deactivateTaxRate: (id: string) =>
+    authenticated<TaxRate>(`/tax-rates/${id}/deactivate`, { method: "POST" }),
+  accountMappings: (signal?: AbortSignal) =>
+    authenticated<AccountMappingsList>("/account-mappings", { signal }),
+  putAccountMapping: (key: string, accountId: string) =>
+    authenticated<AccountMapping>(
+      `/account-mappings/${encodeURIComponent(key)}`,
+      {
+        method: "PUT",
+        body: { account_id: accountId },
+      },
+    ),
+  customers: (page: number, signal?: AbortSignal, filters?: CustomerFilters) =>
+    paginated<Customer>("/customers", page, signal, filters),
+  allCustomers: (signal?: AbortSignal) =>
+    allPaginated<Customer>("/customers", signal),
+  customer: (id: string, signal?: AbortSignal) =>
+    authenticated<Customer>(`/customers/${encodeURIComponent(id)}`, { signal }),
+  customerBalance: (id: string, signal?: AbortSignal) =>
+    authenticated<CustomerBalance>(
+      `/customers/${encodeURIComponent(id)}/balance`,
+      { signal },
+    ),
+  customerStatement: (id: string, dates: ReportDates, signal?: AbortSignal) =>
+    authenticated<CustomerStatement>(
+      `/customers/${encodeURIComponent(id)}/statement?${new URLSearchParams(dates)}`,
+      { signal },
+    ),
+  createCustomer: (body: CustomerInput) =>
+    authenticated<Customer>("/customers", { method: "POST", body }),
+  updateCustomer: (id: string, body: CustomerPatch) =>
+    authenticated<Customer>(`/customers/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body,
+    }),
+  changeCustomerActivity: (id: string, active: boolean) =>
+    authenticated<Customer>(
+      `/customers/${encodeURIComponent(id)}/${active ? "reactivate" : "deactivate"}`,
+      { method: "POST" },
+    ),
+  salesInvoices: (
+    page: number,
+    signal?: AbortSignal,
+    filters?: InvoiceFilters,
+  ) => paginated<SalesInvoice>("/sales-invoices", page, signal, filters),
+  salesInvoice: (id: string, signal?: AbortSignal) =>
+    authenticated<SalesInvoiceDetail>(
+      `/sales-invoices/${encodeURIComponent(id)}`,
+      { signal },
+    ),
+  createSalesInvoice: (body: NewSalesInvoice) =>
+    authenticated<SalesInvoiceDetail>("/sales-invoices", {
+      method: "POST",
+      body,
+    }),
+  replaceSalesInvoice: (
+    id: string,
+    body: NewSalesInvoice & { version: number },
+  ) =>
+    authenticated<SalesInvoiceDetail>(
+      `/sales-invoices/${encodeURIComponent(id)}`,
+      { method: "PUT", body },
+    ),
+  deleteSalesInvoice: (id: string) =>
+    authenticated<void>(`/sales-invoices/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  postSalesInvoice: (id: string) =>
+    authenticated<SalesInvoiceDetail>(
+      `/sales-invoices/${encodeURIComponent(id)}/post`,
+      { method: "POST" },
+    ),
+  voidSalesInvoice: (
+    id: string,
+    body: { reason: string; void_date?: string },
+  ) =>
+    authenticated<SalesInvoiceDetail>(
+      `/sales-invoices/${encodeURIComponent(id)}/void`,
+      { method: "POST", body },
+    ),
+  salesInvoicePDF: (id: string) =>
+    authenticated(
+      `/sales-invoices/${encodeURIComponent(id)}/pdf`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    ),
+  receipts: (
+    page: number,
+    signal?: AbortSignal,
+    filters?: DocumentListFilters,
+  ) => paginated<Receipt>("/receipts", page, signal, filters),
+  creditNotes: (
+    page: number,
+    signal?: AbortSignal,
+    filters?: DocumentListFilters,
+  ) => paginated<CreditNote>("/credit-notes", page, signal, filters),
   team: (page: number, signal?: AbortSignal) =>
     paginated<TeamMember>("/company/users", page, signal),
   invitations: (page: number, signal?: AbortSignal) =>

@@ -17,15 +17,19 @@ import {
   ChevronDown,
   ClipboardList,
   FileInput,
+  FileText,
   LayoutDashboard,
   Layers,
+  Link2,
   LogOut,
   Menu,
   NotebookPen,
+  Percent,
   Plus,
   Scale,
   Settings,
   Users,
+  UsersRound,
   X,
 } from "lucide-react";
 import { Brand, Loading, ThemeToggle } from "@/components/chrome";
@@ -99,6 +103,7 @@ function workspaceRedirect(path: string, data: WorkspaceData) {
     (path === routes.team ||
       path === routes.settings ||
       path === routes.openingBalances ||
+      path.startsWith("/settings/") ||
       path === routes.setup) &&
     data.role !== "admin"
   )
@@ -121,8 +126,11 @@ const application = {
   label: text.nav.status,
   icon: ClipboardList,
 };
-const memberNavigation = [
-  overview,
+type NavIcon = typeof BookOpen;
+type NavItem = { href: string; label: string; icon: NavIcon };
+type NavGroup = { label: string; items: NavItem[] };
+
+const bookItems: NavItem[] = [
   { href: routes.accounts, label: text.nav.accounts, icon: BookOpen },
   {
     href: routes.fiscalYears,
@@ -135,19 +143,44 @@ const memberNavigation = [
     icon: NotebookPen,
   },
   { href: routes.journalBatches, label: text.nav.journalBatches, icon: Layers },
+];
+const salesItems: NavItem[] = [
+  { href: routes.customers, label: text.nav.customers, icon: UsersRound },
+  {
+    href: routes.salesInvoices,
+    label: text.nav.salesInvoices,
+    icon: FileText,
+  },
+];
+const reportItems: NavItem[] = [
   { href: routes.trialBalance, label: text.nav.trialBalance, icon: Scale },
   { href: routes.audit, label: text.nav.audit, icon: ClipboardList },
 ];
-const adminNavigation = [
-  ...memberNavigation,
+const administrationItems: NavItem[] = [
   {
     href: routes.openingBalances,
     label: text.nav.openingBalances,
     icon: FileInput,
   },
+  { href: routes.taxRates, label: text.nav.taxRates, icon: Percent },
+  {
+    href: routes.accountMappings,
+    label: text.nav.accountMappings,
+    icon: Link2,
+  },
   { href: routes.team, label: text.nav.team, icon: Users },
   { href: routes.setup, label: text.features.setup, icon: ClipboardList },
   { href: routes.settings, label: text.nav.settings, icon: Settings },
+];
+
+const memberGroups: NavGroup[] = [
+  { label: text.nav.groups.books, items: bookItems },
+  { label: text.nav.groups.sales, items: salesItems },
+  { label: text.nav.groups.reports, items: reportItems },
+];
+const adminGroups: NavGroup[] = [
+  ...memberGroups,
+  { label: text.nav.groups.administration, items: administrationItems },
 ];
 const platformNavigation = [
   {
@@ -162,7 +195,7 @@ function navigation(data: WorkspaceData) {
   if (data.user.is_platform_admin) return platformNavigation;
   if (companyBlocked(data.company)) return [application, register];
   if (!data.company) return [overview, register];
-  return data.role === "admin" ? adminNavigation : memberNavigation;
+  return data.role === "admin" ? adminGroups : memberGroups;
 }
 
 export function ErrorState({
@@ -271,10 +304,40 @@ export function Workspace({ children }: { children: ReactNode }) {
 
   const data = query.data;
   const items = navigation(data);
-  const currentItem = items.find(
+  const flatItems = items.flatMap((entry) =>
+    "items" in entry ? entry.items : [entry],
+  );
+  const currentItem = flatItems.find(
     (item) => item.href === path || path.startsWith(`${item.href}/`),
   );
   const heading = currentItem?.label ?? text.nav.section;
+
+  function navLink({ href, label, icon: Icon }: NavItem) {
+    return (
+      <Link
+        key={href}
+        href={href}
+        prefetch={false}
+        aria-current={
+          path === href
+            ? "page"
+            : currentItem?.href === href
+              ? "location"
+              : undefined
+        }
+        onClick={() => setDrawer(false)}
+        className={cn(
+          "flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          currentItem?.href === href
+            ? "bg-accent font-semibold text-accent-foreground"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )}
+      >
+        <Icon aria-hidden="true" className="size-4 shrink-0" />
+        {label}
+      </Link>
+    );
+  }
   const initials = data.user.name
     .trim()
     .split(/\s+/)
@@ -318,7 +381,7 @@ export function Workspace({ children }: { children: ReactNode }) {
             if (event.key === "Escape") setDrawer(false);
           }}
           className={cn(
-            "z-30 h-svh w-65 flex-col border-r border-border bg-background p-[18px] lg:sticky lg:top-0 lg:flex lg:w-auto",
+            "z-30 h-svh w-65 flex-col border-r border-border bg-background p-4.5 lg:sticky lg:top-0 lg:flex lg:w-auto",
             drawer ? "fixed inset-y-0 left-0 flex" : "hidden",
           )}
         >
@@ -388,30 +451,22 @@ export function Workspace({ children }: { children: ReactNode }) {
             aria-label={text.nav.menu}
             className="mt-7 min-h-0 space-y-1 overflow-y-auto"
           >
-            {items.map(({ href, label, icon: Icon }) => (
-              <Link
-                key={href}
-                href={href}
-                prefetch={false}
-                aria-current={
-                  path === href
-                    ? "page"
-                    : currentItem?.href === href
-                      ? "location"
-                      : undefined
-                }
-                onClick={() => setDrawer(false)}
-                className={cn(
-                  "flex min-h-10 items-center gap-2.5 rounded-lg px-3 text-[13px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                  currentItem?.href === href
-                    ? "bg-accent font-semibold text-accent-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                )}
-              >
-                <Icon aria-hidden="true" className="size-4 shrink-0" />
-                {label}
-              </Link>
-            ))}
+            {items.map((entry) =>
+              "items" in entry ? (
+                <section
+                  key={entry.label}
+                  aria-label={entry.label}
+                  className="pt-3 first:pt-0"
+                >
+                  <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                    {entry.label}
+                  </p>
+                  {entry.items.map(navLink)}
+                </section>
+              ) : (
+                navLink(entry)
+              ),
+            )}
           </nav>
           <div className="mt-auto border-t border-border pt-4">
             <div className="flex min-w-0 items-center gap-2.5 px-1">
@@ -467,7 +522,7 @@ export function Workspace({ children }: { children: ReactNode }) {
           </header>
           <main
             id="main-content"
-            className="mx-auto max-w-[1440px] p-4 sm:p-8 lg:p-9"
+            className="mx-auto max-w-360 p-4 sm:p-8 lg:p-9"
           >
             {next || select.isPending ? <Loading /> : children}
           </main>

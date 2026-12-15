@@ -1,6 +1,7 @@
 # Project status
 
-Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 Steps 2.1–2.9 (core ledger) are implemented across the Go API (`api/`), PostgreSQL 16 migrations (`000001`–`000017`), Next.js app (`web/`), and `api/openapi.yaml`. Only Step 2.10 hardening/demo items remain.
+Phase 1 (company onboarding, auth, team, audit, chart of accounts), Phase 2 Steps 2.1–2.9, and Phase 3 Steps 3.1–3.10 are implemented across the Go API (`api/`), PostgreSQL 16 migrations (`000001`–`000024`), Next.js app (`web/`), and `api/openapi.yaml`. Remaining work: Step 2.10 hardening/demo items and Steps 3.11–3.12.
+
 - `TestLedgerAndTrialBalanceProperties` verifies trial balance and account line-sum invariants across random posted entries and reversals.
 - Step 3.1 adds `accounting.tax_rates` and `accounting.account_mappings` (`000018`, forced RLS), tax rate CRUD/defaults/deactivation, AR/withholding mappings with subtype suggestions, mapped-account and control-account guards (`control_account_manual_entry`), `journal_lines.partner_id`, and `managed_by_document` reversal/copy locks.
 - Step 3.2 adds the `partners` module and `partners.customers` (`000019`, forced RLS), `C-000001` sequencing via `accounting.Service.NextNumber`, customer CRUD/search/filtering, duplicate TIN warnings, Admin-only deactivation/reactivation, and computed balance endpoint.
@@ -11,6 +12,9 @@ Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 S
 - Step 3.7 adds `GET /api/v1/reports/receivables-aging`, `GET /api/v1/customers/{id}/statement`, and `GET /api/v1/reports/receivables-reconciliation` (Finance & Admin), using `accounting.Service.GetEntryDatesInTx`/`GetARReconciliationInTx` and `RepeatableRead` snapshots for historical `as_of` aging, voids, and allocation reversals.
 - Step 3.8 generalizes `accounting` batches via `BatchItemProvider` (`POST /journal-batches/{id}/items`, `DELETE /journal-batches/{id}/items/{item_type}/{item_id}`), adds `batch_id` (`000024`) to `sales_invoices`, `receipts`, and `credit_notes`, enforces `409 batch_mode_requires_batch` on single document posts (voids remain immediate), and posts mixed batches atomically in `(created_at, id)` order.
 - Step 3.9 adds server-side pure-Go PDF downloads (`GET /sales-invoices/{id}/pdf`, `GET /credit-notes/{id}/pdf`, `GET /receipts/{id}/pdf`, `GET /customers/{id}/statement/pdf`, Finance & Admin) using `github.com/go-pdf/fpdf` with `DRAFT`/`VOID` watermarks, VAT rate summaries, and safe attachment filenames.
+- Step 3.10 adds the Phase 3 frontend: Admin-only `/settings/tax-rates` (CRUD, defaults button, deactivation) and `/settings/account-mappings` (per-key explanation, asset-account select, subtype suggestions); customer list/search/active filter, create/edit forms, and detail pages with balance totals plus Invoices/Receipts/Credit notes/Statement tabs (Admin deactivate/reactivate).
+- Step 3.10 also adds the sales-invoice list (status/customer/date/overdue/search filters, payment-status badges) and detail page (lines, totals, linked journal entry, `Download PDF`, Post, Admin Void with reason dialog, Copy-as-draft, Delete draft, credit-limit warning), plus a batch-aware invoice editor (`Save and post` in realtime, batch picker + `Add to batch` via `POST /journal-batches/{id}/items` in batch mode).
+- Batch detail screens now list document items (`sales_invoice`/`receipt`/`credit_note`) with per-item issues and removal links; empty batches serialize `items: []` instead of `null`. Playwright `sales.spec.ts` covers mapping/rate setup, customer creation, invoice post/PDF/void, and Finance's hidden Void action.
 
 ## Modules and tables
 
@@ -19,7 +23,7 @@ Phase 1 (company onboarding, auth, team, audit, chart of accounts) and Phase 2 S
 - `company` & `cmd/create-platform-admin`: `company.companies` (including `posting_mode`, `batch_requires_second_poster`, `guard_posting_mode` trigger), `company.memberships` (`admin`, `finance`), `company.invitations`; registration, switching, setup gating, 7-day invites, platform review.
 - `audit`: `audit.audit_logs` (append-only trigger, forced tenant RLS, nullable `company_id` for global auth, `actor_is_platform` flag, allowlisted snapshots, `finance_can_view_all_activity`).
 - `accounting`: `accounting.accounts`, `account_templates`, `account_template_lines`, `fiscal_years`, `fiscal_periods`, `journal_entries`, `journal_lines`, `number_sequences` (`journal` `JE-000001`, `batch` `B-000001`), `journal_batches`. Enforces posted immutability, balance, open-period lock, batch guards, unique reversals, and one non-reversed opening balance via DB triggers/indexes; exports `Poster` and internal `batchItem` interface.
-- `web/`: Next.js App Router proxy to `/api/v1`, auth, workspace, setup, team, COA/templates/CSV, audit diffs, platform queue, fiscal years/periods, journal editor/detail/reversals/copies, posting settings/batches, account ledger, trial balance (+ CSV export), opening-balance wizard, fiscal close/reopen, and Playwright specs (`auth`, `workspace`, `accounting`, `period-end`).
+- `web/`: Next.js App Router proxy to `/api/v1`, auth, workspace, setup, team, COA/templates/CSV, audit diffs, platform queue, fiscal years/periods, journal editor/detail/reversals/copies, posting settings/batches, account ledger, trial balance (+ CSV export), opening-balance wizard, fiscal close/reopen, tax-rate and account-mapping settings, customer list/form/detail tabs, sales-invoice list/editor/detail (PDF, post, void, copy), and Playwright specs (`auth`, `workspace`, `accounting`, `period-end`, `sales`).
 
 ## HTTP endpoints
 
@@ -32,6 +36,7 @@ Paths under `/api/v1` unless noted; documented in [openapi.yaml](../api/openapi.
 - **Accounts**: `GET`/`POST /accounts`, `GET`/`PATCH`/`DELETE /accounts/{id}`, `POST /accounts/{id}/{deactivate,reactivate}`, `GET /account-templates`, `POST /accounts/apply-template`, `POST /accounts/import` (`?dry_run=true`), `GET /accounts/export` (deprecated `/account-templates/{key}/apply`, `/accounts/import/preview`).
 - **Fiscal & opening balances**: `GET`/`POST /fiscal-years`, `GET /fiscal-years/{id}`, `GET /fiscal-periods`, `POST /fiscal-{years,periods}/{id}/{close,reopen}`, `GET /opening-balances`, `POST /opening-balances/import` (`?dry_run=true`).
 - **Journals, batches & reports**: `GET`/`POST /journal-entries`, `GET`/`PUT`/`DELETE /journal-entries/{id}`, `POST /journal-entries/{id}/{post,reverse,copy}`, `GET`/`POST /journal-batches`, `GET`/`PATCH`/`DELETE /journal-batches/{id}`, `POST /journal-batches/{id}/entries`, `DELETE /journal-batches/{id}/entries/{entry_id}`, `POST /journal-batches/{id}/post`, `GET /accounts/{id}/ledger`, `GET /reports/trial-balance`.
+- **Partners, tax & receivables reports** (Steps 3.1–3.9): tax rates (`GET`/`POST /tax-rates`, `PATCH /tax-rates/{id}`, `POST /tax-rates/{id}/deactivate`, `POST /tax-rates/defaults`), `GET /account-mappings`, `PUT /account-mappings/{key}`, customers (CRUD, `balance`, `deactivate`/`reactivate`, `statement`), sales invoices, receipts, credit notes, allocations, customer opening balances (`import`/`check`), `GET /reports/{receivables-aging,receivables-reconciliation}`, and document PDF endpoints; see [openapi.yaml](../api/openapi.yaml).
 
 ## Make targets
 
@@ -53,7 +58,9 @@ See [DECISIONS.md](DECISIONS.md) for full rationale.
 ## Not implemented from Phase 2 (`PLAN.md`)
 
 From Step 2.10 (OpenAPI and the property-style test are implemented):
+
 - ~200,000-line performance benchmark across two companies (<1s target) and query plans in `DECISIONS.md`.
 - Automated route inventory test verifying role and cross-tenant coverage for every route.
 - `make seed` demo data (fiscal year, template chart, sample entries for two companies).
 - Ledger section in `README.md`.
+- Manual walkthroughs: [Phase 2 guide](PHASE_2_MANUAL_TESTS.md) and [Phase 3 guide](PHASE_3_MANUAL_TESTS.md) (covers Steps 3.1–3.10 screens end to end).
