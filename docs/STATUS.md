@@ -64,4 +64,4 @@ From Step 2.10 (OpenAPI and the property-style test are implemented):
 - Automated route inventory test verifying role and cross-tenant coverage for every route.
 - `make seed` demo data (fiscal year, template chart, sample entries for two companies).
 - Ledger section in `README.md`.
-- Manual walkthroughs: [Phase 2 guide](PHASE_2_MANUAL_TESTS.md) and [Phase 3 guide](PHASE_3_MANUAL_TESTS.md) (covers Steps 3.1–3.10 screens end to end).
+- Manual walkthroughs: [Phase 2 guide](PHASE_2_MANUAL_TESTS.md) and [Phase 3 guide](PHASE_3_MANUAL_TESTS.md) (covers Steps 3.1–3.11 screens end to end).

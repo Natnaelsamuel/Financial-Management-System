@@ -1,12 +1,12 @@
-# Phase 3 manual test guide (Steps 3.1–3.10)
+# Phase 3 manual test guide (Steps 3.1–3.11)
 
-Run the cases in order on a fresh local company. The walkthrough exercises the tax/mapping settings pages, the customer directory, and the full sales-invoice lifecycle that Phase 3 implements, including posting modes, PDF output, and voiding. Expected document and journal numbers assume this guide supplies the company's first postings. For a failure, record the case, the action, the actual result, and the API request ID if available. [Phase 3 plan](PLAN.md) · [Project status](STATUS.md)
+Run the cases in order on a fresh local company. The walkthrough exercises the tax/mapping settings pages, the customer directory, customer opening balances, sales invoices, receipts, credit notes, mixed document batches, PDF output, and receivables reports (aging, statements, reconciliation) that Phase 3 implements. Expected document and journal numbers assume this guide supplies the company's first postings. For a failure, record the case, the action, the actual result, and the API request ID if available. [Phase 3 plan](PLAN.md) · [Project status](STATUS.md)
 
 ## Set up the test company
 
 1. Start the stack with `make up` (Windows: `docker compose --project-directory . -f deploy/docker-compose.yml up --build --wait --wait-timeout 120`). In the web app, create a founder account, verify the email in Mailpit, and sign in. Register **Phase 3 Books A** and approve it as **Trial** as the platform account. Complete **Company setup** with **Service business** applied to the chart, **Accrual**, and **ETB**.
 
-2. In **Chart of accounts**, add these postable accounts (keep them active): `2200 Output VAT` (liability, subtype `vat_output`), `4000 Consulting revenue` (revenue), and `4100 Training revenue` (revenue). Keep the template's `1200 Accounts receivable` (asset, subtype `accounts_receivable`) available.
+2. In **Chart of accounts**, add these postable accounts (keep them active): `1030 Cash on hand` (asset, subtype `cash`), `1300 Withholding receivable` (asset, subtype `withholding_tax`), `2200 Output VAT` (liability, subtype `vat_output`), `3100 Opening equity` (equity), `4000 Consulting revenue` (revenue), and `4100 Training revenue` (revenue). Keep the template's `1200 Accounts receivable` (asset, subtype `accounts_receivable`) available.
 
 3. As Admin, open **Fiscal years → New fiscal year** and create **FY 2032 A** from `2032-01-01` to `2032-03-31` with **Gregorian months**. All three periods start **Open**.
 
@@ -14,7 +14,7 @@ Run the cases in order on a fresh local company. The walkthrough exercises the t
 
 ## 1. Tax rates and account mappings (Admin settings)
 
-1. As Admin, confirm the sidebar groups pages into sections: **Overview**, **Books** (Chart of accounts, Fiscal years, Journal entries, Journal batches), **Customers & sales** (Customers, Sales invoices), **Reports** (Trial balance, Audit log), and an **Administration** section (Opening balances, Tax rates, Account mappings, Team, Company setup, Company settings). As Finance, the **Administration** section is absent, and visiting `http://localhost:3000/settings/tax-rates` or `/settings/account-mappings` directly returns you to **Overview**.
+1. As Admin, confirm the sidebar groups pages into sections: **Overview**, **Books** (Chart of accounts, Fiscal years, Journal entries, Journal batches), **Customers & sales** (Customers, Sales invoices, Receipts, Credit notes), **Reports** (Trial balance, Receivables aging, Receivables reconciliation, Audit log), and an **Administration** section (Opening balances, Customer opening balances, Tax rates, Account mappings, Team, Company setup, Company settings). As Finance, the **Administration** section is absent, and visiting `http://localhost:3000/settings/tax-rates`, `/settings/account-mappings`, or `/customers/opening-balances` directly returns you to **Overview**.
 
 2. Open **Tax rates** on a fresh company. The table is empty with the empty-state copy. Click **Add default rates**. Rows **VAT 15%** (`15%`, VAT, Sales, no account) and **Zero-rated 0%** (`0%`) appear. Clicking **Add default rates** again is idempotent: still exactly two rows.
 
@@ -82,10 +82,48 @@ Run the cases in order on a fresh local company. The walkthrough exercises the t
 
 ## 6. Customer detail tabs
 
-1. Open Selam Trading with at least the posted invoice from case 3 (and, ideally, one receipt and one credit note created through Swagger for Steps 3.4–3.5). The tabs render: **Invoices**, **Receipts**, **Credit notes**, **Statement**.
+1. Open Selam Trading with at least one posted invoice, receipt, and credit note. The tabs render: **Invoices**, **Receipts**, **Credit notes**, **Statement**.
 
-2. **Invoices** lists this customer's invoices with number, date, total, balance due, status, and payment badges; other customers' invoices are absent. **Receipts** and **Credit notes** show that customer's documents with amount received/unapplied and total/unapplied columns.
+2. **Invoices** lists this customer's invoices with number, date, total, balance due, status, and payment badges; other customers' invoices are absent. **Receipts** and **Credit notes** show that customer's documents with clickable links to each receipt and credit note detail page.
 
-3. Switch to **Statement**. With blank dates the statement covers full history: opening balance `0.00`, one debit row `INV-000001`/`230.00` with running balance `230.00`, and closing balance `230.00` matching the balance cards. Apply `from 2032-01-11` and `to 2032-01-31`; the opening balance becomes `230.00` and the table empties for the range. The invoice row links back to its invoice detail.
+3. Switch to **Statement**. With blank dates the statement covers full history: opening balance `0.00`, posted documents in date order with running balance, and closing balance matching the balance cards. Apply `from 2032-01-11` and `to 2032-01-31` and click **Apply filters**, then click **Download PDF** to download `statement-C-000001.pdf` and confirm it renders the customer, period, lines, and balances.
 
-4. Confirm the balance-card figures reconcile: net balance equals outstanding invoices minus unapplied credits, and the AR control account ledger balance equals the sum of customer balances (checkable on **Trial balance** for `1200`).
+4. Confirm the balance-card figures reconcile: net balance equals outstanding invoices minus unapplied credits, and the AR control account ledger balance equals the sum of customer balances (checkable on **Trial balance** for `1200` and **Receivables reconciliation**).
+
+## 7. Customer opening balances wizard (Admin)
+
+1. Ensure the **GL opening balance** (`Opening balances` in Administration) has a posted entry on `2032-01-01` debiting `1200 Accounts receivable` for `500.00` and crediting `3100 Opening equity` for `500.00`.
+
+2. Open **Customer opening balances** (`/customers/opening-balances`). The **Ledger reconciliation check** card initially shows **Difference found** (`0.00` opening invoices vs `500.00` GL opening balance AR).
+
+3. Upload a CSV with `customer_code,external_number,invoice_date,due_date,amount` containing one invalid row (e.g. `invoice_date` after `2032-01-01` or negative amount) and click **Preview import**. Confirm the dry-run table shows the row error and **Fix row errors**, and **Confirm import** is disabled.
+
+4. Replace with a valid CSV (`C-000001,OB-100,2031-12-15,2032-01-15,500.00`), click **Preview import** (shows **Ready to import**, total `500.00`), then click **Confirm import**. Confirm the check badge flips to **Matched** with difference `0.00`, and the imported opening invoice appears in **Sales invoices** (and cannot be voided).
+
+## 8. Receipts and allocations
+
+1. Edit **Selam Trading** to enable **Withholding agent**, and create an active **Withholding** tax rate (`WHT 2%`, `2.00`, mapped to `1300 · Withholding receivable`).
+
+2. Open **Receipts → New receipt**. Select **C-000001 · Selam Trading**, date `2032-01-20`, deposit account `1030 · Cash on hand`, method **Cash**, and amount received `200.00`. Confirm **Withholding amount** is suggested automatically (adjust to `0.00` if testing exact `200.00` cash), click **Allocate oldest first**, and verify `Unapplied remainder` updates live (`0.00` when fully allocated, or positive if `Amount received` exceeds open invoice balances).
+
+3. Click **Save and post** (in real-time mode). On `RCT-000001`, verify **Download PDF** saves `RCT-000001.pdf` without a watermark.
+
+4. Post another receipt for `100.00` with no allocations (`Unapplied: 100.00`). From its detail page, use **Apply unapplied amount** to allocate `50.00` to an open invoice, then click **Reverse** on that allocation row (`Status` becomes reversed and `Unapplied` returns to `100.00`).
+
+5. As Admin, test **Void** with a reason on the unallocated receipt (confirming Finance does not see **Void**), and verify its PDF now shows a **VOID** watermark. In **Batch posting** mode, verify **New receipt** offers **Open batch** + **Add to batch** and the batch detail lists `receipt` items alongside invoices and journal entries.
+
+## 9. Credit notes
+
+1. Open **Credit notes → New credit note**. Select **C-000001 · Selam Trading**, choose an open **Original invoice**, enter date `2032-01-22`, reason `Service discount`, and one line (`1 × 50.00`, `4000 · Consulting revenue`, `VAT 15%` -> total `57.50`). Confirm the totals preview and click **Save and post**.
+
+2. On `CN-000001`, verify **Download PDF** saves `CN-000001.pdf`, lines and allocations display, and Admin can **Void** (after reversing any active allocations) while Finance cannot.
+
+3. In **Batch posting** mode, add a draft credit note to an open batch and post the mixed batch (`journal_entry`, `sales_invoice`, `receipt`, `credit_note`) from **Journal batches**, verifying gap-free numbering and all-or-nothing validation.
+
+## 10. Receivables aging and reconciliation reports
+
+1. Open **Reports → Receivables aging**. Set **As of** to `2032-02-01`, test toggling **Basis** between **Due date** and **Invoice date**, and click **Apply**. Verify bucket columns (`Not due`, `1–30`, `31–60`, `61–90`, `>90`), `Balance due`, `Unapplied`, and `Net balance` match the open invoices and unapplied credits as of that date.
+
+2. Click a customer name to drill down to their customer profile, and click **Export CSV** to verify `receivables-aging-2032-02-01.csv` downloads cleanly.
+
+3. Open **Reports → Receivables reconciliation**, set **As of** to `2032-02-01`, and click **Apply**. Verify **Reconciled** displays with **Difference** `0.00` (`Ledger AR balance == Customer balances total`), and the per-customer table lists each customer's sub-ledger and ledger partner balances.
