@@ -46,8 +46,10 @@ import { api, ApiError, type Company } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
 import {
+  creditNotePath,
   journalBatchPath,
   journalEntryPath,
+  receiptPath,
   routes,
   salesInvoicePath,
 } from "@/lib/routes";
@@ -646,17 +648,19 @@ function BatchDetails({
               {documents.map((item) => (
                 <tr key={`${item.item_type}-${item.item_id}`}>
                   <td className="min-w-36">
-                    {item.item_type === "sales_invoice" ? (
-                      <Link
-                        href={salesInvoicePath(item.item_id)}
-                        className={accountingLink}
-                      >
-                        {(item.document_number ?? item.reference) ||
-                          "Draft invoice"}
-                      </Link>
-                    ) : (
-                      (item.document_number ?? item.reference) || item.item_id
-                    )}
+                    <Link
+                      href={
+                        item.item_type === "sales_invoice"
+                          ? salesInvoicePath(item.item_id)
+                          : item.item_type === "receipt"
+                            ? receiptPath(item.item_id)
+                            : creditNotePath(item.item_id)
+                      }
+                      className={accountingLink}
+                    >
+                      {(item.document_number ?? item.reference) ||
+                        `Draft ${item.item_type.replace("_", " ")}`}
+                    </Link>
                   </td>
                   <td className="text-muted-foreground">
                     {item.item_type.replace("_", " ")}

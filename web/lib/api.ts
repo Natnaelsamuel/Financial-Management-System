@@ -22,18 +22,29 @@ import type {
 import type {
   AccountMapping,
   AccountMappingsList,
+  Allocation,
   CreditNote,
+  CreditNoteDetail,
   Customer,
   CustomerBalance,
   CustomerInput,
+  CustomerOpeningCheck,
+  CustomerOpeningImportResult,
+  CustomerOpeningPreview,
   CustomerPatch,
   CustomerStatement,
   CustomerFilters,
   DocumentListFilters,
   InvoiceFilters,
+  NewCreditNote,
+  NewReceipt,
   NewSalesInvoice,
   NewTaxRate,
+  ProposedAllocation,
   Receipt,
+  ReceiptDetail,
+  ReceivablesAgingReport,
+  ReceivablesReconciliationReport,
   SalesInvoice,
   SalesInvoiceDetail,
   TaxRate,
@@ -43,17 +54,29 @@ import type {
 export type {
   AccountMapping,
   AccountMappingsList,
+  Allocation,
   CreditNote,
+  CreditNoteDetail,
   Customer,
   CustomerBalance,
   CustomerInput,
+  CustomerOpeningCheck,
+  CustomerOpeningImportResult,
+  CustomerOpeningPreview,
   CustomerPatch,
   CustomerStatement,
   CustomerFilters,
+  DocumentListFilters,
   InvoiceFilters,
+  NewCreditNote,
+  NewReceipt,
   NewSalesInvoice,
   NewTaxRate,
+  ProposedAllocation,
   Receipt,
+  ReceiptDetail,
+  ReceivablesAgingReport,
+  ReceivablesReconciliationReport,
   SalesInvoice,
   SalesInvoiceDetail,
   TaxRate,
@@ -727,11 +750,143 @@ export const api = {
     signal?: AbortSignal,
     filters?: DocumentListFilters,
   ) => paginated<Receipt>("/receipts", page, signal, filters),
+  receipt: (id: string, signal?: AbortSignal) =>
+    authenticated<ReceiptDetail>(`/receipts/${encodeURIComponent(id)}`, {
+      signal,
+    }),
+  createReceipt: (body: NewReceipt) =>
+    authenticated<ReceiptDetail>("/receipts", { method: "POST", body }),
+  updateReceipt: (id: string, body: NewReceipt & { version: number }) =>
+    authenticated<ReceiptDetail>(`/receipts/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body,
+    }),
+  deleteReceipt: (id: string) =>
+    authenticated<void>(`/receipts/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  postReceipt: (id: string) =>
+    authenticated<ReceiptDetail>(`/receipts/${encodeURIComponent(id)}/post`, {
+      method: "POST",
+    }),
+  voidReceipt: (id: string, body: { reason: string; void_date?: string }) =>
+    authenticated<ReceiptDetail>(`/receipts/${encodeURIComponent(id)}/void`, {
+      method: "POST",
+      body,
+    }),
+  allocateReceipt: (id: string, allocations: ProposedAllocation[]) =>
+    authenticated<ReceiptDetail>(
+      `/receipts/${encodeURIComponent(id)}/allocations`,
+      { method: "POST", body: { allocations } },
+    ),
+  reverseAllocation: (id: string) =>
+    authenticated<Allocation>(`/allocations/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  receiptPDF: (id: string) =>
+    authenticated(
+      `/receipts/${encodeURIComponent(id)}/pdf`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    ),
   creditNotes: (
     page: number,
     signal?: AbortSignal,
     filters?: DocumentListFilters,
   ) => paginated<CreditNote>("/credit-notes", page, signal, filters),
+  creditNote: (id: string, signal?: AbortSignal) =>
+    authenticated<CreditNoteDetail>(`/credit-notes/${encodeURIComponent(id)}`, {
+      signal,
+    }),
+  createCreditNote: (body: NewCreditNote) =>
+    authenticated<CreditNoteDetail>("/credit-notes", {
+      method: "POST",
+      body,
+    }),
+  updateCreditNote: (id: string, body: NewCreditNote & { version: number }) =>
+    authenticated<CreditNoteDetail>(`/credit-notes/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body,
+    }),
+  deleteCreditNote: (id: string) =>
+    authenticated<void>(`/credit-notes/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  postCreditNote: (id: string) =>
+    authenticated<CreditNoteDetail>(
+      `/credit-notes/${encodeURIComponent(id)}/post`,
+      { method: "POST" },
+    ),
+  voidCreditNote: (id: string, body: { reason: string; void_date?: string }) =>
+    authenticated<CreditNoteDetail>(
+      `/credit-notes/${encodeURIComponent(id)}/void`,
+      { method: "POST", body },
+    ),
+  allocateCreditNote: (id: string, allocations: ProposedAllocation[]) =>
+    authenticated<CreditNoteDetail>(
+      `/credit-notes/${encodeURIComponent(id)}/allocations`,
+      { method: "POST", body: { allocations } },
+    ),
+  creditNotePDF: (id: string) =>
+    authenticated(
+      `/credit-notes/${encodeURIComponent(id)}/pdf`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    ),
+  customerStatementPDF: (id: string, dates: { from?: string; to?: string }) => {
+    const query = new URLSearchParams();
+    if (dates.from) query.set("from", dates.from);
+    if (dates.to) query.set("to", dates.to);
+    const qs = query.toString();
+    return authenticated(
+      `/customers/${encodeURIComponent(id)}/statement/pdf${qs ? `?${qs}` : ""}`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    );
+  },
+  previewCustomerOpeningBalances: (openingDate: string, file: File) => {
+    const body = new FormData();
+    body.set("opening_date", openingDate);
+    body.set("file", file);
+    return authenticated<CustomerOpeningPreview>(
+      "/customers/opening-balances/import?dry_run=true",
+      { method: "POST", body },
+    );
+  },
+  importCustomerOpeningBalances: (openingDate: string, file: File) => {
+    const body = new FormData();
+    body.set("opening_date", openingDate);
+    body.set("file", file);
+    return authenticated<CustomerOpeningImportResult>(
+      "/customers/opening-balances/import",
+      { method: "POST", body },
+    );
+  },
+  customerOpeningBalancesCheck: (signal?: AbortSignal) =>
+    authenticated<CustomerOpeningCheck>("/customers/opening-balances/check", {
+      signal,
+    }),
+  receivablesAging: (
+    params: { as_of?: string; customer_id?: string; basis?: string },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams();
+    if (params.as_of) query.set("as_of", params.as_of);
+    if (params.customer_id) query.set("customer_id", params.customer_id);
+    if (params.basis) query.set("basis", params.basis);
+    const qs = query.toString();
+    return authenticated<ReceivablesAgingReport>(
+      `/reports/receivables-aging${qs ? `?${qs}` : ""}`,
+      { signal },
+    );
+  },
+  receivablesReconciliation: (asOf?: string, signal?: AbortSignal) => {
+    const qs = asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
+    return authenticated<ReceivablesReconciliationReport>(
+      `/reports/receivables-reconciliation${qs}`,
+      { signal },
+    );
+  },
   team: (page: number, signal?: AbortSignal) =>
     paginated<TeamMember>("/company/users", page, signal),
   invitations: (page: number, signal?: AbortSignal) =>

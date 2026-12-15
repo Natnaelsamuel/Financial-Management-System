@@ -6,7 +6,7 @@ import { useId, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { ArrowLeft, Plus } from "lucide-react";
+import { ArrowLeft, Download, Plus } from "lucide-react";
 import { z } from "zod";
 import {
   AccountingBadge,
@@ -34,8 +34,14 @@ import type { Customer, CustomerFilters, CustomerInput } from "@/lib/partners";
 import { api, ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
-import { customerPath, routes, salesInvoicePath } from "@/lib/routes";
-import { cn } from "@/lib/utils";
+import {
+  creditNotePath,
+  customerPath,
+  receiptPath,
+  routes,
+  salesInvoicePath,
+} from "@/lib/routes";
+import { cn, downloadFile } from "@/lib/utils";
 
 const customerSchema = z.object({
   name: z
@@ -648,7 +654,9 @@ function CustomerDetailData({
           {tab === "Credit notes" && (
             <CustomerCreditNotes companyId={company.id} id={id} />
           )}
-          {tab === "Statement" && <CustomerStatementPanel id={id} />}
+          {tab === "Statement" && (
+            <CustomerStatementPanel id={id} code={customer.code} />
+          )}
         </div>
       </div>
       {dialog && (
@@ -775,7 +783,11 @@ function CustomerReceipts({
     >
       {items.map((receipt) => (
         <tr key={receipt.id}>
-          <td>{receipt.receipt_number ?? "Draft receipt"}</td>
+          <td>
+            <Link href={receiptPath(receipt.id)} className={accountingLink}>
+              {receipt.receipt_number ?? "Draft receipt"}
+            </Link>
+          </td>
           <td className="whitespace-nowrap">
             {formatDate(receipt.receipt_date)}
           </td>
@@ -824,7 +836,11 @@ function CustomerCreditNotes({
     >
       {items.map((note) => (
         <tr key={note.id}>
-          <td>{note.credit_note_number ?? "Draft credit note"}</td>
+          <td>
+            <Link href={creditNotePath(note.id)} className={accountingLink}>
+              {note.credit_note_number ?? "Draft credit note"}
+            </Link>
+          </td>
           <td className="whitespace-nowrap">
             {formatDate(note.credit_note_date)}
           </td>
@@ -844,7 +860,7 @@ function CustomerCreditNotes({
   );
 }
 
-function CustomerStatementPanel({ id }: { id: string }) {
+function CustomerStatementPanel({ id, code }: { id: string; code: string }) {
   const companyId = useWorkspace().company?.id ?? "";
   const today = new Date().toISOString().slice(0, 10);
   const [dates, setDates] = useState<{ from: string; to: string }>({
@@ -854,6 +870,11 @@ function CustomerStatementPanel({ id }: { id: string }) {
   const query = useQuery({
     queryKey: ["tenant", companyId, "customers", "statement", id, dates],
     queryFn: ({ signal }) => api.customerStatement(id, dates, signal),
+  });
+  const download = useMutation({
+    mutationFn: () => api.customerStatementPDF(id, dates),
+    onSuccess: (file) => downloadFile(file, `statement-${code}.pdf`),
+    meta: { inlineError: true },
   });
   return (
     <div className="space-y-4">
@@ -892,11 +913,21 @@ function CustomerStatementPanel({ id }: { id: string }) {
           <Button type="submit" variant="outline">
             Apply filters
           </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={download.isPending}
+            onClick={() => download.mutate()}
+          >
+            <Download aria-hidden="true" />
+            Download PDF
+          </Button>
           <p className="text-xs text-muted-foreground">
             Blank dates cover the full statement history through{" "}
             {formatDate(today)}.
           </p>
         </form>
+        <ErrorNotice error={download.error} />
       </Panel>
       {query.isPending ? (
         <Loading />

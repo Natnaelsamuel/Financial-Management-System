@@ -103,6 +103,7 @@ function workspaceRedirect(path: string, data: WorkspaceData) {
     (path === routes.team ||
       path === routes.settings ||
       path === routes.openingBalances ||
+      path === routes.customerOpeningBalances ||
       path.startsWith("/settings/") ||
       path === routes.setup) &&
     data.role !== "admin"
@@ -151,15 +152,32 @@ const salesItems: NavItem[] = [
     label: text.nav.salesInvoices,
     icon: FileText,
   },
+  { href: routes.receipts, label: text.nav.receipts, icon: FileInput },
+  { href: routes.creditNotes, label: text.nav.creditNotes, icon: NotebookPen },
 ];
 const reportItems: NavItem[] = [
   { href: routes.trialBalance, label: text.nav.trialBalance, icon: Scale },
+  {
+    href: routes.receivablesAging,
+    label: text.nav.receivablesAging,
+    icon: CalendarRange,
+  },
+  {
+    href: routes.receivablesReconciliation,
+    label: text.nav.receivablesReconciliation,
+    icon: Scale,
+  },
   { href: routes.audit, label: text.nav.audit, icon: ClipboardList },
 ];
 const administrationItems: NavItem[] = [
   {
     href: routes.openingBalances,
     label: text.nav.openingBalances,
+    icon: FileInput,
+  },
+  {
+    href: routes.customerOpeningBalances,
+    label: text.nav.customerOpeningBalances,
     icon: FileInput,
   },
   { href: routes.taxRates, label: text.nav.taxRates, icon: Percent },

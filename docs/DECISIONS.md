@@ -189,3 +189,10 @@ Tax-rate and account-mapping management live under `/settings/tax-rates` and `/s
 Sales-invoice "Copy as draft" is implemented client-side: the detail action routes to `/sales-invoices/new?copy={id}`, and the editor prefills header and lines from that invoice, because the API exposes no invoice copy endpoint (journal entries keep their server-side copy). The editor previews subtotal, VAT, and total with BigInt math scaled by 1e4 (quantity/unit price) and half-up rounding per line, matching the server's per-line rounding; posting still relies on server validation.
 
 In batch posting mode the invoice editor offers an open-batch picker and `Add to batch`, which creates the draft and attaches it through `POST /journal-batches/{id}/items` before routing to the batch detail, since single-document posting returns `409 batch_mode_requires_batch`. Batch detail screens now render document items alongside journal entries and gate Post/Delete on any item type; `accounting` now serializes empty batch `items` as `[]` (previously `null`), and the web client also guards a null `items` array defensively.
+
+
+## Step 3.11 frontend decisions
+
+Receipts and credit notes share the batch-mode editor pattern introduced in Step 3.10 (`Save and post` in real-time mode, open-batch picker + `Add to batch` in batch mode) and link directly from customer tabs and batch detail tables. Receipt editors pre-fill withholding from active `withholding` tax rates when the customer is a withholding agent, while credit-note editors auto-suggest an allocation up to `min(credit_note_total, balance_due)` when an original invoice is chosen.
+
+Receivables aging CSV export runs client-side with formula-injection quoting (`csvCell`) matching the trial balance export, and customer statements add a `Download PDF` action directly to the existing customer Statement tab.

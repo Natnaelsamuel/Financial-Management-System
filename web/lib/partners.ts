@@ -175,34 +175,187 @@ export type DocumentListFilters = Partial<
   Record<"status" | "customer_id" | "from" | "to" | "q", string>
 >;
 
+export type Allocation = {
+  id: string;
+  company_id: string;
+  customer_id: string;
+  receipt_id: string | null;
+  credit_note_id: string | null;
+  invoice_id: string;
+  amount: string;
+  status: "pending" | "active" | "reversed";
+  applied_on: string;
+  reversed_on: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+export type ProposedAllocation = {
+  invoice_id: string;
+  amount: string;
+};
+
 export type Receipt = {
   id: string;
+  company_id: string;
   customer_id: string;
   receipt_number: string | null;
+  number_seq: number | null;
   receipt_date: string;
+  account_id: string;
   payment_method: string;
   reference: string;
+  notes: string;
   amount_received: string;
   withholding_amount: string;
   total_settled: string;
+  force_withholding: boolean;
   status: "draft" | "posted" | "void";
   journal_entry_id: string | null;
+  version: number;
   amount_allocated: string;
   unapplied_amount: string;
+  voided_at: string | null;
+  void_reason: string | null;
+  void_entry_id: string | null;
+};
+
+export type ReceiptDetail = Receipt & {
+  allocations: Allocation[];
+};
+
+export type NewReceipt = {
+  customer_id: string;
+  receipt_date: string;
+  account_id: string;
+  payment_method: string;
+  reference: string;
+  notes: string;
+  amount_received: string;
+  withholding_amount: string;
+  force_withholding?: boolean;
+  allocations: ProposedAllocation[];
 };
 
 export type CreditNote = {
   id: string;
+  company_id: string;
   customer_id: string;
+  original_invoice_id: string | null;
   credit_note_number: string | null;
+  number_seq: number | null;
   credit_note_date: string;
   reason: string;
   reference: string;
+  notes: string;
+  subtotal: string;
+  vat_total: string;
   total: string;
   status: "draft" | "posted" | "void";
   journal_entry_id: string | null;
+  version: number;
   amount_allocated: string;
   unapplied_amount: string;
+  voided_at: string | null;
+  void_reason: string | null;
+  void_entry_id: string | null;
+};
+
+export type CreditNoteDetail = CreditNote & {
+  lines: SalesInvoiceLine[];
+  allocations: Allocation[];
+};
+
+export type NewCreditNote = {
+  customer_id: string;
+  original_invoice_id?: string | null;
+  credit_note_date: string;
+  reason: string;
+  reference: string;
+  notes: string;
+  lines: Array<
+    Omit<SalesInvoiceLineInput, "tax_rate_id"> & {
+      tax_rate_id?: string | null;
+    }
+  >;
+  allocations: ProposedAllocation[];
+};
+
+export type CustomerOpeningPreviewRow = {
+  line: number;
+  customer_code: string;
+  external_number: string;
+  invoice_date: string;
+  due_date: string;
+  amount: string;
+  errors: string[];
+};
+
+export type CustomerOpeningPreview = {
+  opening_date: string;
+  total: string;
+  can_import: boolean;
+  rows: CustomerOpeningPreviewRow[];
+};
+
+export type CustomerOpeningImportResult = {
+  opening_date: string;
+  count: number;
+  total: string;
+  invoices: SalesInvoice[];
+};
+
+export type CustomerOpeningCheck = {
+  opening_invoices_total: string;
+  opening_balance_ar: string;
+  difference: string;
+  matches: boolean;
+  has_posted_opening_entry: boolean;
+  warnings: string[];
+};
+
+export type AgingAmounts = {
+  not_yet_due: string;
+  days_1_to_30: string;
+  days_31_to_60: string;
+  days_61_to_90: string;
+  days_over_90: string;
+  balance_due: string;
+  unapplied_credits: string;
+  net_balance: string;
+};
+
+export type AgingCustomerRow = AgingAmounts & {
+  customer_id: string;
+  customer_code: string;
+  customer_name: string;
+};
+
+export type ReceivablesAgingReport = {
+  as_of: string;
+  basis: "due_date" | "invoice_date";
+  items: AgingCustomerRow[];
+  totals: AgingAmounts;
+};
+
+export type ReconciliationCustomerRow = {
+  customer_id: string;
+  customer_code: string;
+  customer_name: string;
+  customer_balance: string;
+  ledger_balance: string;
+  difference: string;
+};
+
+export type ReceivablesReconciliationReport = {
+  as_of: string;
+  has_ar_mapping: boolean;
+  ledger_ar_balance: string;
+  customer_balances_total: string;
+  difference: string;
+  reconciled: boolean;
+  unattributed_ledger_ar: string;
+  items: ReconciliationCustomerRow[];
 };
 
 export type StatementLine = {

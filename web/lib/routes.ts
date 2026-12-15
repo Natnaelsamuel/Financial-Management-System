@@ -17,8 +17,15 @@ export const routes = {
   trialBalance: "/trial-balance",
   customers: "/customers",
   newCustomer: "/customers/new",
+  customerOpeningBalances: "/customers/opening-balances",
   salesInvoices: "/sales-invoices",
   newSalesInvoice: "/sales-invoices/new",
+  receipts: "/receipts",
+  newReceipt: "/receipts/new",
+  creditNotes: "/credit-notes",
+  newCreditNote: "/credit-notes/new",
+  receivablesAging: "/reports/receivables-aging",
+  receivablesReconciliation: "/reports/receivables-reconciliation",
   taxRates: "/settings/tax-rates",
   accountMappings: "/settings/account-mappings",
   openingBalances: "/opening-balances",
@@ -45,13 +52,21 @@ export function salesInvoicePath(id: string) {
   return `${routes.salesInvoices}/${encodeURIComponent(id)}`;
 }
 
+export function receiptPath(id: string) {
+  return `${routes.receipts}/${encodeURIComponent(id)}`;
+}
+
+export function creditNotePath(id: string) {
+  return `${routes.creditNotes}/${encodeURIComponent(id)}`;
+}
+
 export function accountLedgerPath(id: string) {
   return `${routes.accounts}/${encodeURIComponent(id)}/ledger`;
 }
 
 const idPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const accountingDetailPath = new RegExp(
-  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger|${routes.customers}/${idPattern}(?:/edit)?|${routes.salesInvoices}/${idPattern}(?:/edit)?)$`,
+  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger|${routes.customers}/${idPattern}(?:/edit)?|${routes.salesInvoices}/${idPattern}(?:/edit)?|${routes.receipts}/${idPattern}(?:/edit)?|${routes.creditNotes}/${idPattern}(?:/edit)?)$`,
   "i",
 );
 
@@ -73,8 +88,15 @@ export function returnPath(value: string | null) {
         routes.trialBalance,
         routes.customers,
         routes.newCustomer,
+        routes.customerOpeningBalances,
         routes.salesInvoices,
         routes.newSalesInvoice,
+        routes.receipts,
+        routes.newReceipt,
+        routes.creditNotes,
+        routes.newCreditNote,
+        routes.receivablesAging,
+        routes.receivablesReconciliation,
         routes.taxRates,
         routes.accountMappings,
         routes.openingBalances,
