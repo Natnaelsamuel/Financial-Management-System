@@ -55,5 +55,16 @@ export async function mailLink(
 export async function signIn(page: Page, email: string, password: string) {
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [response] = await Promise.all([
+      page.waitForResponse((res) => res.url().includes("/api/v1/auth/login")),
+      page.getByRole("button", { name: "Sign in", exact: true }).click(),
+    ]);
+    if (response.status() === 429 && attempt < 2) {
+      const waitSec = Number(response.headers()["retry-after"] ?? "5");
+      await page.waitForTimeout((waitSec + 1) * 1000);
+      continue;
+    }
+    return;
+  }
 }

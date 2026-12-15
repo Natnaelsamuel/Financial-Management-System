@@ -12,12 +12,20 @@ export async function post(
   data: object,
   status: number,
 ) {
-  const response = await request.post(`/api/v1${path}`, {
-    headers: csrf,
-    data,
-  });
-  expect(response.status(), await response.text()).toBe(status);
-  return response;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await request.post(`/api/v1${path}`, {
+      headers: csrf,
+      data,
+    });
+    if (response.status() === 429 && status !== 429 && attempt < 2) {
+      const waitSec = Number(response.headers()["retry-after"] ?? "5");
+      await new Promise((r) => setTimeout(r, (waitSec + 1) * 1000));
+      continue;
+    }
+    expect(response.status(), await response.text()).toBe(status);
+    return response;
+  }
+  throw new Error(`POST ${path} exceeded retry attempts`);
 }
 
 export async function prepareAccountingAdmin(request: APIRequestContext) {
