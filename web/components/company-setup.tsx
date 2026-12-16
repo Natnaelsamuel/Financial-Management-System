@@ -143,105 +143,129 @@ function SettingsForm({
       className="space-y-5"
     >
       {section !== "preferences" && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {profileFields.map(([name, label, autocomplete]) => (
-            <Field
-              key={name}
-              id={id(name)}
-              label={label}
-              error={errors[name]?.message}
-            >
-              <Input
-                {...controls(name)}
-                {...form.register(name)}
-                autoComplete={autocomplete}
-                type={name === "contact_phone" ? "tel" : "text"}
-              />
-            </Field>
-          ))}
-          <div className="sm:col-span-2">
-            <Field
-              id={id("registration_notes")}
-              label={text.notes}
-              error={errors.registration_notes?.message}
-            >
-              <Textarea
-                {...controls("registration_notes")}
-                {...form.register("registration_notes")}
-              />
-            </Field>
+        <div className="space-y-4">
+          {section === "all" && (
+            <div>
+              <h2 className="text-base font-semibold">Company profile</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Legal name, tax registration, and contact details shown on
+                documents.
+              </p>
+            </div>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {profileFields.map(([name, label, autocomplete]) => (
+              <Field
+                key={name}
+                id={id(name)}
+                label={label}
+                error={errors[name]?.message}
+              >
+                <Input
+                  {...controls(name)}
+                  {...form.register(name)}
+                  autoComplete={autocomplete}
+                  type={name === "contact_phone" ? "tel" : "text"}
+                />
+              </Field>
+            ))}
+            <div className="sm:col-span-2">
+              <Field
+                id={id("registration_notes")}
+                label={text.notes}
+                error={errors.registration_notes?.message}
+              >
+                <Textarea
+                  {...controls("registration_notes")}
+                  {...form.register("registration_notes")}
+                />
+              </Field>
+            </div>
           </div>
         </div>
       )}
       {section !== "profile" && (
         <div
           className={cn(
-            "grid gap-4 sm:grid-cols-2",
-            section === "all" && "border-t border-border pt-5",
+            "space-y-4",
+            section === "all" && "border-t border-border pt-6",
           )}
         >
-          <Field
-            id={id("fiscal_year_start_month")}
-            label={text.fiscalYear}
-            error={errors.fiscal_year_start_month?.message}
-          >
-            <Select
-              {...controls("fiscal_year_start_month")}
-              {...form.register("fiscal_year_start_month", {
-                valueAsNumber: true,
-              })}
+          {section === "all" && (
+            <div>
+              <h2 className="text-base font-semibold">
+                Accounting preferences
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Fiscal calendar, accounting basis, and base currency for ledger
+                postings.
+              </p>
+            </div>
+          )}
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field
+              id={id("fiscal_year_start_month")}
+              label={text.fiscalYear}
+              error={errors.fiscal_year_start_month?.message}
             >
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
-                <option key={month} value={month}>
-                  {formatMonth(month)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            id={id("calendar_type")}
-            label={text.calendar}
-            error={errors.calendar_type?.message}
-          >
-            <Select
-              {...controls("calendar_type")}
-              {...form.register("calendar_type")}
+              <Select
+                {...controls("fiscal_year_start_month")}
+                {...form.register("fiscal_year_start_month", {
+                  valueAsNumber: true,
+                })}
+              >
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
+                  <option key={month} value={month}>
+                    {formatMonth(month)}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              id={id("calendar_type")}
+              label={text.calendar}
+              error={errors.calendar_type?.message}
             >
-              {Object.entries(text.calendars).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            id={id("accounting_method")}
-            label={text.accountingMethod}
-            error={errors.accounting_method?.message}
-          >
-            <Select
-              {...controls("accounting_method")}
-              {...form.register("accounting_method")}
+              <Select
+                {...controls("calendar_type")}
+                {...form.register("calendar_type")}
+              >
+                {Object.entries(text.calendars).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              id={id("accounting_method")}
+              label={text.accountingMethod}
+              error={errors.accounting_method?.message}
             >
-              {Object.entries(text.methods).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field
-            id={id("base_currency")}
-            label={text.currency}
-            error={errors.base_currency?.message}
-          >
-            <Input
-              {...controls("base_currency")}
-              {...form.register("base_currency")}
-              maxLength={3}
-              autoCapitalize="characters"
-            />
-          </Field>
+              <Select
+                {...controls("accounting_method")}
+                {...form.register("accounting_method")}
+              >
+                {Object.entries(text.methods).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field
+              id={id("base_currency")}
+              label={text.currency}
+              error={errors.base_currency?.message}
+            >
+              <Input
+                {...controls("base_currency")}
+                {...form.register("base_currency")}
+                maxLength={3}
+                autoCapitalize="characters"
+              />
+            </Field>
+          </div>
         </div>
       )}
       {section === "all" && (
@@ -402,12 +426,12 @@ export function EditableCompanySettings() {
   const { company } = useWorkspace();
   if (!company) return null;
   return (
-    <div className="max-w-4xl">
+    <div className="max-w-5xl space-y-6">
       <PageHeading
         title={text.nav.settings}
         description={text.directory.settingsDescription}
       />
-      <div className="space-y-5">
+      <div className="space-y-6">
         <Panel>
           <SettingsForm key={company.id} company={company} section="all" />
         </Panel>

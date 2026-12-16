@@ -42,8 +42,13 @@ export function PostingSettingsForm({ company }: { company: Company }) {
     meta: { inlineError: true },
   });
   return (
-    <Panel>
-      <h2 className="mb-4 text-lg font-semibold">Journal posting</h2>
+    <Panel className="space-y-4">
+      <div>
+        <h2 className="text-base font-semibold">Journal posting</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Control whether drafts post immediately or require batch review.
+        </p>
+      </div>
       <form
         onSubmit={form.handleSubmit((values) => mutation.mutate(values))}
         className="space-y-4"

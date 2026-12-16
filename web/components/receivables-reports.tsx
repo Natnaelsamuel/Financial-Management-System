@@ -187,54 +187,62 @@ function ReceivablesAgingBody({ companyId }: { companyId: string }) {
               { label: "Net balance", amount: query.data.totals.net_balance },
             ]}
           />
-          {query.data.items.length === 0 ? (
-            <Panel>
-              <p className="py-6 text-center text-sm text-muted-foreground">
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+            {query.data.items.length === 0 ? (
+              <p className="p-8 text-center text-sm text-muted-foreground">
                 No open receivables as of {query.data.as_of}.
               </p>
-            </Panel>
-          ) : (
-            <Table
-              columns={[
-                "Customer",
-                { label: "Not due", align: "right" },
-                { label: "1–30", align: "right" },
-                { label: "31–60", align: "right" },
-                { label: "61–90", align: "right" },
-                { label: ">90", align: "right" },
-                { label: "Balance due", align: "right" },
-                { label: "Unapplied", align: "right" },
-                { label: "Net balance", align: "right" },
-              ]}
-            >
-              {query.data.items.map((r) => (
-                <tr key={r.customer_id}>
-                  <td>
-                    <Link
-                      href={customerPath(r.customer_id)}
-                      className={accountingLink}
-                    >
-                      {r.customer_code} · {r.customer_name}
-                    </Link>
-                  </td>
-                  <td className="text-right tabular-nums">{r.not_yet_due}</td>
-                  <td className="text-right tabular-nums">{r.days_1_to_30}</td>
-                  <td className="text-right tabular-nums">{r.days_31_to_60}</td>
-                  <td className="text-right tabular-nums">{r.days_61_to_90}</td>
-                  <td className="text-right tabular-nums">{r.days_over_90}</td>
-                  <td className="text-right tabular-nums font-medium">
-                    {r.balance_due}
-                  </td>
-                  <td className="text-right tabular-nums">
-                    {r.unapplied_credits}
-                  </td>
-                  <td className="text-right tabular-nums font-medium">
-                    {r.net_balance}
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          )}
+            ) : (
+              <Table
+                columns={[
+                  "Customer",
+                  { label: "Not due", align: "right" },
+                  { label: "1–30", align: "right" },
+                  { label: "31–60", align: "right" },
+                  { label: "61–90", align: "right" },
+                  { label: ">90", align: "right" },
+                  { label: "Balance due", align: "right" },
+                  { label: "Unapplied", align: "right" },
+                  { label: "Net balance", align: "right" },
+                ]}
+              >
+                {query.data.items.map((r) => (
+                  <tr key={r.customer_id} className="hover:bg-muted/40">
+                    <td>
+                      <Link
+                        href={customerPath(r.customer_id)}
+                        className={accountingLink}
+                      >
+                        {r.customer_code} · {r.customer_name}
+                      </Link>
+                    </td>
+                    <td className="text-right tabular-nums">{r.not_yet_due}</td>
+                    <td className="text-right tabular-nums">
+                      {r.days_1_to_30}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {r.days_31_to_60}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {r.days_61_to_90}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {r.days_over_90}
+                    </td>
+                    <td className="text-right tabular-nums font-medium">
+                      {r.balance_due}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {r.unapplied_credits}
+                    </td>
+                    <td className="text-right tabular-nums font-medium">
+                      {r.net_balance}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
         </div>
       )}
     </div>
@@ -341,44 +349,44 @@ function ReceivablesReconciliationBody({ companyId }: { companyId: string }) {
               },
             ]}
           />
-          {query.data.items.length === 0 ? (
-            <Panel>
-              <p className="py-6 text-center text-sm text-muted-foreground">
+          <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+            {query.data.items.length === 0 ? (
+              <p className="p-8 text-center text-sm text-muted-foreground">
                 No customer receivables activity as of {query.data.as_of}.
               </p>
-            </Panel>
-          ) : (
-            <Table
-              columns={[
-                "Customer",
-                { label: "Sub-ledger balance", align: "right" },
-                { label: "Ledger partner balance", align: "right" },
-                { label: "Difference", align: "right" },
-              ]}
-            >
-              {query.data.items.map((r) => (
-                <tr key={r.customer_id}>
-                  <td>
-                    <Link
-                      href={customerPath(r.customer_id)}
-                      className={accountingLink}
-                    >
-                      {r.customer_code} · {r.customer_name}
-                    </Link>
-                  </td>
-                  <td className="text-right tabular-nums">
-                    {r.customer_balance}
-                  </td>
-                  <td className="text-right tabular-nums">
-                    {r.ledger_balance}
-                  </td>
-                  <td className="text-right tabular-nums font-medium">
-                    {r.difference}
-                  </td>
-                </tr>
-              ))}
-            </Table>
-          )}
+            ) : (
+              <Table
+                columns={[
+                  "Customer",
+                  { label: "Sub-ledger balance", align: "right" },
+                  { label: "Ledger partner balance", align: "right" },
+                  { label: "Difference", align: "right" },
+                ]}
+              >
+                {query.data.items.map((r) => (
+                  <tr key={r.customer_id} className="hover:bg-muted/40">
+                    <td>
+                      <Link
+                        href={customerPath(r.customer_id)}
+                        className={accountingLink}
+                      >
+                        {r.customer_code} · {r.customer_name}
+                      </Link>
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {r.customer_balance}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {r.ledger_balance}
+                    </td>
+                    <td className="text-right tabular-nums font-medium">
+                      {r.difference}
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </div>
         </div>
       )}
     </div>

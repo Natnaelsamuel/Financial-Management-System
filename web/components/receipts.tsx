@@ -84,7 +84,7 @@ function ReceiptsListBody({ companyId }: { companyId: string }) {
   );
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeading
         title="Receipts"
         description="Record customer payments, withholding tax, and invoice allocations."
@@ -97,9 +97,9 @@ function ReceiptsListBody({ companyId }: { companyId: string }) {
           </Button>
         }
       />
-      <Panel>
+      <Panel className="mb-5">
         <form
-          className="flex flex-wrap items-end gap-3"
+          className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
@@ -112,22 +112,33 @@ function ReceiptsListBody({ companyId }: { companyId: string }) {
               q: String(fd.get("q") ?? "").trim(),
             });
           }}
+          onReset={() => {
+            setPage(1);
+            setFilters({});
+          }}
         >
-          <div className="w-36">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <Field id="rct-search" label="Search">
+              <Input
+                id="rct-search"
+                name="q"
+                type="search"
+                placeholder="Receipt number or reference"
+                defaultValue={filters.q ?? ""}
+              />
+            </Field>
             <Field id="rct-status" label="Status">
               <Select
                 id="rct-status"
                 name="status"
                 defaultValue={filters.status ?? ""}
               >
-                <option value="">All</option>
+                <option value="">All statuses</option>
                 <option value="draft">Draft</option>
                 <option value="posted">Posted</option>
                 <option value="void">Void</option>
               </Select>
             </Field>
-          </div>
-          <div className="w-48">
             <Field id="rct-customer" label="Customer">
               <Select
                 id="rct-customer"
@@ -142,8 +153,6 @@ function ReceiptsListBody({ companyId }: { companyId: string }) {
                 ))}
               </Select>
             </Field>
-          </div>
-          <div className="w-40">
             <Field id="rct-from" label="From date">
               <Input
                 id="rct-from"
@@ -152,8 +161,6 @@ function ReceiptsListBody({ companyId }: { companyId: string }) {
                 defaultValue={filters.from ?? ""}
               />
             </Field>
-          </div>
-          <div className="w-40">
             <Field id="rct-to" label="Through date">
               <Input
                 id="rct-to"
@@ -163,68 +170,67 @@ function ReceiptsListBody({ companyId }: { companyId: string }) {
               />
             </Field>
           </div>
-          <div className="min-w-44 flex-1">
-            <Field id="rct-search" label="Search">
-              <Input
-                id="rct-search"
-                name="q"
-                placeholder="Receipt number or reference"
-                defaultValue={filters.q ?? ""}
-              />
-            </Field>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" variant="outline">
+              Apply filters
+            </Button>
+            <Button type="reset" variant="ghost">
+              Clear
+            </Button>
           </div>
-          <Button type="submit" variant="outline">
-            Apply filters
-          </Button>
         </form>
       </Panel>
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
-      ) : query.data.items.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No receipts match these filters.
-          </p>
-        </Panel>
       ) : (
-        <div className="space-y-4">
-          <Table
-            columns={[
-              "Receipt",
-              "Customer",
-              "Date",
-              "Method",
-              { label: "Received", align: "right" },
-              { label: "Unapplied", align: "right" },
-              "Status",
-            ]}
-          >
-            {query.data.items.map((r: Receipt) => (
-              <tr key={r.id}>
-                <td>
-                  <Link href={receiptPath(r.id)} className={accountingLink}>
-                    {r.receipt_number ?? "Draft receipt"}
-                  </Link>
-                </td>
-                <td>{customerMap.get(r.customer_id) ?? r.customer_id}</td>
-                <td className="whitespace-nowrap">
-                  {formatDate(r.receipt_date)}
-                </td>
-                <td className="capitalize">
-                  {r.payment_method.replace("_", " ")}
-                </td>
-                <td className="text-right tabular-nums">{r.amount_received}</td>
-                <td className="text-right tabular-nums">
-                  {r.unapplied_amount}
-                </td>
-                <td>
-                  <AccountingBadge status={r.status} />
-                </td>
-              </tr>
-            ))}
-          </Table>
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          {query.data.items.length === 0 ? (
+            <p className="p-8 text-center text-sm text-muted-foreground">
+              No receipts match these filters.
+            </p>
+          ) : (
+            <Table
+              columns={[
+                "Receipt",
+                "Customer",
+                "Date",
+                "Method",
+                { label: "Received", align: "right" },
+                { label: "Unapplied", align: "right" },
+                "Status",
+              ]}
+            >
+              {query.data.items.map((r: Receipt) => (
+                <tr key={r.id} className="hover:bg-muted/40">
+                  <td className="whitespace-nowrap">
+                    <Link href={receiptPath(r.id)} className={accountingLink}>
+                      {r.receipt_number ?? "Draft receipt"}
+                    </Link>
+                  </td>
+                  <td className="min-w-36 wrap-break-word">
+                    {customerMap.get(r.customer_id) ?? r.customer_id}
+                  </td>
+                  <td className="whitespace-nowrap">
+                    {formatDate(r.receipt_date)}
+                  </td>
+                  <td className="capitalize">
+                    {r.payment_method.replace("_", " ")}
+                  </td>
+                  <td className="text-right tabular-nums">
+                    {r.amount_received}
+                  </td>
+                  <td className="text-right tabular-nums">
+                    {r.unapplied_amount}
+                  </td>
+                  <td>
+                    <AccountingBadge status={r.status} />
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
           <Pagination
             page={page}
             size={query.data.page_size}
@@ -233,7 +239,7 @@ function ReceiptsListBody({ companyId }: { companyId: string }) {
           />
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -863,10 +869,71 @@ function ReceiptDetailBody({
   );
 
   return (
-    <div className="space-y-6">
-      <PageHeading
-        title={rct.receipt_number ?? "Draft receipt"}
-        aside={
+    <>
+      <Link
+        href={routes.receipts}
+        className={`${accountingLink} mb-3 inline-flex items-center gap-2 text-sm`}
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        Back to receipts
+      </Link>
+      <div className="space-y-6">
+        <Panel className="space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {rct.receipt_number ?? "Draft receipt"}
+                </h1>
+                <AccountingBadge status={rct.status} />
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Customer receipt summary, ledger link, and invoice allocations.
+              </p>
+            </div>
+          </div>
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt className="text-xs text-muted-foreground">Receipt date</dt>
+              <dd className="mt-1 font-semibold">
+                {formatDate(rct.receipt_date)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Payment method</dt>
+              <dd className="mt-1 font-semibold capitalize">
+                {rct.payment_method.replace("_", " ")}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Reference</dt>
+              <dd className="mt-1">{rct.reference || text.none}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Customer</dt>
+              <dd className="mt-1">
+                <Link
+                  href={customerPath(rct.customer_id)}
+                  className={accountingLink}
+                >
+                  Customer profile
+                </Link>
+              </dd>
+            </div>
+            {rct.journal_entry_id && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Journal entry</dt>
+                <dd className="mt-1">
+                  <Link
+                    href={journalEntryPath(rct.journal_entry_id)}
+                    className={accountingLink}
+                  >
+                    Journal entry
+                  </Link>
+                </dd>
+              </div>
+            )}
+          </dl>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -909,145 +976,137 @@ function ReceiptDetailBody({
               </Button>
             )}
           </div>
-        }
-      />
-      <ErrorNotice
-        error={
-          action.error ??
-          applyAlloc.error ??
-          reverseAlloc.error ??
-          download.error
-        }
-      />
-      <Panel>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <AccountingBadge status={rct.status} />
-          <span>Date: {formatDate(rct.receipt_date)}</span>
-          <Link href={customerPath(rct.customer_id)} className={accountingLink}>
-            Customer profile
-          </Link>
-          {rct.journal_entry_id && (
-            <Link
-              href={journalEntryPath(rct.journal_entry_id)}
-              className={accountingLink}
-            >
-              Journal entry
-            </Link>
+          {rct.void_reason && (
+            <p className="text-sm text-muted-foreground">
+              Voided for this reason: {rct.void_reason}
+            </p>
           )}
-        </div>
-      </Panel>
-      <Totals
-        label="Receipt totals"
-        values={[
-          { label: "Amount received", amount: rct.amount_received },
-          { label: "Withholding tax", amount: rct.withholding_amount },
-          { label: "Total settled", amount: rct.total_settled },
-          { label: "Allocated", amount: rct.amount_allocated },
-          { label: "Unapplied", amount: rct.unapplied_amount },
-        ]}
-      />
-      <Panel>
-        <h2 className="mb-3 text-base font-semibold">Allocations</h2>
-        {(rct.allocations ?? []).length === 0 ? (
-          <p className="text-sm text-muted-foreground">No allocations yet.</p>
-        ) : (
-          <Table
-            columns={[
-              "Invoice",
-              "Applied on",
-              { label: "Amount", align: "right" },
-              "Status",
-              "Actions",
+          <ErrorNotice
+            error={
+              action.error ??
+              applyAlloc.error ??
+              reverseAlloc.error ??
+              download.error
+            }
+          />
+          <Totals
+            label="Receipt totals"
+            values={[
+              { label: "Amount received", amount: rct.amount_received },
+              { label: "Withholding tax", amount: rct.withholding_amount },
+              { label: "Total settled", amount: rct.total_settled },
+              { label: "Allocated", amount: rct.amount_allocated },
+              { label: "Unapplied", amount: rct.unapplied_amount },
             ]}
-          >
-            {(rct.allocations ?? []).map((a) => (
-              <tr key={a.id}>
-                <td>
-                  <Link
-                    href={salesInvoicePath(a.invoice_id)}
-                    className={accountingLink}
-                  >
-                    {a.invoice_id.slice(0, 8)}
-                  </Link>
-                </td>
-                <td>{a.applied_on ? formatDate(a.applied_on) : text.none}</td>
-                <td className="text-right tabular-nums">{a.amount}</td>
-                <td>
-                  <AccountingBadge
-                    status={
-                      a.status === "active"
-                        ? "posted"
-                        : a.status === "reversed"
-                          ? "void"
-                          : "draft"
-                    }
-                  />
-                </td>
-                <td>
-                  {a.status === "active" && rct.status === "posted" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={reverseAlloc.isPending}
-                      onClick={() => reverseAlloc.mutate(a.id)}
-                    >
-                      Reverse
-                    </Button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </Table>
-        )}
-      </Panel>
-
-      {rct.status === "posted" &&
-        decimalCents(rct.unapplied_amount) > BigInt(0) &&
-        openInvoices.length > 0 && (
-          <Panel>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">
-                Apply unapplied amount
-              </h2>
-              <Button
-                size="sm"
-                onClick={() => applyAlloc.mutate()}
-                disabled={applyAlloc.isPending}
-              >
-                Apply allocations
-              </Button>
-            </div>
+          />
+        </Panel>
+        <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          <h2 className="px-4 py-4 text-lg font-semibold">Allocations</h2>
+          {(rct.allocations ?? []).length === 0 ? (
+            <p className="border-t border-border p-8 text-center text-sm text-muted-foreground">
+              No allocations yet.
+            </p>
+          ) : (
             <Table
               columns={[
                 "Invoice",
-                "Due date",
-                { label: "Balance due", align: "right" },
-                { label: "Allocate", align: "right" },
+                "Applied on",
+                { label: "Amount", align: "right" },
+                "Status",
+                "Actions",
               ]}
             >
-              {openInvoices.map((inv) => (
-                <tr key={inv.id}>
-                  <td>{inv.invoice_number ?? inv.id}</td>
-                  <td>{formatDate(inv.due_date)}</td>
-                  <td className="text-right tabular-nums">{inv.balance_due}</td>
-                  <td className="w-40 text-right">
-                    <Input
-                      className="text-right tabular-nums"
-                      value={allocMap[inv.id] ?? ""}
-                      onChange={(e) =>
-                        setAllocMap((prev) => ({
-                          ...prev,
-                          [inv.id]: e.target.value,
-                        }))
+              {(rct.allocations ?? []).map((a) => (
+                <tr key={a.id} className="hover:bg-muted/40">
+                  <td>
+                    <Link
+                      href={salesInvoicePath(a.invoice_id)}
+                      className={accountingLink}
+                    >
+                      {a.invoice_id.slice(0, 8)}
+                    </Link>
+                  </td>
+                  <td>{a.applied_on ? formatDate(a.applied_on) : text.none}</td>
+                  <td className="text-right tabular-nums">{a.amount}</td>
+                  <td>
+                    <AccountingBadge
+                      status={
+                        a.status === "active"
+                          ? "posted"
+                          : a.status === "reversed"
+                            ? "void"
+                            : "draft"
                       }
-                      placeholder="0.00"
                     />
+                  </td>
+                  <td>
+                    {a.status === "active" && rct.status === "posted" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={reverseAlloc.isPending}
+                        onClick={() => reverseAlloc.mutate(a.id)}
+                      >
+                        Reverse
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
             </Table>
-          </Panel>
-        )}
+          )}
+        </section>
+
+        {rct.status === "posted" &&
+          decimalCents(rct.unapplied_amount) > BigInt(0) &&
+          openInvoices.length > 0 && (
+            <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4">
+                <h2 className="text-lg font-semibold">
+                  Apply unapplied amount
+                </h2>
+                <Button
+                  size="sm"
+                  onClick={() => applyAlloc.mutate()}
+                  disabled={applyAlloc.isPending}
+                >
+                  Apply allocations
+                </Button>
+              </div>
+              <Table
+                columns={[
+                  "Invoice",
+                  "Due date",
+                  { label: "Balance due", align: "right" },
+                  { label: "Allocate", align: "right" },
+                ]}
+              >
+                {openInvoices.map((inv) => (
+                  <tr key={inv.id} className="hover:bg-muted/40">
+                    <td>{inv.invoice_number ?? inv.id}</td>
+                    <td>{formatDate(inv.due_date)}</td>
+                    <td className="text-right tabular-nums">
+                      {inv.balance_due}
+                    </td>
+                    <td className="w-40 text-right">
+                      <Input
+                        className="text-right tabular-nums"
+                        value={allocMap[inv.id] ?? ""}
+                        onChange={(e) =>
+                          setAllocMap((prev) => ({
+                            ...prev,
+                            [inv.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="0.00"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            </section>
+          )}
+      </div>
 
       {voidOpen && (
         <Modal
@@ -1099,6 +1158,6 @@ function ReceiptDetailBody({
           </form>
         </Modal>
       )}
-    </div>
+    </>
   );
 }

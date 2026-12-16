@@ -474,9 +474,9 @@ export function Workspace({ children }: { children: ReactNode }) {
                 <section
                   key={entry.label}
                   aria-label={entry.label}
-                  className="pt-3 first:pt-0"
+                  className="pt-4 first:pt-0"
                 >
-                  <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <p className="px-3 pb-1.5 text-[11px] font-bold uppercase tracking-wider text-primary">
                     {entry.label}
                   </p>
                   {entry.items.map(navLink)}

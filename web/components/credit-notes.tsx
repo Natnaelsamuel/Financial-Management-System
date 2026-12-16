@@ -75,7 +75,7 @@ function CreditNotesListBody({ companyId }: { companyId: string }) {
   );
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeading
         title="Credit notes"
         description="Issue customer credits, apply them to open invoices, or leave them unapplied."
@@ -88,9 +88,9 @@ function CreditNotesListBody({ companyId }: { companyId: string }) {
           </Button>
         }
       />
-      <Panel>
+      <Panel className="mb-5">
         <form
-          className="flex flex-wrap items-end gap-3"
+          className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             const fd = new FormData(e.currentTarget);
@@ -103,22 +103,33 @@ function CreditNotesListBody({ companyId }: { companyId: string }) {
               q: String(fd.get("q") ?? "").trim(),
             });
           }}
+          onReset={() => {
+            setPage(1);
+            setFilters({});
+          }}
         >
-          <div className="w-36">
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <Field id="cn-q" label="Search">
+              <Input
+                id="cn-q"
+                name="q"
+                type="search"
+                placeholder="Number, reason, or reference"
+                defaultValue={filters.q ?? ""}
+              />
+            </Field>
             <Field id="cn-status" label="Status">
               <Select
                 id="cn-status"
                 name="status"
                 defaultValue={filters.status ?? ""}
               >
-                <option value="">All</option>
+                <option value="">All statuses</option>
                 <option value="draft">Draft</option>
                 <option value="posted">Posted</option>
                 <option value="void">Void</option>
               </Select>
             </Field>
-          </div>
-          <div className="w-48">
             <Field id="cn-cust" label="Customer">
               <Select
                 id="cn-cust"
@@ -133,8 +144,6 @@ function CreditNotesListBody({ companyId }: { companyId: string }) {
                 ))}
               </Select>
             </Field>
-          </div>
-          <div className="w-40">
             <Field id="cn-from" label="From date">
               <Input
                 id="cn-from"
@@ -143,8 +152,6 @@ function CreditNotesListBody({ companyId }: { companyId: string }) {
                 defaultValue={filters.from ?? ""}
               />
             </Field>
-          </div>
-          <div className="w-40">
             <Field id="cn-to" label="Through date">
               <Input
                 id="cn-to"
@@ -154,66 +161,66 @@ function CreditNotesListBody({ companyId }: { companyId: string }) {
               />
             </Field>
           </div>
-          <div className="min-w-44 flex-1">
-            <Field id="cn-q" label="Search">
-              <Input
-                id="cn-q"
-                name="q"
-                placeholder="Number, reason, or reference"
-                defaultValue={filters.q ?? ""}
-              />
-            </Field>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="submit" variant="outline">
+              Apply filters
+            </Button>
+            <Button type="reset" variant="ghost">
+              Clear
+            </Button>
           </div>
-          <Button type="submit" variant="outline">
-            Apply filters
-          </Button>
         </form>
       </Panel>
       {query.isPending ? (
         <Loading />
       ) : query.isError ? (
         <ErrorState error={query.error} retry={() => void query.refetch()} />
-      ) : query.data.items.length === 0 ? (
-        <Panel>
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No credit notes match these filters.
-          </p>
-        </Panel>
       ) : (
-        <div className="space-y-4">
-          <Table
-            columns={[
-              "Credit note",
-              "Customer",
-              "Date",
-              "Reason",
-              { label: "Total", align: "right" },
-              { label: "Unapplied", align: "right" },
-              "Status",
-            ]}
-          >
-            {query.data.items.map((cn: CreditNote) => (
-              <tr key={cn.id}>
-                <td>
-                  <Link href={creditNotePath(cn.id)} className={accountingLink}>
-                    {cn.credit_note_number ?? "Draft credit note"}
-                  </Link>
-                </td>
-                <td>{customerMap.get(cn.customer_id) ?? cn.customer_id}</td>
-                <td className="whitespace-nowrap">
-                  {formatDate(cn.credit_note_date)}
-                </td>
-                <td>{cn.reason || text.none}</td>
-                <td className="text-right tabular-nums">{cn.total}</td>
-                <td className="text-right tabular-nums">
-                  {cn.unapplied_amount}
-                </td>
-                <td>
-                  <AccountingBadge status={cn.status} />
-                </td>
-              </tr>
-            ))}
-          </Table>
+        <div className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          {query.data.items.length === 0 ? (
+            <p className="p-8 text-center text-sm text-muted-foreground">
+              No credit notes match these filters.
+            </p>
+          ) : (
+            <Table
+              columns={[
+                "Credit note",
+                "Customer",
+                "Date",
+                "Reason",
+                { label: "Total", align: "right" },
+                { label: "Unapplied", align: "right" },
+                "Status",
+              ]}
+            >
+              {query.data.items.map((cn: CreditNote) => (
+                <tr key={cn.id} className="hover:bg-muted/40">
+                  <td className="whitespace-nowrap">
+                    <Link
+                      href={creditNotePath(cn.id)}
+                      className={accountingLink}
+                    >
+                      {cn.credit_note_number ?? "Draft credit note"}
+                    </Link>
+                  </td>
+                  <td className="min-w-36 wrap-break-word">
+                    {customerMap.get(cn.customer_id) ?? cn.customer_id}
+                  </td>
+                  <td className="whitespace-nowrap">
+                    {formatDate(cn.credit_note_date)}
+                  </td>
+                  <td>{cn.reason || text.none}</td>
+                  <td className="text-right tabular-nums">{cn.total}</td>
+                  <td className="text-right tabular-nums">
+                    {cn.unapplied_amount}
+                  </td>
+                  <td>
+                    <AccountingBadge status={cn.status} />
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          )}
           <Pagination
             page={page}
             size={query.data.page_size}
@@ -222,7 +229,7 @@ function CreditNotesListBody({ companyId }: { companyId: string }) {
           />
         </div>
       )}
-    </div>
+    </>
   );
 }
 
@@ -873,10 +880,71 @@ function CreditNoteDetailBody({
   );
 
   return (
-    <div className="space-y-6">
-      <PageHeading
-        title={cn.credit_note_number ?? "Draft credit note"}
-        aside={
+    <>
+      <Link
+        href={routes.creditNotes}
+        className={`${accountingLink} mb-3 inline-flex items-center gap-2 text-sm`}
+      >
+        <ArrowLeft aria-hidden="true" className="size-4" />
+        Back to credit notes
+      </Link>
+      <div className="space-y-6">
+        <Panel className="space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-2xl font-bold tracking-tight">
+                  {cn.credit_note_number ?? "Draft credit note"}
+                </h1>
+                <AccountingBadge status={cn.status} />
+              </div>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Credit note details, ledger link, and invoice allocations.
+              </p>
+            </div>
+          </div>
+          <dl className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <dt className="text-xs text-muted-foreground">
+                Credit note date
+              </dt>
+              <dd className="mt-1 font-semibold">
+                {formatDate(cn.credit_note_date)}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Reason</dt>
+              <dd className="mt-1 font-semibold">{cn.reason || text.none}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Reference</dt>
+              <dd className="mt-1">{cn.reference || text.none}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Customer</dt>
+              <dd className="mt-1">
+                <Link
+                  href={customerPath(cn.customer_id)}
+                  className={accountingLink}
+                >
+                  Customer profile
+                </Link>
+              </dd>
+            </div>
+            {cn.journal_entry_id && (
+              <div>
+                <dt className="text-xs text-muted-foreground">Journal entry</dt>
+                <dd className="mt-1">
+                  <Link
+                    href={journalEntryPath(cn.journal_entry_id)}
+                    className={accountingLink}
+                  >
+                    Journal entry
+                  </Link>
+                </dd>
+              </div>
+            )}
+          </dl>
           <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
@@ -919,168 +987,159 @@ function CreditNoteDetailBody({
               </Button>
             )}
           </div>
-        }
-      />
-      <ErrorNotice
-        error={
-          action.error ??
-          applyAlloc.error ??
-          reverseAlloc.error ??
-          download.error
-        }
-      />
-      <Panel>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <AccountingBadge status={cn.status} />
-          <span>Date: {formatDate(cn.credit_note_date)}</span>
-          <span>Reason: {cn.reason}</span>
-          <Link href={customerPath(cn.customer_id)} className={accountingLink}>
-            Customer profile
-          </Link>
-          {cn.journal_entry_id && (
-            <Link
-              href={journalEntryPath(cn.journal_entry_id)}
-              className={accountingLink}
-            >
-              Journal entry
-            </Link>
+          {cn.void_reason && (
+            <p className="text-sm text-muted-foreground">
+              Voided for this reason: {cn.void_reason}
+            </p>
           )}
-        </div>
-      </Panel>
-      <Totals
-        label="Credit note totals"
-        values={[
-          { label: "Subtotal", amount: cn.subtotal },
-          { label: "VAT", amount: cn.vat_total },
-          { label: "Total", amount: cn.total },
-          { label: "Allocated", amount: cn.amount_allocated },
-          { label: "Unapplied", amount: cn.unapplied_amount },
-        ]}
-      />
-      <Panel>
-        <h2 className="mb-3 text-base font-semibold">Lines</h2>
-        <Table
-          columns={[
-            "Description",
-            { label: "Qty", align: "right" },
-            { label: "Unit price", align: "right" },
-            { label: "VAT", align: "right" },
-            { label: "Total", align: "right" },
-          ]}
-        >
-          {cn.lines.map((l) => (
-            <tr key={l.id}>
-              <td>{l.description}</td>
-              <td className="text-right tabular-nums">{l.quantity}</td>
-              <td className="text-right tabular-nums">{l.unit_price}</td>
-              <td className="text-right tabular-nums">{l.vat_amount}</td>
-              <td className="text-right tabular-nums">{l.line_total}</td>
-            </tr>
-          ))}
-        </Table>
-      </Panel>
-      <Panel>
-        <h2 className="mb-3 text-base font-semibold">Allocations</h2>
-        {(cn.allocations ?? []).length === 0 ? (
-          <p className="text-sm text-muted-foreground">No allocations yet.</p>
-        ) : (
+          <ErrorNotice
+            error={
+              action.error ??
+              applyAlloc.error ??
+              reverseAlloc.error ??
+              download.error
+            }
+          />
+          <Totals
+            label="Credit note totals"
+            values={[
+              { label: "Subtotal", amount: cn.subtotal },
+              { label: "VAT", amount: cn.vat_total },
+              { label: "Total", amount: cn.total },
+              { label: "Allocated", amount: cn.amount_allocated },
+              { label: "Unapplied", amount: cn.unapplied_amount },
+            ]}
+          />
+        </Panel>
+        <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          <h2 className="px-4 py-4 text-lg font-semibold">Lines</h2>
           <Table
             columns={[
-              "Invoice",
-              "Applied on",
-              { label: "Amount", align: "right" },
-              "Status",
-              "Actions",
+              "Description",
+              { label: "Qty", align: "right" },
+              { label: "Unit price", align: "right" },
+              { label: "VAT", align: "right" },
+              { label: "Total", align: "right" },
             ]}
           >
-            {(cn.allocations ?? []).map((a) => (
-              <tr key={a.id}>
-                <td>
-                  <Link
-                    href={salesInvoicePath(a.invoice_id)}
-                    className={accountingLink}
-                  >
-                    {a.invoice_id.slice(0, 8)}
-                  </Link>
-                </td>
-                <td>{a.applied_on ? formatDate(a.applied_on) : text.none}</td>
-                <td className="text-right tabular-nums">{a.amount}</td>
-                <td>
-                  <AccountingBadge
-                    status={
-                      a.status === "active"
-                        ? "posted"
-                        : a.status === "reversed"
-                          ? "void"
-                          : "draft"
-                    }
-                  />
-                </td>
-                <td>
-                  {a.status === "active" && cn.status === "posted" && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={reverseAlloc.isPending}
-                      onClick={() => reverseAlloc.mutate(a.id)}
-                    >
-                      Reverse
-                    </Button>
-                  )}
-                </td>
+            {cn.lines.map((l) => (
+              <tr key={l.id} className="hover:bg-muted/40">
+                <td>{l.description}</td>
+                <td className="text-right tabular-nums">{l.quantity}</td>
+                <td className="text-right tabular-nums">{l.unit_price}</td>
+                <td className="text-right tabular-nums">{l.vat_amount}</td>
+                <td className="text-right tabular-nums">{l.line_total}</td>
               </tr>
             ))}
           </Table>
-        )}
-      </Panel>
-
-      {cn.status === "posted" &&
-        decimalCents(cn.unapplied_amount) > BigInt(0) &&
-        openInvoices.length > 0 && (
-          <Panel>
-            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-base font-semibold">
-                Apply unapplied credit
-              </h2>
-              <Button
-                size="sm"
-                onClick={() => applyAlloc.mutate()}
-                disabled={applyAlloc.isPending}
-              >
-                Apply allocations
-              </Button>
-            </div>
+        </section>
+        <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+          <h2 className="px-4 py-4 text-lg font-semibold">Allocations</h2>
+          {(cn.allocations ?? []).length === 0 ? (
+            <p className="border-t border-border p-8 text-center text-sm text-muted-foreground">
+              No allocations yet.
+            </p>
+          ) : (
             <Table
               columns={[
                 "Invoice",
-                "Due date",
-                { label: "Balance due", align: "right" },
-                { label: "Allocate", align: "right" },
+                "Applied on",
+                { label: "Amount", align: "right" },
+                "Status",
+                "Actions",
               ]}
             >
-              {openInvoices.map((inv) => (
-                <tr key={inv.id}>
-                  <td>{inv.invoice_number ?? inv.id}</td>
-                  <td>{formatDate(inv.due_date)}</td>
-                  <td className="text-right tabular-nums">{inv.balance_due}</td>
-                  <td className="w-40 text-right">
-                    <Input
-                      className="text-right tabular-nums"
-                      value={allocMap[inv.id] ?? ""}
-                      onChange={(e) =>
-                        setAllocMap((prev) => ({
-                          ...prev,
-                          [inv.id]: e.target.value,
-                        }))
+              {(cn.allocations ?? []).map((a) => (
+                <tr key={a.id} className="hover:bg-muted/40">
+                  <td>
+                    <Link
+                      href={salesInvoicePath(a.invoice_id)}
+                      className={accountingLink}
+                    >
+                      {a.invoice_id.slice(0, 8)}
+                    </Link>
+                  </td>
+                  <td>{a.applied_on ? formatDate(a.applied_on) : text.none}</td>
+                  <td className="text-right tabular-nums">{a.amount}</td>
+                  <td>
+                    <AccountingBadge
+                      status={
+                        a.status === "active"
+                          ? "posted"
+                          : a.status === "reversed"
+                            ? "void"
+                            : "draft"
                       }
-                      placeholder="0.00"
                     />
+                  </td>
+                  <td>
+                    {a.status === "active" && cn.status === "posted" && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={reverseAlloc.isPending}
+                        onClick={() => reverseAlloc.mutate(a.id)}
+                      >
+                        Reverse
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
             </Table>
-          </Panel>
-        )}
+          )}
+        </section>
+
+        {cn.status === "posted" &&
+          decimalCents(cn.unapplied_amount) > BigInt(0) &&
+          openInvoices.length > 0 && (
+            <section className="overflow-hidden rounded-xl border border-border bg-card shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-4">
+                <h2 className="text-lg font-semibold">
+                  Apply unapplied credit
+                </h2>
+                <Button
+                  size="sm"
+                  onClick={() => applyAlloc.mutate()}
+                  disabled={applyAlloc.isPending}
+                >
+                  Apply allocations
+                </Button>
+              </div>
+              <Table
+                columns={[
+                  "Invoice",
+                  "Due date",
+                  { label: "Balance due", align: "right" },
+                  { label: "Allocate", align: "right" },
+                ]}
+              >
+                {openInvoices.map((inv) => (
+                  <tr key={inv.id} className="hover:bg-muted/40">
+                    <td>{inv.invoice_number ?? inv.id}</td>
+                    <td>{formatDate(inv.due_date)}</td>
+                    <td className="text-right tabular-nums">
+                      {inv.balance_due}
+                    </td>
+                    <td className="w-40 text-right">
+                      <Input
+                        className="text-right tabular-nums"
+                        value={allocMap[inv.id] ?? ""}
+                        onChange={(e) =>
+                          setAllocMap((prev) => ({
+                            ...prev,
+                            [inv.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="0.00"
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </Table>
+            </section>
+          )}
+      </div>
 
       {voidOpen && (
         <Modal
@@ -1132,6 +1191,6 @@ function CreditNoteDetailBody({
           </form>
         </Modal>
       )}
-    </div>
+    </>
   );
 }
