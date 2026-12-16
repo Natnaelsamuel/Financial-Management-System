@@ -618,6 +618,84 @@ export const api = {
     );
     return drafts.filter((entry) => !entry.batch_id);
   },
+  async unassignedBatchDrafts(signal?: AbortSignal) {
+    const [entries, invoices, receipts, creditNotes, openBatches] =
+      await Promise.all([
+        allPaginated<JournalEntry>("/journal-entries", signal, {
+          status: "draft",
+        }),
+        allPaginated<SalesInvoice>("/sales-invoices", signal, {
+          status: "draft",
+        }),
+        allPaginated<Receipt>("/receipts", signal, { status: "draft" }),
+        allPaginated<CreditNote>("/credit-notes", signal, { status: "draft" }),
+        allPaginated<JournalBatch>("/journal-batches", signal, {
+          status: "open",
+        }),
+      ]);
+
+    const assignedIds = new Set<string>();
+    if (
+      openBatches.length > 0 &&
+      (invoices.length > 0 || receipts.length > 0 || creditNotes.length > 0)
+    ) {
+      const details = await Promise.all(
+        openBatches.map((batch) => api.journalBatch(batch.id, signal)),
+      );
+      for (const detail of details) {
+        for (const item of detail.items ?? []) {
+          assignedIds.add(item.item_id);
+        }
+      }
+    }
+
+    return [
+      ...entries
+        .filter((entry) => !entry.batch_id)
+        .map((entry) => ({
+          key: `journal_entry:${entry.id}`,
+          item_type: "journal_entry" as const,
+          id: entry.id,
+          kind: "Journal entry",
+          summary: entry.description || "Draft",
+          date: entry.entry_date,
+          amount: entry.total_debit,
+        })),
+      ...invoices
+        .filter((inv) => !assignedIds.has(inv.id))
+        .map((inv) => ({
+          key: `sales_invoice:${inv.id}`,
+          item_type: "sales_invoice" as const,
+          id: inv.id,
+          kind: "Sales invoice",
+          summary: inv.reference || "Draft",
+          date: inv.invoice_date,
+          amount: inv.total,
+        })),
+      ...receipts
+        .filter((r) => !assignedIds.has(r.id))
+        .map((r) => ({
+          key: `receipt:${r.id}`,
+          item_type: "receipt" as const,
+          id: r.id,
+          kind: "Receipt",
+          summary: r.reference || "Draft",
+          date: r.receipt_date,
+          amount: r.amount_received,
+        })),
+      ...creditNotes
+        .filter((cn) => !assignedIds.has(cn.id))
+        .map((cn) => ({
+          key: `credit_note:${cn.id}`,
+          item_type: "credit_note" as const,
+          id: cn.id,
+          kind: "Credit note",
+          summary: cn.reason || "Draft",
+          date: cn.credit_note_date,
+          amount: cn.total,
+        })),
+    ];
+  },
   addJournalBatchEntry: (id: string, entryId: string) =>
     authenticated<void>(`/journal-batches/${id}/entries`, {
       method: "POST",
@@ -774,10 +852,10 @@ export const api = {
       method: "POST",
       body,
     }),
-  allocateReceipt: (id: string, allocations: ProposedAllocation[]) =>
+  allocateReceipt: (id: string, allocation: ProposedAllocation) =>
     authenticated<ReceiptDetail>(
       `/receipts/${encodeURIComponent(id)}/allocations`,
-      { method: "POST", body: { allocations } },
+      { method: "POST", body: allocation },
     ),
   reverseAllocation: (id: string) =>
     authenticated<Allocation>(`/allocations/${encodeURIComponent(id)}`, {
@@ -822,10 +900,10 @@ export const api = {
       `/credit-notes/${encodeURIComponent(id)}/void`,
       { method: "POST", body },
     ),
-  allocateCreditNote: (id: string, allocations: ProposedAllocation[]) =>
+  allocateCreditNote: (id: string, allocation: ProposedAllocation) =>
     authenticated<CreditNoteDetail>(
       `/credit-notes/${encodeURIComponent(id)}/allocations`,
-      { method: "POST", body: { allocations } },
+      { method: "POST", body: allocation },
     ),
   creditNotePDF: (id: string) =>
     authenticated(

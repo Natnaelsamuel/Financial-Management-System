@@ -6,15 +6,15 @@ Run the cases in order on a fresh local company. The walkthrough exercises the t
 
 1. Start the stack with `make up` (Windows: `docker compose --project-directory . -f deploy/docker-compose.yml up --build --wait --wait-timeout 120`). In the web app, create a founder account, verify the email in Mailpit, and sign in. Register **Phase 3 Books A** and approve it as **Trial** as the platform account. Complete **Company setup** with **Service business** applied to the chart, **Accrual**, and **ETB**.
 
-2. In **Chart of accounts**, add these postable accounts (keep them active): `1030 Cash on hand` (asset, subtype `cash`), `1300 Withholding receivable` (asset, subtype `withholding_tax`), `2200 Output VAT` (liability, subtype `vat_output`), `3100 Opening equity` (equity), `4000 Consulting revenue` (revenue), and `4100 Training revenue` (revenue). Keep the template's `1200 Accounts receivable` (asset, subtype `accounts_receivable`) available.
+2. In **Chart of accounts**, add these postable accounts (keep them active): `1030 Cash on hand` (asset, subtype `cash`), `1300 Withholding receivable` (asset, subtype `withholding_tax`), `2200 Output VAT` (liability, subtype `vat_output`), `3200 Opening equity` (equity), `4020 Consulting revenue` (revenue), and `4100 Training revenue` (revenue). Keep the template's `1200 Accounts receivable` (asset, subtype `accounts_receivable`) available.
 
 3. As Admin, open **Fiscal years → New fiscal year** and create **FY 2032 A** from `2032-01-01` to `2032-03-31` with **Gregorian months**. All three periods start **Open**.
 
-4. Invite a second account with the **Finance** role from **Team**, accept the token from Mailpit in a separate browser profile, and sign in as Finance selecting Books A. Keep the Admin and Finance profiles in separate browser profiles for the role checks.
+4. Invite a second account with the **Finance** role from **Employees**, accept the token from Mailpit in a separate browser profile, and sign in as Finance selecting Books A. Keep the Admin and Finance profiles in separate browser profiles for the role checks.
 
 ## 1. Tax rates and account mappings (Admin settings)
 
-1. As Admin, confirm the sidebar groups pages into sections: **Overview**, **Books** (Chart of accounts, Fiscal years, Journal entries, Journal batches), **Customers & sales** (Customers, Sales invoices, Receipts, Credit notes), **Reports** (Trial balance, Receivables aging, Receivables reconciliation, Audit log), and an **Administration** section (Opening balances, Customer opening balances, Tax rates, Account mappings, Team, Company setup, Company settings). As Finance, the **Administration** section is absent, and visiting `http://localhost:3000/settings/tax-rates`, `/settings/account-mappings`, or `/customers/opening-balances` directly returns you to **Overview**.
+1. As Admin, confirm the sidebar groups pages into sections: **Overview**, **Books** (Chart of accounts, Fiscal years, Journal entries, Journal batches), **Customers & sales** (Customers, Sales invoices, Receipts, Credit notes), **Reports** (Trial balance, Receivables aging, Receivables reconciliation, Audit log), and an **Administration** section (Opening balances, Customer opening balances, Tax rates, Account mappings, Employees, Company setup, Company settings). As Finance, the **Administration** section is absent, and visiting `http://localhost:3000/settings/tax-rates`, `/settings/account-mappings`, or `/customers/opening-balances` directly returns you to **Overview**.
 
 2. Open **Tax rates** on a fresh company. The table is empty with the empty-state copy. Click **Add default rates**. Rows **VAT 15%** (`15%`, VAT, Sales, no account) and **Zero-rated 0%** (`0%`) appear. Clicking **Add default rates** again is idempotent: still exactly two rows.
 
@@ -24,7 +24,7 @@ Run the cases in order on a fresh local company. The walkthrough exercises the t
 
 5. Open **Account mappings**. Two regions render: **Accounts receivable** and **Withholding receivable**, each with its one-line posting explanation. On a fresh chart the accounts-receivable region says it is not configured and preselects the suggested `1200` account from its subtype. Choose `1200 · Accounts receivable` and click **Save mapping**; the region now reads `Mapped to 1200 · Accounts receivable`. Repeat for **Withholding receivable** with any active asset account you create for it.
 
-6. Try mapping a revenue account (`4000`) for accounts receivable: the save fails with the account field error, since only active postable asset accounts are accepted. As Finance, none of these pages are reachable (see case 1).
+6. Try mapping a revenue account (`4020`) for accounts receivable: the save fails with the account field error, since only active postable asset accounts are accepted. As Finance, none of these pages are reachable (see case 1).
 
 ## 2. Customers
 
@@ -42,13 +42,13 @@ Run the cases in order on a fresh local company. The walkthrough exercises the t
 
 1. Confirm **Company settings** still shows **Real-time posting**, then open **Sales invoices → New invoice**. With no customer chosen, saving shows "Select a customer." The customer picker lists only active customers (deactivated ones are absent).
 
-2. Choose **C-000001 · Selam Trading**, invoice date `2032-01-10`, reference `SO-77`. Enter line 1: description `Consulting services`, quantity `2`, unit price `100`, revenue account `4000 · Consulting revenue`, tax rate **VAT 15%**. The live **Invoice totals** show Subtotal `200.00`, VAT `30.00`, Total `230.00`. Press Tab in the last description to append a line; enter quantity `1`, unit price `1.0005`, account `4100 · Training revenue`, no tax. Totals update to Subtotal `201.00`, VAT `30.00`, Total `231.00` (half-up per line: `1.0005 → 1.00`).
+2. Choose **C-000001 · Selam Trading**, invoice date `2032-01-10`, reference `SO-77`. Enter line 1: description `Consulting services`, quantity `2`, unit price `100`, revenue account `4020 · Consulting revenue`, tax rate **VAT 15%**. The live **Invoice totals** show Subtotal `200.00`, VAT `30.00`, Total `230.00`. Press Tab in the last description to append a line; enter quantity `1`, unit price `1.0005`, account `4100 · Training revenue`, no tax. Totals update to Subtotal `201.00`, VAT `30.00`, Total `231.00` (half-up per line: `1.0005 → 1.00`).
 
 3. Validation checks before saving: a blank quantity shows "Enter a quantity above zero."; unit price `1.5.5` shows the four-decimal hint; choosing the `1200` AR account is impossible because the revenue picker lists revenue accounts only. Remove line 2 and save with **Save draft**.
 
 4. The draft detail shows heading **Draft sales invoice**, badges **Draft**/**Unpaid**, totals `200.00 / 30.00 / 230.00`, allocated `0.00`, balance due `230.00`, an **Edit draft** link, **Copy as draft**, **Delete draft**, **Download PDF**, and (real-time mode) **Post**. Click **Download PDF**: the browser saves `draft-sales-invoice-########.pdf` and the file opens with a diagonal **DRAFT** watermark.
 
-5. Click **Post**. The heading becomes `INV-000001` with badges **Posted**/**Unpaid**, totals unchanged, and links **View customer** and **View journal entry**. Follow **View journal entry**: expect `JE-000001`, balanced debit `230.00` (AR line, memo `INV-000001`) against credits `200.00` on `4000` and `30.00` on `2200`. Go back to the invoice.
+5. Click **Post**. The heading becomes `INV-000001` with badges **Posted**/**Unpaid**, totals unchanged, and links **View customer** and **View journal entry**. Follow **View journal entry**: expect `JE-000001`, balanced debit `230.00` (AR line, memo `INV-000001`) against credits `200.00` on `4020` and `30.00` on `2200`. Go back to the invoice.
 
 6. Credit-limit warning: temporarily set Selam Trading's credit limit to `100.00`, then copy the posted invoice with **Copy as draft** (prefilled header and lines) and post the copy as `INV-000002`. The posted invoice shows the banner "This customer now exceeds their credit limit." Restore the limit to `1000.00` and void `INV-000002` (see case 6) to clean up.
 
@@ -72,7 +72,7 @@ Run the cases in order on a fresh local company. The walkthrough exercises the t
 
 1. As Admin, switch **Company settings → Posting mode** to **Batch posting**. Open **Sales invoices → New invoice**: the editor now shows an **Open batch** picker instead of **Save and post**, and the detail page of any draft invoice hides **Post** and links to **journal batches** instead.
 
-2. With no open batch, the editor links to **Journal batches** to create one. Create batch **January sales** there. Back in the invoice editor, select `B-000001 · January sales`, enter one valid line (`2 × 100`, VAT 15%, account `4000`, date `2032-01-15`), and click **Add to batch**. You land on the batch detail, where the new **Batch documents** section lists the sales invoice with type `sales invoice`, its date, **Draft**, and debit/credit totals `230.00`.
+2. With no open batch, the editor links to **Journal batches** to create one. Create batch **January sales** there. Back in the invoice editor, select `B-000001 · January sales`, enter one valid line (`2 × 100`, VAT 15%, account `4020`, date `2032-01-15`), and click **Add to batch**. You land on the batch detail, where the new **Batch documents** section lists the sales invoice with type `sales invoice`, its date, **Draft**, and debit/credit totals `230.00`.
 
 3. Post the batch. The document row becomes `INV-000003` (next gap-free number) with a **View journal entry** link to the entry posted in the same transaction; the batch shows **Posted**. A single-document post attempt from Swagger in batch mode returns `409 batch_mode_requires_batch`.
 
@@ -92,7 +92,7 @@ Run the cases in order on a fresh local company. The walkthrough exercises the t
 
 ## 7. Customer opening balances wizard (Admin)
 
-1. Ensure the **GL opening balance** (`Opening balances` in Administration) has a posted entry on `2032-01-01` debiting `1200 Accounts receivable` for `500.00` and crediting `3100 Opening equity` for `500.00`.
+1. Ensure the **GL opening balance** (`Opening balances` in Administration) has a posted entry on `2032-01-01` debiting `1200 Accounts receivable` for `500.00` and crediting `3200 Opening equity` for `500.00`.
 
 2. Open **Customer opening balances** (`/customers/opening-balances`). The **Ledger reconciliation check** card initially shows **Difference found** (`0.00` opening invoices vs `500.00` GL opening balance AR).
 
@@ -114,7 +114,7 @@ Run the cases in order on a fresh local company. The walkthrough exercises the t
 
 ## 9. Credit notes
 
-1. Open **Credit notes → New credit note**. Select **C-000001 · Selam Trading**, choose an open **Original invoice**, enter date `2032-01-22`, reason `Service discount`, and one line (`1 × 50.00`, `4000 · Consulting revenue`, `VAT 15%` -> total `57.50`). Confirm the totals preview and click **Save and post**.
+1. Open **Credit notes → New credit note**. Select **C-000001 · Selam Trading**, choose an open **Original invoice**, enter date `2032-01-22`, reason `Service discount`, and one line (`1 × 50.00`, `4020 · Consulting revenue`, `VAT 15%` -> total `57.50`). Confirm the totals preview and click **Save and post**.
 
 2. On `CN-000001`, verify **Download PDF** saves `CN-000001.pdf`, lines and allocations display, and Admin can **Void** (after reversing any active allocations) while Finance cannot.
 

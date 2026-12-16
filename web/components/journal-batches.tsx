@@ -299,7 +299,7 @@ type BatchAction =
   | { type: "post" | "delete" }
   | { type: "add" | "remove"; entryId: string }
   | {
-      type: "removeItem";
+      type: "addItem" | "removeItem";
       itemType: "sales_invoice" | "receipt" | "credit_note";
       itemId: string;
     };
@@ -352,6 +352,12 @@ function BatchDetails({
           return api.deleteJournalBatch(batch.id);
         case "add":
           return api.addJournalBatchEntry(batch.id, action.entryId);
+        case "addItem":
+          return api.addJournalBatchItem(
+            batch.id,
+            action.itemType,
+            action.itemId,
+          );
         case "remove":
           return api.removeJournalBatchEntry(batch.id, action.entryId);
         case "removeItem":
@@ -728,7 +734,17 @@ function BatchDetails({
         <AddBatchDraft
           companyId={company.id}
           close={close}
-          add={(entryId) => action.mutate({ type: "add", entryId })}
+          add={(draft) =>
+            action.mutate(
+              draft.item_type === "journal_entry"
+                ? { type: "add", entryId: draft.id }
+                : {
+                    type: "addItem",
+                    itemType: draft.item_type,
+                    itemId: draft.id,
+                  },
+            )
+          }
           busy={busy}
           error={action.error}
         />
@@ -826,7 +842,10 @@ function AddBatchDraft({
 }: {
   companyId: string;
   close: () => void;
-  add: (entryId: string) => void;
+  add: (draft: {
+    item_type: "journal_entry" | "sales_invoice" | "receipt" | "credit_note";
+    id: string;
+  }) => void;
   busy: boolean;
   error: Error | null;
 }) {
@@ -834,8 +853,9 @@ function AddBatchDraft({
   const [selected, setSelected] = useState("");
   const drafts = useQuery({
     queryKey: ["tenant", companyId, "journal-entries", "unassigned"],
-    queryFn: ({ signal }) => api.unassignedJournalDrafts(signal),
+    queryFn: ({ signal }) => api.unassignedBatchDrafts(signal),
   });
+  const chosen = drafts.data?.find((item) => item.key === selected);
   return (
     <Modal title="Add existing draft" close={close} busy={busy}>
       {drafts.isPending ? (
@@ -855,9 +875,10 @@ function AddBatchDraft({
             disabled={busy}
           >
             <option value="">Select a draft</option>
-            {drafts.data.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {journalReference(entry)} · {formatDate(entry.entry_date)}
+            {drafts.data.map((draft) => (
+              <option key={draft.key} value={draft.key}>
+                {draft.kind} · {draft.summary} · {formatDate(draft.date)} ·{" "}
+                {draft.amount}
               </option>
             ))}
           </Select>
@@ -868,7 +889,10 @@ function AddBatchDraft({
         <Button variant="outline" disabled={busy} onClick={close}>
           Cancel
         </Button>
-        <Button disabled={busy || !selected} onClick={() => add(selected)}>
+        <Button
+          disabled={busy || !chosen}
+          onClick={() => chosen && add(chosen)}
+        >
           Add draft
         </Button>
       </div>

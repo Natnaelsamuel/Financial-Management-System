@@ -315,7 +315,7 @@ function ReceiptEditorBody({
     setWithholdingAmount(existing.withholding_amount);
     setForceWithholding(existing.force_withholding);
     const nextMap: Record<string, string> = {};
-    for (const a of existing.allocations) {
+    for (const a of existing.allocations ?? []) {
       nextMap[a.invoice_id] = a.amount;
     }
     setAllocMap(nextMap);
@@ -738,6 +738,7 @@ function ReceiptDetailBody({
   const client = useQueryClient();
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
+  const [voidDate, setVoidDate] = useState("");
   const [allocMap, setAllocMap] = useState<Record<string, string>>({});
 
   const query = useQuery({
@@ -768,7 +769,11 @@ function ReceiptDetailBody({
   const action = useMutation({
     mutationFn: async (op: "post" | "void" | "delete") => {
       if (op === "post") return api.postReceipt(id);
-      if (op === "void") return api.voidReceipt(id, { reason: voidReason });
+      if (op === "void")
+        return api.voidReceipt(id, {
+          reason: voidReason,
+          void_date: voidDate.trim() || undefined,
+        });
       await api.deleteReceipt(id);
       return null;
     },
@@ -804,7 +809,14 @@ function ReceiptDetailBody({
         if (c && c > BigInt(0))
           allocations.push({ invoice_id, amount: formatCents(c) });
       }
-      return api.allocateReceipt(id, allocations);
+      if (allocations.length === 0) {
+        throw new Error("Enter at least one allocation amount.");
+      }
+      let latest = await api.allocateReceipt(id, allocations[0]);
+      for (const allocation of allocations.slice(1)) {
+        latest = await api.allocateReceipt(id, allocation);
+      }
+      return latest;
     },
     onSuccess: async (res) => {
       client.setQueryData(["tenant", companyId, "receipts", "detail", id], res);
@@ -936,7 +948,7 @@ function ReceiptDetailBody({
       />
       <Panel>
         <h2 className="mb-3 text-base font-semibold">Allocations</h2>
-        {rct.allocations.length === 0 ? (
+        {(rct.allocations ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">No allocations yet.</p>
         ) : (
           <Table
@@ -948,7 +960,7 @@ function ReceiptDetailBody({
               "Actions",
             ]}
           >
-            {rct.allocations.map((a) => (
+            {(rct.allocations ?? []).map((a) => (
               <tr key={a.id}>
                 <td>
                   <Link
@@ -1054,6 +1066,17 @@ function ReceiptDetailBody({
               Reverse this posted receipt in the ledger. Active allocations must
               be reversed first.
             </p>
+            <Field id="void-rct-date" label="Void date">
+              <Input
+                id="void-rct-date"
+                type="date"
+                value={voidDate}
+                onChange={(e) => setVoidDate(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Leave blank to use today’s UTC date.
+              </p>
+            </Field>
             <Field id="void-rct-reason" label="Reason">
               <Input
                 id="void-rct-reason"

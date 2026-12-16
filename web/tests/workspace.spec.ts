@@ -168,7 +168,7 @@ test("registers and approves a company, builds its chart, invites a member, and 
     expect(csv).toContain("code,name,type,subtype,parent_code,is_postable\n");
     expect(csv).toContain("1050,Office petty cash,asset,,1000,true\n");
 
-    await page.getByRole("link", { name: "Team", exact: true }).click();
+    await page.getByRole("link", { name: "Employees", exact: true }).click();
     await page.getByRole("button", { name: "Invite user" }).click();
     const invite = page.getByRole("dialog", { name: "Invite user" });
     await invite.getByLabel("Email address").fill(invitee);

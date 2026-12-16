@@ -87,6 +87,18 @@ function TaxRateForm({ rate, close }: { rate?: TaxRate; close: () => void }) {
           });
     },
     meta: { inlineError: true },
+    onError: (error) => {
+      if (!(error instanceof ApiError)) return;
+      for (const { field, message } of error.details) {
+        if (field && field in taxSchema.shape && message) {
+          form.setError(
+            field as keyof TaxValues,
+            { type: "server", message },
+            { shouldFocus: true },
+          );
+        }
+      }
+    },
     onSuccess: async () => {
       if (company)
         await client.invalidateQueries({

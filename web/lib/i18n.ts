@@ -75,7 +75,7 @@ export const text = {
     accountMappings: "Account mappings",
     openingBalances: "Opening balances",
     audit: "Audit log",
-    team: "Team",
+    team: "Employees",
     settings: "Company settings",
     platformCompanies: "Companies",
     section: "Workspace",

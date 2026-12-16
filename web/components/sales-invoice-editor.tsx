@@ -630,6 +630,17 @@ function Editor({
                 {errors.lines.message}
               </p>
             ) : null}
+            <div
+              className={`hidden xl:grid ${lineGrid} text-xs font-medium text-muted-foreground`}
+              aria-hidden="true"
+            >
+              <span>Description</span>
+              <span>Quantity</span>
+              <span>Unit price</span>
+              <span>Revenue account</span>
+              <span>Tax rate</span>
+              <span className="w-9" />
+            </div>
             {lines.fields.map((line, index) => {
               const rowId = `${prefix}-line-${index}`;
               const rowErrors = errors.lines?.[index];
@@ -661,6 +672,7 @@ function Editor({
                     <Input
                       id={`${rowId}-quantity`}
                       inputMode="decimal"
+                      placeholder="Quantity"
                       aria-label={`Quantity ${index + 1}`}
                       {...form.register(`lines.${index}.quantity`)}
                     />
@@ -674,6 +686,7 @@ function Editor({
                     <Input
                       id={`${rowId}-price`}
                       inputMode="decimal"
+                      placeholder="Unit price"
                       aria-label={`Unit price ${index + 1}`}
                       {...form.register(`lines.${index}.unit_price`)}
                     />

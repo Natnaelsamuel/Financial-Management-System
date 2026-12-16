@@ -216,6 +216,9 @@ func TestSalesInvoices(t *testing.T) {
 		require.Contains(t, posted.Warnings, "credit_limit_exceeded")
 		assertInvoiceAudit(t, f, companyID, postRes, "sales_invoice_posted", draft.ID)
 
+		fetchedPosted := decode[invoiceResponse](t, finance.request(t, "GET", invoicesPath+"/"+posted.ID.String(), nil, 200))
+		require.Contains(t, fetchedPosted.Warnings, "credit_limit_exceeded")
+
 		// Verify posted journal entry: AR debit 659.52 (with partner_id), revSales credit 80.02, revConsult credit 500.00, vatOut credit 79.50
 		je := decode[accounting.JournalEntryDetail](t, finance.request(t, "GET", "/api/v1/journal-entries/"+posted.JournalEntryID.String(), nil, 200))
 		require.Equal(t, "sales_invoice", je.SourceType)

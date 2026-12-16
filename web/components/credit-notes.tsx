@@ -320,7 +320,8 @@ function CreditNoteEditorBody({
       })),
     );
     const nextMap: Record<string, string> = {};
-    for (const a of existing.allocations) nextMap[a.invoice_id] = a.amount;
+    for (const a of existing.allocations ?? [])
+      nextMap[a.invoice_id] = a.amount;
     setAllocMap(nextMap);
   }
 
@@ -383,9 +384,8 @@ function CreditNoteEditorBody({
     const inv = customerInvoices.find((i: SalesInvoice) => i.id === invId);
     if (!inv) return;
     const due = decimalCents(inv.balance_due);
-    if (due > BigInt(0)) {
-      const suggest =
-        preview.total > BigInt(0) && preview.total < due ? preview.total : due;
+    if (due > BigInt(0) && preview.total > BigInt(0)) {
+      const suggest = preview.total < due ? preview.total : due;
       setAllocMap((prev) => ({ ...prev, [inv.id]: formatCents(suggest) }));
     }
   };
@@ -743,6 +743,7 @@ function CreditNoteDetailBody({
   const client = useQueryClient();
   const [voidOpen, setVoidOpen] = useState(false);
   const [voidReason, setVoidReason] = useState("");
+  const [voidDate, setVoidDate] = useState("");
   const [allocMap, setAllocMap] = useState<Record<string, string>>({});
 
   const query = useQuery({
@@ -773,7 +774,11 @@ function CreditNoteDetailBody({
   const action = useMutation({
     mutationFn: async (op: "post" | "void" | "delete") => {
       if (op === "post") return api.postCreditNote(id);
-      if (op === "void") return api.voidCreditNote(id, { reason: voidReason });
+      if (op === "void")
+        return api.voidCreditNote(id, {
+          reason: voidReason,
+          void_date: voidDate.trim() || undefined,
+        });
       await api.deleteCreditNote(id);
       return null;
     },
@@ -811,7 +816,14 @@ function CreditNoteDetailBody({
         if (c && c > BigInt(0))
           allocations.push({ invoice_id, amount: formatCents(c) });
       }
-      return api.allocateCreditNote(id, allocations);
+      if (allocations.length === 0) {
+        throw new Error("Enter at least one allocation amount.");
+      }
+      let latest = await api.allocateCreditNote(id, allocations[0]);
+      for (const allocation of allocations.slice(1)) {
+        latest = await api.allocateCreditNote(id, allocation);
+      }
+      return latest;
     },
     onSuccess: async (res) => {
       client.setQueryData(
@@ -969,7 +981,7 @@ function CreditNoteDetailBody({
       </Panel>
       <Panel>
         <h2 className="mb-3 text-base font-semibold">Allocations</h2>
-        {cn.allocations.length === 0 ? (
+        {(cn.allocations ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">No allocations yet.</p>
         ) : (
           <Table
@@ -981,7 +993,7 @@ function CreditNoteDetailBody({
               "Actions",
             ]}
           >
-            {cn.allocations.map((a) => (
+            {(cn.allocations ?? []).map((a) => (
               <tr key={a.id}>
                 <td>
                   <Link
@@ -1087,6 +1099,17 @@ function CreditNoteDetailBody({
               Reverse this posted credit note in the ledger. Active allocations
               must be reversed first.
             </p>
+            <Field id="void-cn-date" label="Void date">
+              <Input
+                id="void-cn-date"
+                type="date"
+                value={voidDate}
+                onChange={(e) => setVoidDate(e.target.value)}
+              />
+              <p className="text-xs text-muted-foreground">
+                Leave blank to use today’s UTC date.
+              </p>
+            </Field>
             <Field id="void-cn-reason" label="Reason">
               <Input
                 id="void-cn-reason"

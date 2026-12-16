@@ -196,7 +196,18 @@ func (s *Service) GetSalesInvoice(ctx context.Context, identity auth.Identity, i
 		if err != nil {
 			return err
 		}
-		result = salesInvoiceFrom(row, lines, nil)
+		var warnings []string
+		if row.Status == "posted" {
+			cust, err := q.GetCustomer(ctx, partnerssql.GetCustomerParams{CompanyID: identity.CompanyID, ID: row.CustomerID})
+			if err != nil {
+				return err
+			}
+			warnings, err = creditLimitWarnings(ctx, q, identity.CompanyID, row.CustomerID, cust.CreditLimit)
+			if err != nil {
+				return err
+			}
+		}
+		result = salesInvoiceFrom(row, lines, warnings)
 		return nil
 	})
 	return result, err
@@ -457,17 +468,9 @@ func (s *Service) postSalesInvoiceInTx(ctx context.Context, tx pgx.Tx, companyID
 		return SalesInvoice{}, accounting.JournalEntryDetail{}, errInvoiceNotDraft
 	}
 
-	var warnings []string
-	if cust.CreditLimit != nil {
-		outstandingStr, err := q.GetCustomerPostedInvoicesTotal(ctx, companyID, cust.ID)
-		if err != nil {
-			return SalesInvoice{}, accounting.JournalEntryDetail{}, err
-		}
-		outRat, ok1 := new(big.Rat).SetString(outstandingStr)
-		limRat, ok2 := new(big.Rat).SetString(*cust.CreditLimit)
-		if ok1 && ok2 && outRat.Cmp(limRat) > 0 {
-			warnings = append(warnings, "credit_limit_exceeded")
-		}
+	warnings, err := creditLimitWarnings(ctx, q, companyID, cust.ID, cust.CreditLimit)
+	if err != nil {
+		return SalesInvoice{}, accounting.JournalEntryDetail{}, err
 	}
 
 	afterRow, err := q.GetSalesInvoice(ctx, companyID, id)
@@ -797,13 +800,21 @@ func roundHalfUpCents(r *big.Rat) int64 {
 	num := scaled.Num()
 	den := scaled.Denom()
 	twoNum := new(big.Int).Mul(num, big.NewInt(2))
-	twoNum.Add(twoNum, den)
+	if num.Sign() < 0 {
+		twoNum.Sub(twoNum, den)
+	} else {
+		twoNum.Add(twoNum, den)
+	}
 	twoDen := new(big.Int).Mul(den, big.NewInt(2))
 	res := new(big.Int).Quo(twoNum, twoDen)
 	return res.Int64()
 }
 
 func formatCents(cents int64) string {
+	if cents < 0 {
+		abs := uint64(-cents)
+		return fmt.Sprintf("-%d.%02d", abs/100, abs%100)
+	}
 	return fmt.Sprintf("%d.%02d", cents/100, cents%100)
 }
 
@@ -928,4 +939,20 @@ func recordInvoiceAudit(ctx context.Context, tx pgx.Tx, companyID, userID uuid.U
 	return audit.Record(audit.WithActor(ctx, actor), tx, audit.Entry{
 		CompanyID: companyID, EntityType: "sales_invoice", EntityID: entityID, Action: action, Before: before, After: after,
 	})
+}
+
+func creditLimitWarnings(ctx context.Context, q *partnerssql.Queries, companyID, customerID uuid.UUID, creditLimit *string) ([]string, error) {
+	if creditLimit == nil {
+		return nil, nil
+	}
+	outstandingStr, err := q.GetCustomerPostedInvoicesTotal(ctx, companyID, customerID)
+	if err != nil {
+		return nil, err
+	}
+	outRat, ok1 := new(big.Rat).SetString(outstandingStr)
+	limRat, ok2 := new(big.Rat).SetString(*creditLimit)
+	if ok1 && ok2 && outRat.Cmp(limRat) > 0 {
+		return []string{"credit_limit_exceeded"}, nil
+	}
+	return nil, nil
 }
