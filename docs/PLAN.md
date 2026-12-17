@@ -627,3 +627,283 @@ Use these defaults and log any change in `docs/DECISIONS.md`. Take the starred i
 | Tax-authority invoice format | Not built. Generic PDF template. * |
 | Currency | Base currency only. |
 | Attachments on documents | Not in Phase 3. |
+
+---
+
+# Phase 4: Vendors and Purchases (Payables) (Steps 4.1 to 4.13)
+
+**Goal:** record what the company owes and pay it. A finance user can set up vendors, enter purchase bills, pay them with the right withholding tax, issue debit notes, record refunds, and see who the company owes and when it is due. Every document posts a journal entry automatically.
+
+**Done when:** every posted document creates a balanced journal entry, the accounts payable balance in the ledger always equals the sum of vendor balances, the withholding payable balance always equals the withholding taken on posted payments, no allocation can exceed what is owed, and bill, payment, and debit note numbers have no gaps.
+
+Step numbers use the phase first (Step 4.1, 4.2, and so on). The rules for this phase are in `AGENTS.md`. Before each step, read `docs/STATUS.md` and `docs/DECISIONS.md`. Phase 4 reuses the Phase 3 patterns (documents, allocations, numbering, batches, PDFs). If the existing code differs from what this plan assumes, adapt to the code and log the difference in `docs/DECISIONS.md`.
+
+## Module
+
+Vendors and payables documents live in the existing `partners` module. It calls `accounting` only through exported interfaces (`Poster`, the document reverser, account validation) and calls `audit` for every change.
+
+## Roles for Phase 4
+
+| Action | Admin | Finance |
+|---|:---:|:---:|
+| View vendors, documents, aging, statements, reconciliation | Yes | Yes |
+| Create and edit vendors | Yes | Yes |
+| Deactivate or reactivate vendors | Yes | No |
+| Create and edit draft bills, payments, debit notes, refunds | Yes | Yes |
+| Post documents and allocate payments or debit notes | Yes | Yes |
+| Void a posted document | Yes | No |
+| Manage payable account mappings and input VAT accounts | Yes | No |
+| Import vendor opening balances | Yes | No |
+
+## Money rules
+
+The Phase 3 money rules apply unchanged: line net is quantity times unit price, VAT is calculated per line, all rounding is half-up to 2 decimals per line, totals are the sums of the rounded lines, the server is the source of truth, and amounts travel as strings.
+
+## Step 4.1: Payable mappings, input VAT, control accounts
+
+**Schema changes**
+- `accounting.tax_rates`: add nullable `input_account_id` (composite foreign key). For a VAT rate that applies to purchases, this is the **input VAT** account (an asset, postable). The existing `account_id` stays the output VAT account for sales.
+- `accounting.account_mappings`: allow two new keys. `accounts_payable` (liability, postable) and `withholding_payable` (liability, postable). The service validates the type for each key.
+
+**Rules**
+- A VAT rate above zero that applies to purchases (or both) needs an `input_account_id` before it can be used on a bill. Check this at posting, not at save.
+- A rate that is used on a posted document cannot change its rate or either account.
+- **Control accounts:** extend the Phase 3 rule. An account mapped as `accounts_payable` refuses manual journal lines (`control_account_manual_entry`). Only documents, refunds, and opening-balance entries may post to it.
+- `withholding_payable` is **not** a control account. The company settles it with the tax authority through an ordinary manual journal entry (debit withholding payable, credit bank).
+- Mapped accounts cannot be deactivated, deleted, retyped, or made a header.
+- Suggest an account with subtype `accounts_payable` as the default payable mapping.
+- Extend journal `source_type` with `purchase_bill`, `vendor_payment`, `debit_note`, and `refund`. Reverse and copy are refused for these (409 `managed_by_document`).
+
+**Endpoints:** `PUT /account-mappings/{key}` accepts the new keys. `PATCH /tax-rates/{id}` accepts `input_account_id`.
+
+**Tests:** mapping type validation; manual line on the payable account refused, opening-balance entry allowed; withholding payable accepts manual lines; mapped account cannot be deactivated; used rate locked including the input account; reverse and copy refused for the new source types; RLS guard and isolation; audit rows; roles.
+
+## Step 4.2: Vendors
+
+**Table:** `partners.vendors` (tenant table: RLS in the same migration, isolation tests, unique `(company_id, id)`): id, company_id, code (`V-000001` from `number_sequences` key `vendor`), name, tin, vat_registration_number, contact_name, phone, email, address, bank_name, bank_account_number, payment_terms_days (default 0), default_withholding_rate_id (nullable), is_active, notes, created_by, created_at, updated_at. Unique on (company_id, code). Name is required.
+
+**Endpoints:** `GET /vendors` (search by name, code, TIN; filter active; paginated), `POST /vendors`, `GET /vendors/{id}`, `PATCH /vendors/{id}`, `POST /vendors/{id}/deactivate`, `POST /vendors/{id}/reactivate`, `GET /vendors/{id}/balance`.
+
+**Rules**
+- Vendors are never deleted. An inactive vendor cannot receive new documents and keeps its history.
+- `default_withholding_rate_id` must be a withholding rate that applies to purchases or both.
+- A duplicate TIN within a company returns a warning, not an error.
+- `balance` returns bills outstanding, unapplied credits, and the net balance. It is computed from documents, allocations, and refunds, never stored.
+- Bank details are plain text. Do not validate them.
+
+**Tests:** CRUD, search, code sequencing, default withholding rate validation, deactivation rules, balance (stubbed until documents exist), roles, isolation, audit rows.
+
+## Step 4.3: Purchase bills
+
+**Tables** (tenant tables, RLS and isolation tests):
+- `partners.purchase_bills`: id, company_id, vendor_id, bill_number (nullable until posted, `BILL-000001`), number_seq, vendor_invoice_number (the supplier's own number, required), bill_date, due_date, status (`draft`, `posted`, `void`), notes, subtotal, vat_total, total, journal_entry_id, is_opening (default false), version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id. Composite foreign keys on `(company_id, vendor_id)`.
+- `partners.purchase_bill_lines`: id, company_id, bill_id, line_number, description, quantity, unit_price, line_net, account_id (an expense or asset account), tax_rate_id (nullable), vat_amount, line_total.
+- A partial unique index on `(company_id, vendor_id, lower(vendor_invoice_number))` for bills whose status is not `void`.
+
+**Endpoints:** `GET /purchase-bills` (filters: status, vendor, date range, due date range, overdue, text; paginated), `POST /purchase-bills` (draft), `GET /purchase-bills/{id}`, `PUT /purchase-bills/{id}` (drafts only, needs `version`), `DELETE /purchase-bills/{id}` (drafts only), `POST /purchase-bills/{id}/post`, `POST /purchase-bills/{id}/void` (Admin, body: `reason`, optional `void_date`).
+
+**Posting** runs in one transaction:
+1. Lock the vendor, then the bill (`FOR UPDATE`). It must be a draft and the vendor must be active.
+2. Validate: at least one line (at most 200); every line account active, postable, of type expense or asset, and not a mapped control account; every tax rate active, applying to purchases, with an `input_account_id` when the rate is above zero; the `accounts_payable` mapping present; `bill_date` in an open period.
+3. Recompute totals on the server.
+4. Take the next number from `number_sequences` key `purchase_bill`.
+5. Post through `Poster` with `source_type = purchase_bill`. Debit each line account for its net amount (aggregated by account). Debit each input VAT account for its VAT (aggregated). Credit accounts payable for the total, with `partner_id` set to the vendor. The description names the bill number and vendor.
+6. Store `journal_entry_id`, status `posted`, posted_by, posted_at, and write the audit record.
+
+**Void** (Admin only): requires status `posted`, no active allocations, and an open period for the void date (default today). Reverse the entry through the document reverser. The bill number stays visible and is never reused.
+
+**Rules**
+- A duplicate vendor invoice number for the same vendor (case-insensitive, ignoring voided bills) is refused with 409 `duplicate_vendor_invoice`, on both save and post.
+- `due_date` defaults to `bill_date` plus the vendor's payment terms and cannot be earlier than the bill date.
+- Responses include `amount_allocated`, `balance_due`, and a derived `payment_status` (`unpaid`, `partially_paid`, `paid`, `overdue`).
+- Input VAT is always treated as recoverable and posts to the rate's input account. Non-recoverable VAT is not handled.
+- Lock order: vendor, then bills ordered by id, then number sequences.
+
+**Tests:** create, edit, delete drafts; totals and rounding fixtures; post produces the expected balanced entry; duplicate vendor invoice refused; numbers gap-free under 20 concurrent posts; failed post consumes no number; closed period, inactive vendor, bad account type, missing mapping, and missing input account rejected; void creates a reversal and keeps the number; void refused with allocations; posted bill cannot be edited; roles; isolation; audit rows.
+
+## Step 4.4: Vendor payments and allocation (with withholding)
+
+**Tables** (tenant tables):
+- `partners.vendor_payments`: id, company_id, vendor_id, payment_number (`PAY-000001`, key `vendor_payment`), number_seq, payment_date, account_id (cash or bank, an active postable asset), payment_method (`cash`, `bank_transfer`, `cheque`, `mobile_money`, `other`), reference, amount_paid, withholding_amount (default 0), total_settled (amount paid plus withholding, stored), status (`draft`, `posted`, `void`), journal_entry_id, notes, version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id.
+- `partners.payable_allocations`: id, company_id, vendor_id, bill_id, payment_id (nullable), debit_note_id (nullable), amount, status (`pending`, `active`, `reversed`), applied_on, reversed_on (nullable), created_by, created_at. Exactly one of `payment_id` and `debit_note_id` is set. Composite foreign keys on every reference.
+
+**Endpoints:** `GET /vendor-payments`, `POST /vendor-payments` (draft, may include proposed `allocations`), `GET /vendor-payments/{id}`, `PUT /vendor-payments/{id}` (drafts only), `DELETE /vendor-payments/{id}` (drafts only), `POST /vendor-payments/{id}/post`, `POST /vendor-payments/{id}/void` (Admin), `POST /vendor-payments/{id}/allocations` (body: `bill_id`, `amount`), `DELETE /payable-allocations/{id}` (reverses an active allocation).
+
+**Posting:** number `PAY-000001`. Journal: debit accounts payable for `total_settled` with `partner_id` set to the vendor. Credit the chosen cash or bank account for `amount_paid`. Credit `withholding_payable` for `withholding_amount` when it is above zero (the mapping must exist). Pending allocations become active with `applied_on = payment_date`.
+
+**Rules**
+- An allocation must target a posted bill of the same vendor, and its amount cannot exceed the bill's current balance due. The sum of a payment's allocations cannot exceed `total_settled`. Lock bills in id order before checking.
+- The unallocated remainder stays as an unapplied credit on the vendor (a prepayment). Allocating it later changes no journal entry.
+- `withholding_amount` must be zero or more and cannot exceed `total_settled`. The server does not check it against a rate. The form suggests it (see Step 4.12).
+- Void (Admin only) requires a posted payment. It reverses the entry and reverses all its allocations, so the bills become due again. A payment with a posted refund cannot be voided.
+- Allocations are never deleted. Reversing one sets `status = reversed` and `reversed_on`.
+- **Database backstop:** a deferred constraint trigger rejects any state where active allocations on a bill exceed its total, or allocations on a payment exceed its `total_settled`.
+- A payment for an inactive vendor can be created only by an Admin.
+- No bank balance check. Paying more than the account holds is allowed.
+
+**Tests:** post a payment with full, partial, and no allocation; prepayment leaves unapplied credit; withholding posts to the right accounts and the withholding payable balance matches; allocation exceeding the balance rejected; **concurrency:** two payments allocating to the same bill at once cannot over-allocate; void reverses allocations and reopens bills; reverse a single allocation; trigger backstop through raw SQL; numbering gap-free; roles; isolation; audit rows.
+
+## Step 4.5: Debit notes
+
+**Tables:** `partners.debit_notes` (same columns as bills, plus `original_bill_id` nullable and `reason` required, number `DN-000001`, key `debit_note`, and the supplier's reference as optional `vendor_reference`) and `partners.debit_note_lines` (same shape as bill lines). Tenant tables, RLS, composite foreign keys. Allocations use `partners.payable_allocations`.
+
+**Endpoints:** the same set as bills: `GET /debit-notes`, `POST /debit-notes`, `GET /debit-notes/{id}`, `PUT`, `DELETE` (drafts), `POST /debit-notes/{id}/post`, `POST /debit-notes/{id}/void` (Admin), plus `POST /debit-notes/{id}/allocations`.
+
+**Posting:** debit accounts payable for the total with `partner_id` set. Credit each line account for its net amount. Credit each input VAT account for its VAT. Source type `debit_note`.
+
+**Rules**
+- In this system a **debit note reduces what the company owes a vendor** (a return or price correction). It does not mean an extra charge.
+- A debit note linked to a bill cannot, together with earlier debit notes for it, exceed the bill's total.
+- Allocation works as for payments. The sum cannot exceed the debit note total, and a bill's balance due cannot go below zero. The unallocated remainder is an unapplied credit on the vendor.
+- Void (Admin only) needs no active allocations and no posted refund against it.
+
+**Tests:** post, allocate, partial and over-credit limits, VAT correctness, void rules, numbering, roles, isolation, audit rows.
+
+## Step 4.6: Refunds (customer and vendor)
+
+This step also fixes a gap in Phase 3: customer refunds could not be recorded, because accounts receivable refuses manual journal lines. It changes Phase 3 code, so review the diff for balances, statements, and aging carefully.
+
+**Table:** `partners.refunds` (tenant table): id, company_id, direction (`customer` or `vendor`), customer_id (nullable), vendor_id (nullable, exactly one set to match the direction), refund_number (`RF-000001`, key `refund`), number_seq, refund_date, account_id (cash or bank, an active postable asset), payment_method, reference, amount, source_receipt_id, source_credit_note_id, source_payment_id, source_debit_note_id (exactly one set, and it must match the direction and the partner), status (`draft`, `posted`, `void`), journal_entry_id, notes, version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id. Composite foreign keys on every reference.
+
+**Endpoints:** `GET /refunds`, `POST /refunds`, `GET /refunds/{id}`, `PUT`, `DELETE` (drafts), `POST /refunds/{id}/post`, `POST /refunds/{id}/void` (Admin).
+
+**Posting:** a customer refund pays cash back to a customer: debit accounts receivable (`partner_id` = customer), credit the bank or cash account. A vendor refund receives cash from a vendor: debit the bank or cash account, credit accounts payable (`partner_id` = vendor). Source type `refund`.
+
+**Rules**
+- A refund consumes the **unapplied remainder** of its source document. Remainder = source total (for a receipt or payment, `total_settled`) minus its active allocations minus its posted, non-void refunds. A refund amount cannot exceed the remainder. Lock the source before checking.
+- Update Phase 3 code so customer balances, statements, aging unapplied credits, and the receivables reconciliation use the remainder and include refunds. A receipt or credit note with a posted refund cannot be voided (409 `has_refunds`).
+- Void (Admin only) reverses the entry and returns the remainder.
+- **Database backstop:** a deferred constraint trigger rejects any state where a source's allocations plus refunds exceed its total.
+- Refunds go through `Poster` and the document reverser. Reverse and copy are refused.
+
+**Tests:** customer refund against an unapplied receipt and an unapplied credit note; vendor refund against a prepayment and a debit note; refund larger than the remainder rejected; allocating after a partial refund respects the smaller remainder; void restores the remainder; void of the source refused while a refund exists; the receivables reconciliation stays at zero after refunds; trigger backstop through raw SQL; concurrency (a refund and an allocation racing on the same source); numbering; roles; isolation; audit rows.
+
+## Step 4.7: Vendor opening balances
+
+**Endpoints:** `POST /vendors/opening-balances/import` (CSV with `vendor_code,external_number,bill_date,due_date,amount`, supports `?dry_run=true`), `GET /vendors/opening-balances/check`.
+
+**Rules**
+- Admin only.
+- Each row creates a posted bill with `is_opening = true`, `vendor_invoice_number` set from `external_number`, a single total and no lines, and **no journal entry**. The company's opening-balance entry (Step 2.7) already holds the AP total.
+- Dates must be on or before the opening date. Only positive amounts. Opening prepayments to vendors are out of scope: record them as a payment dated after cut-over.
+- The dry run reports per-row errors (unknown vendor, bad date, bad amount, duplicate external number for the same vendor) and the total, and saves nothing.
+- `check` compares the sum of opening bills with the accounts payable amount in the posted opening-balance entry and shows the difference as a warning.
+- Opening bills appear in aging, statements, and allocation. They cannot be voided.
+
+**Tests:** dry run saves nothing; import creates the bills; row errors; duplicates; check matches and mismatches; payments can be allocated to opening bills; roles; isolation; audit rows.
+
+## Step 4.8: Aging, statements, and reconciliation
+
+**Endpoints**
+- `GET /reports/payables-aging?as_of=&vendor_id=&basis=`: one row per vendor with buckets Not yet due, 1 to 30, 31 to 60, 61 to 90, and over 90 days overdue, balance due, unapplied credits, and net balance, plus grand totals. `basis` is `due_date` (default) or `bill_date`.
+- `GET /vendors/{id}/statement?from=&to=`: opening balance, then bills, payments, debit notes, and refunds in date order with a running balance, then the closing balance.
+- `GET /reports/payables-reconciliation?as_of=`: the accounts payable balance from the ledger, the total of vendor balances, the difference, and the same per vendor using `partner_id`, with a `reconciled` flag.
+- The bills list also accepts `due_from` and `due_to`, so users can see what is due in a given week.
+
+**Rules**
+- Historical results must be correct, using the same as-of rules as receivables: a bill counts if its date is on or before `as_of` and it was not voided on or before it; an allocation or refund counts if applied on or before `as_of` and not reversed or voided on or before it.
+- Unapplied credits are shown in their own column. Drafts are excluded. Opening bills are included.
+- Finance and Admin can read all of these.
+
+**Tests:** hand-calculated fixtures for every bucket boundary; as-of dates around payments, voids, refunds, and allocation reversals; statement running balance; reconciliation equals zero after any sequence of operations; mismatch shown when opening bills differ from the opening entry; isolation.
+
+## Step 4.9: Posting mode and batches for payables documents
+
+Depends on Steps 2.3b and 3.8. Read `docs/STATUS.md` and `docs/DECISIONS.md` to see how the batch registry was built, and adapt this step to it.
+
+**Tasks**
+- Implement BatchItemProvider for purchase_bill, vendor_payment, debit_note, and refund, the same way partners does for sales documents. Use the existing /journal-batches/{id}/items endpoints.
+- Add nullable `batch_id` (composite foreign key) to those four tables.
+- In batch mode, `post` on these documents is refused with 409 `batch_mode_requires_batch`. In real-time mode they post individually.
+- Batch posting validates every item of every type, collects all failures, posts in `(created_at, id)` order in one transaction, and is all-or-nothing. All number series stay gap-free.
+- Voids always post immediately in both modes.
+
+**Tests:** a batch with mixed receivables and payables items posts in order; one invalid item blocks the whole batch and consumes no numbers; batch mode refuses single posting; real-time unaffected; concurrency on one batch; roles; isolation; audit rows.
+
+## Step 4.10: PDF output
+
+**Endpoints:** `GET /vendor-payments/{id}/pdf` (payment voucher), `GET /debit-notes/{id}/pdf`, `GET /vendors/{id}/statement/pdf?from=&to=`.
+
+**Rules**
+- Use the same PDF approach as Phase 3.
+- The **payment voucher** shows the company and vendor, payment number, date, method, and reference, the bills settled with the amount applied to each, the amount paid, the withholding amount, the total settled, and signature lines for prepared by, approved by, and received by.
+- Draft documents carry a DRAFT watermark and void documents a VOID watermark.
+- A formal withholding certificate for the vendor is not built. The voucher shows the amount only. Record this in `docs/DECISIONS.md`.
+- Latin text only. Finance and Admin can download.
+
+**Tests:** each PDF is generated and non-empty; watermarks; filename; roles; cross-tenant access denied; text extraction check for the number and amounts.
+
+## Step 4.11: Frontend, vendors, settings, bills
+
+- Settings (Admin): add the payable mappings to the account mappings screen, and an input VAT account field on tax rates. Warn clearly when a rate cannot be used on bills because the input account is missing.
+- Vendors: list with search and an active filter, create and edit form (including the default withholding rate), a detail page with balance and tabs for bills, payments, debit notes, and statement, and deactivate or reactivate for Admin.
+- Bill form: vendor picker (active vendors only), supplier invoice number with an inline duplicate warning, bill and due dates (due date follows the vendor's terms), a line grid with description, quantity, unit price, an expense or asset account picker, and a tax rate select, live totals as a preview, and Save draft, Save and post (real-time mode), or Add to batch (batch mode).
+- Bills list with filters for status, vendor, date range, due date range, and overdue, and payment status badges.
+- Bill detail: lines, totals, the linked journal entry, allocations, and Post, Void (Admin, reason dialog), Copy as draft, and Delete draft actions that depend on role and state.
+
+**Tests:** Playwright flow covering set up mappings and rates, create a vendor, create and post a bill, see the duplicate warning, void it as Admin, and confirm Finance cannot see Void.
+
+## Step 4.12: Frontend, payments, debit notes, refunds, opening balances, reports
+
+- Payment form: vendor, date, bank or cash account, method, reference, amount paid, withholding amount, and an allocation grid listing the vendor's open bills with Allocate oldest first. The form **suggests** the withholding amount: the vendor's default withholding rate times the net (before VAT) part of the allocated bills, which the user can overwrite. It shows the unapplied remainder.
+- Apply an unapplied payment or debit note later from its detail page, and reverse an allocation.
+- Debit note form, built like the bill form, with an optional original bill.
+- Refund form for both directions: pick the customer or vendor, then the source document with its remaining amount.
+- Lists and detail pages for payments, debit notes, and refunds with PDF, Post, and Void.
+- Vendor opening balances wizard: upload CSV, review the dry-run table, import, and view the check against the ledger.
+- Payables aging report with bucket table, a toggle for the aging basis, drill-down to open bills, and CSV export. A due-this-week view from the bills list filters.
+- Vendor statement page with a date range and PDF download.
+- Payables reconciliation panel.
+- Batch screens list payables documents too.
+- Write docs/PHASE_4_MANUAL_TESTS.md in the same style as the Phase 3 guide, covering Steps 4.1 to 4.12 end to end, including a withholding payment, a refund, and the reconciliation check.
+
+**Tests:** Playwright flow covering import opening bills, post a payment with withholding that allocates part of a bill, view the aging report, view the statement, and check that the reconciliation shows zero.
+
+## Step 4.13: Hardening and demo data
+
+- **Invariant test (also covers Phase 3):** generate random sequences of invoices, bills, receipts, payments (with withholding and overpayments), credit and debit notes, allocations, allocation reversals, refunds, and voids. After every operation assert that the AR balance equals the sum of customer balances, the AP balance equals the sum of vendor balances, the withholding payable balance equals the sum of withholding on posted payments, no document has a negative balance due, and the trial balance still balances.
+- **Concurrency suite:** simultaneous allocations to one bill, a refund racing an allocation, simultaneous posts in one company, and a batch post alongside single posts. No deadlocks, no over-allocation, no gaps in any number series.
+- **Performance:** seed about 20,000 bills and 20,000 allocations across two companies. Aging, statements, and reconciliation should each take under one second. Add indexes if needed and record the query plans in `docs/DECISIONS.md`.
+- Extend the route inventory test so every new route has role and cross-tenant tests.
+- Update the OpenAPI file. Extend `make seed` with vendors, bills, payments, and a withholding rate for two companies.
+- Update `docs/STATUS.md` and the README.
+
+## Phase 4 acceptance checklist
+
+- [ ] A finance user can create vendors, bills, payments, debit notes, and refunds, and post and allocate them. An Admin can void them.
+- [ ] Every posted document creates a balanced journal entry. Document entries cannot be reversed or edited directly.
+- [ ] Manual journal lines on the accounts payable account are refused. The withholding payable account accepts them.
+- [ ] The AP balance equals the sum of vendor balances, and the AR balance equals the sum of customer balances, after any sequence of operations.
+- [ ] The withholding payable balance equals the withholding taken on posted payments.
+- [ ] No allocation or refund can exceed what is owed or available, even under concurrency, and the database backstop holds.
+- [ ] A duplicate supplier invoice number is refused.
+- [ ] Bill, payment, debit note, and refund numbers are gap-free.
+- [ ] Aging and statements are correct for historical dates.
+- [ ] Vendor opening balances can be imported and checked against the opening entry.
+- [ ] Payment vouchers, debit notes, and statements download as PDFs.
+- [ ] Real-time and batch modes both work for payables documents.
+- [ ] Every new action is audited, and every new table has RLS and an isolation test.
+
+## Phase 4 decisions with defaults
+
+Use these defaults and log any change in `docs/DECISIONS.md`. Take the starred items to the finance specialist before building the step they affect.
+
+| Decision | Default |
+|---|---|
+| When withholding is applied | At payment time, not at the bill. * |
+| Withholding base | The net amount before VAT. The form suggests it and the user can overwrite. * |
+| Withholding rates | Not preloaded. The Admin enters them, and each vendor can have a default. * |
+| Withholding settlement with the tax authority | A manual journal entry against the withholding payable account. * |
+| Input VAT | Always recoverable. Non-recoverable VAT is not handled. * |
+| Bill and payment approval | No approval workflow. The batch second-poster setting is the only control. * |
+| Duplicate supplier invoice | Refused. * |
+| Numbering | `BILL-000001`, `PAY-000001`, `DN-000001`, `RF-000001`, one sequence each. * |
+| Debit note meaning | Reduces what is owed to a vendor. * |
+| Refunds | Supported in both directions against the unapplied remainder of a source document. |
+| Prepayments to vendors | Supported as an unapplied payment remainder. |
+| Bank balance check on payments | None. |
+| Withholding certificates | Not built. The voucher shows the amount. * |
+| Opening vendor balances | Open bills only, no journal entry. Opening prepayments are out of scope. |
+| Cheque printing and payment runs | Not built. |
+| Attachments (scanned supplier invoices) | Not in Phase 4. |
+| Currency | Base currency only. |
