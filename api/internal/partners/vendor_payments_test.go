@@ -291,10 +291,7 @@ func TestVendorPaymentsAndAllocations(t *testing.T) {
 		require.Equal(t, "2.00", je.Lines[2].Credit)
 
 		// Verify withholding_payable ledger balance equals 2.00
-		var ledger struct {
-			ClosingBalance string `json:"closing_balance"`
-		}
-		ledger = decode[struct {
+		ledger := decode[struct {
 			ClosingBalance string `json:"closing_balance"`
 		}](t, finance.request(t, "GET", "/api/v1/accounts/"+whtPay.ID.String()+"/ledger", nil, 200))
 		require.Equal(t, "2.00", ledger.ClosingBalance)

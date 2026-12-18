@@ -22,9 +22,9 @@ import (
 )
 
 var (
-	errVendorPaymentNotFound    = problem("not_found", "Vendor payment not found")
-	errVendorPaymentNotDraft    = problem("conflict", "Only draft vendor payments can be edited, deleted, or posted")
-	errVendorPaymentVersion     = fieldProblem("version_conflict", "Vendor payment has changed. Reload it before saving", "version")
+	errVendorPaymentNotFound     = problem("not_found", "Vendor payment not found")
+	errVendorPaymentNotDraft     = problem("conflict", "Only draft vendor payments can be edited, deleted, or posted")
+	errVendorPaymentVersion      = fieldProblem("version_conflict", "Vendor payment has changed. Reload it before saving", "version")
 	errPayableAllocationNotFound = problem("not_found", "Payable allocation not found")
 )
 
