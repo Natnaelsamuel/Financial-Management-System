@@ -202,3 +202,7 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 `accounting.tax_rates.input_account_id` (`000025`) is nullable on create/update and validated as an active postable `asset` account when provided on a VAT rate, while `account_id` on `sales`/`both` VAT rates requires an active postable `liability` account; requirement of `input_account_id` for positive purchase VAT rates is deferred to bill posting in Step 4.3.
 
 `accounts_payable` and `withholding_payable` require active postable `liability` accounts, with `accounts_payable` subtype suggestions enabled in `GET /account-mappings`. Only `accounts_receivable` and `accounts_payable` are enforced as control accounts rejecting manual journal lines (`control_account_manual_entry`); `withholding_payable` permits manual settlement entries, and `purchase_bill`, `vendor_payment`, `debit_note`, and `refund` are enforced as `managed_by_document` on reverse and copy.
+
+## Vendors
+
+`partners.vendors` (`000026`) allocates `V-000001` codes via `accounting.Service.NextNumber` (`vendor` key) and stores `bank_name` and `bank_account_number` as plain text without format validation. `PATCH /vendors/{id}` uses `OptionalUUID` for `default_withholding_rate_id` so explicit `null` clears it while omitting preserves it, and validates an active `withholding` rate applying to `purchases` or `both`. `GET /vendors/{id}/balance` returns `"0.00"` totals via `WithVendorBalanceCalculator` until purchase bills, payments, debit notes, and refunds are added.

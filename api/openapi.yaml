@@ -523,6 +523,181 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors:
+    get:
+      tags: [Partners]
+      operationId: listVendors
+      summary: List vendors as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: q
+          in: query
+          schema: {type: string}
+        - name: is_active
+          in: query
+          schema: {type: boolean}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated vendors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Vendor"}
+                  page: {type: integer}
+                  page_size: {type: integer}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Partners]
+      operationId: createVendor
+      summary: Create a vendor as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewVendor"}
+      responses:
+        "201":
+          description: Created vendor
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Vendor"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors/{id}:
+    get:
+      tags: [Partners]
+      operationId: getVendor
+      summary: Get a vendor as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Vendor details
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Vendor"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    patch:
+      tags: [Partners]
+      operationId: updateVendor
+      summary: Update a vendor as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateVendor"}
+      responses:
+        "200":
+          description: Updated vendor
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Vendor"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors/{id}/deactivate:
+    post:
+      tags: [Partners]
+      operationId: deactivateVendor
+      summary: Deactivate a vendor as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Deactivated vendor
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Vendor"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors/{id}/reactivate:
+    post:
+      tags: [Partners]
+      operationId: reactivateVendor
+      summary: Reactivate a vendor as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Reactivated vendor
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Vendor"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors/{id}/balance:
+    get:
+      tags: [Partners]
+      operationId: getVendorBalance
+      summary: Get computed vendor balance as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Vendor balance
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VendorBalance"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/customers:
     get:
       tags: [Partners]
@@ -4541,6 +4716,71 @@ components:
       properties:
         customer_id: {type: string, format: uuid}
         invoices_outstanding: {type: string}
+        unapplied_credits: {type: string}
+        net_balance: {type: string}
+    Vendor:
+      type: object
+      required: [id, company_id, code, name, tin, vat_registration_number, contact_name, phone, email, address, bank_name, bank_account_number, payment_terms_days, default_withholding_rate_id, is_active, notes, created_by, created_at, updated_at, warnings]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        code: {type: string}
+        name: {type: string}
+        tin: {type: string}
+        vat_registration_number: {type: string}
+        contact_name: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        address: {type: string}
+        bank_name: {type: string}
+        bank_account_number: {type: string}
+        payment_terms_days: {type: integer}
+        default_withholding_rate_id: {type: [string, "null"], format: uuid}
+        is_active: {type: boolean}
+        notes: {type: string}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        warnings:
+          type: array
+          items: {type: string}
+    NewVendor:
+      type: object
+      required: [name]
+      properties:
+        name: {type: string}
+        tin: {type: string}
+        vat_registration_number: {type: string}
+        contact_name: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        address: {type: string}
+        bank_name: {type: string}
+        bank_account_number: {type: string}
+        payment_terms_days: {type: integer, minimum: 0}
+        default_withholding_rate_id: {type: [string, "null"], format: uuid}
+        notes: {type: string}
+    UpdateVendor:
+      type: object
+      properties:
+        name: {type: string}
+        tin: {type: string}
+        vat_registration_number: {type: string}
+        contact_name: {type: string}
+        phone: {type: string}
+        email: {type: string}
+        address: {type: string}
+        bank_name: {type: string}
+        bank_account_number: {type: string}
+        payment_terms_days: {type: integer, minimum: 0}
+        default_withholding_rate_id: {type: [string, "null"], format: uuid}
+        notes: {type: string}
+    VendorBalance:
+      type: object
+      required: [vendor_id, bills_outstanding, unapplied_credits, net_balance]
+      properties:
+        vendor_id: {type: string, format: uuid}
+        bills_outstanding: {type: string}
         unapplied_credits: {type: string}
         net_balance: {type: string}
     SalesInvoiceLine:

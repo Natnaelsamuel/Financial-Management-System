@@ -57,6 +57,7 @@ type Accounting interface {
 }
 
 type BalanceCalculator func(ctx context.Context, tx pgx.Tx, companyID, customerID uuid.UUID) (CustomerBalance, error)
+type VendorBalanceCalculator func(ctx context.Context, tx pgx.Tx, companyID, vendorID uuid.UUID) (VendorBalance, error)
 type AllocationChecker func(ctx context.Context, tx pgx.Tx, companyID, invoiceID uuid.UUID) (bool, error)
 
 type ServiceOption func(*Service)
@@ -65,16 +66,21 @@ func WithBalanceCalculator(calc BalanceCalculator) ServiceOption {
 	return func(s *Service) { s.balanceCalc = calc }
 }
 
+func WithVendorBalanceCalculator(calc VendorBalanceCalculator) ServiceOption {
+	return func(s *Service) { s.vendorBalanceCalc = calc }
+}
+
 func WithAllocationChecker(checker AllocationChecker) ServiceOption {
 	return func(s *Service) { s.allocChecker = checker }
 }
 
 type Service struct {
-	db           *db.Pool
-	companies    CompanyTransactions
-	accounting   Accounting
-	balanceCalc  BalanceCalculator
-	allocChecker AllocationChecker
+	db                *db.Pool
+	companies         CompanyTransactions
+	accounting        Accounting
+	balanceCalc       BalanceCalculator
+	vendorBalanceCalc VendorBalanceCalculator
+	allocChecker      AllocationChecker
 }
 
 func NewService(pool *db.Pool, companies CompanyTransactions, acct Accounting, opts ...ServiceOption) *Service {

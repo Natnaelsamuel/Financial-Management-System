@@ -52,6 +52,14 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	adminWrites.Post("/api/v1/customers/{id}/deactivate", h.setCustomerActive(false))
 	adminWrites.Post("/api/v1/customers/{id}/reactivate", h.setCustomerActive(true))
 
+	members.Get("/api/v1/vendors", h.listVendors)
+	members.Get("/api/v1/vendors/{id}", h.getVendor)
+	members.Get("/api/v1/vendors/{id}/balance", h.getVendorBalance)
+	memberWrites.Post("/api/v1/vendors", h.createVendor)
+	memberWrites.Patch("/api/v1/vendors/{id}", h.updateVendor)
+	adminWrites.Post("/api/v1/vendors/{id}/deactivate", h.setVendorActive(false))
+	adminWrites.Post("/api/v1/vendors/{id}/reactivate", h.setVendorActive(true))
+
 	members.Get("/api/v1/sales-invoices", h.listSalesInvoices)
 	members.Get("/api/v1/sales-invoices/{id}", h.getSalesInvoice)
 	members.Get("/api/v1/sales-invoices/{id}/pdf", h.getSalesInvoicePDF)
