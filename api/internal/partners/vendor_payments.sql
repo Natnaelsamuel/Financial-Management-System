@@ -174,11 +174,18 @@ SELECT
         FROM partners.purchase_bills b
         WHERE b.company_id = $1 AND b.vendor_id = $2 AND b.status = 'posted'
     ), 0.00)::text AS bills_outstanding,
-    COALESCE((
+    (COALESCE((
         SELECT sum(p.total_settled - COALESCE((
             SELECT sum(a.amount) FROM partners.payable_allocations a
             WHERE a.company_id = p.company_id AND a.payment_id = p.id AND a.status = 'active'
         ), 0))
         FROM partners.vendor_payments p
         WHERE p.company_id = $1 AND p.vendor_id = $2 AND p.status = 'posted'
-    ), 0.00)::text AS unapplied_credits;
+    ), 0.00) + COALESCE((
+        SELECT sum(d.total - COALESCE((
+            SELECT sum(a.amount) FROM partners.payable_allocations a
+            WHERE a.company_id = d.company_id AND a.debit_note_id = d.id AND a.status = 'active'
+        ), 0))
+        FROM partners.debit_notes d
+        WHERE d.company_id = $1 AND d.vendor_id = $2 AND d.status = 'posted'
+    ), 0.00))::text AS unapplied_credits;

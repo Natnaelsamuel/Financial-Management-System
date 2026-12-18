@@ -97,6 +97,8 @@ var allowedFields = map[string][]string{
 	"vendor_payment": {"vendor_id", "payment_number", "payment_date", "account_id", "payment_method", "amount_paid",
 		"withholding_amount", "total_settled", "status", "journal_entry_id", "void_reason", "void_entry_id"},
 	"payable_allocation": {"vendor_id", "bill_id", "payment_id", "debit_note_id", "amount", "status", "applied_on", "reversed_on"},
+	"debit_note": {"vendor_id", "original_bill_id", "debit_note_number", "debit_note_date", "reason",
+		"status", "subtotal", "vat_total", "total", "journal_entry_id", "void_reason", "void_entry_id"},
 	"sales_invoice": {"customer_id", "invoice_number", "invoice_date", "due_date", "status", "reference",
 		"subtotal", "vat_total", "total", "journal_entry_id", "batch_id", "void_reason", "void_entry_id"},
 	"receipt": {"customer_id", "receipt_number", "receipt_date", "account_id", "payment_method", "amount_received",

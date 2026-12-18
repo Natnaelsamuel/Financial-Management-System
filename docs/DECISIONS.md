@@ -214,3 +214,7 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 ## Vendor payments and payable allocations
 
 `partners.vendor_payments` and `partners.payable_allocations` (`000028`) enforce active allocation totals on bills and payments via the deferred `payable_allocations_balance_guard` constraint trigger and lock `vendor`, `purchase_bills` ordered by `id`, `vendor_payment`, and `number_sequences`. Inactive-vendor payments are restricted to Admins, `VoidVendorPayment` uses `WithPaymentRefundChecker` until Step 4.6 adds refunds, and `GetVendorBalance` now computes live `bills_outstanding` and `unapplied_credits`.
+
+## Debit notes
+
+`partners.debit_notes` and `partners.debit_note_lines` (`000029`) reduce what is owed to a vendor (`DN-000001`), enforcing the cumulative linked-bill limit (`prior posted debit notes + new total <= original bill total`) under vendor and bill row locks at posting as well as on draft saves. `payable_allocations_balance_guard` is extended to enforce active allocation totals against posted debit notes, and `GetVendorBalanceAmounts` and `IsTaxRateUsedOnPostedInvoice` include posted/voided debit notes. `VoidDebitNote` requires no active allocations and uses `WithDebitNoteRefundChecker` until Step 4.6 adds refunds.

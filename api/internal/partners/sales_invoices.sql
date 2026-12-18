@@ -172,4 +172,9 @@ SELECT (
         JOIN partners.purchase_bills b ON b.company_id = l.company_id AND b.id = l.bill_id
         WHERE l.company_id = $1 AND l.tax_rate_id = $2 AND b.status IN ('posted', 'void')
     )
+    OR EXISTS (
+        SELECT FROM partners.debit_note_lines l
+        JOIN partners.debit_notes d ON d.company_id = l.company_id AND d.id = l.debit_note_id
+        WHERE l.company_id = $1 AND l.tax_rate_id = $2 AND d.status IN ('posted', 'void')
+    )
 );
