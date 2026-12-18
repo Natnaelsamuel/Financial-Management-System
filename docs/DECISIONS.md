@@ -206,3 +206,7 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 ## Vendors
 
 `partners.vendors` (`000026`) allocates `V-000001` codes via `accounting.Service.NextNumber` (`vendor` key) and stores `bank_name` and `bank_account_number` as plain text without format validation. `PATCH /vendors/{id}` uses `OptionalUUID` for `default_withholding_rate_id` so explicit `null` clears it while omitting preserves it, and validates an active `withholding` rate applying to `purchases` or `both`. `GET /vendors/{id}/balance` returns `"0.00"` totals via `WithVendorBalanceCalculator` until purchase bills, payments, debit notes, and refunds are added.
+
+## Purchase bills
+
+`partners.purchase_bills` (`000027`) enforces unique non-void supplier invoice numbers per `(company_id, vendor_id, lower(btrim(vendor_invoice_number)))` (`409 duplicate_vendor_invoice` on save and post) and rejects mapped `accounts_receivable` control accounts on expense/asset lines. Positive purchase VAT rates are allowed on draft save without `input_account_id` and checked at posting, and `IsTaxRateUsedOnPostedInvoice` covers `purchase_bill_lines` so posted/voided bills lock tax rate and account edits. `VoidPurchaseBill` uses `WithBillAllocationChecker` until `partners.payable_allocations` is added in Step 4.4.

@@ -395,6 +395,11 @@ SELECT (
         JOIN partners.credit_notes cn ON cn.company_id = l.company_id AND cn.id = l.credit_note_id
         WHERE l.company_id = $1 AND l.tax_rate_id = $2 AND cn.status IN ('posted', 'void')
     )
+    OR EXISTS (
+        SELECT FROM partners.purchase_bill_lines l
+        JOIN partners.purchase_bills b ON b.company_id = l.company_id AND b.id = l.bill_id
+        WHERE l.company_id = $1 AND l.tax_rate_id = $2 AND b.status IN ('posted', 'void')
+    )
 )
 `
 

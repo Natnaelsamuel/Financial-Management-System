@@ -60,6 +60,14 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	adminWrites.Post("/api/v1/vendors/{id}/deactivate", h.setVendorActive(false))
 	adminWrites.Post("/api/v1/vendors/{id}/reactivate", h.setVendorActive(true))
 
+	members.Get("/api/v1/purchase-bills", h.listPurchaseBills)
+	members.Get("/api/v1/purchase-bills/{id}", h.getPurchaseBill)
+	memberWrites.Post("/api/v1/purchase-bills", h.createPurchaseBill)
+	memberWrites.Put("/api/v1/purchase-bills/{id}", h.updatePurchaseBill)
+	memberWrites.Delete("/api/v1/purchase-bills/{id}", h.deletePurchaseBill)
+	memberWrites.Post("/api/v1/purchase-bills/{id}/post", h.postPurchaseBill)
+	adminWrites.Post("/api/v1/purchase-bills/{id}/void", h.voidPurchaseBill)
+
 	members.Get("/api/v1/sales-invoices", h.listSalesInvoices)
 	members.Get("/api/v1/sales-invoices/{id}", h.getSalesInvoice)
 	members.Get("/api/v1/sales-invoices/{id}/pdf", h.getSalesInvoicePDF)
@@ -211,7 +219,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &issue) {
 		status := http.StatusBadRequest
 		switch issue.Code {
-		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch":
+		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "duplicate_vendor_invoice":
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound

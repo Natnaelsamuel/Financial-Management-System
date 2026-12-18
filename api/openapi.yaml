@@ -1031,6 +1031,213 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/purchase-bills:
+    get:
+      tags: [Partners]
+      operationId: listPurchaseBills
+      summary: List purchase bills as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: status
+          in: query
+          schema: {type: string, enum: [draft, posted, void]}
+        - name: vendor_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+        - name: due_from
+          in: query
+          schema: {type: string, format: date}
+        - name: due_to
+          in: query
+          schema: {type: string, format: date}
+        - name: overdue
+          in: query
+          schema: {type: boolean}
+        - name: q
+          in: query
+          schema: {type: string}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated purchase bills
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/PurchaseBill"}
+                  page: {type: integer}
+                  page_size: {type: integer}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Partners]
+      operationId: createPurchaseBill
+      summary: Create a draft purchase bill as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewPurchaseBill"}
+      responses:
+        "201":
+          description: Created draft purchase bill
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PurchaseBill"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/purchase-bills/{id}:
+    get:
+      tags: [Partners]
+      operationId: getPurchaseBill
+      summary: Get a purchase bill as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Purchase bill details
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PurchaseBill"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    put:
+      tags: [Partners]
+      operationId: updatePurchaseBill
+      summary: Replace a draft purchase bill as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdatePurchaseBill"}
+      responses:
+        "200":
+          description: Updated draft purchase bill
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PurchaseBill"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    delete:
+      tags: [Partners]
+      operationId: deletePurchaseBill
+      summary: Delete a draft purchase bill as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Draft purchase bill deleted
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/purchase-bills/{id}/post:
+    post:
+      tags: [Partners]
+      operationId: postPurchaseBill
+      summary: Post a draft purchase bill as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Posted purchase bill
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PurchaseBill"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/purchase-bills/{id}/void:
+    post:
+      tags: [Partners]
+      operationId: voidPurchaseBill
+      summary: Void a posted purchase bill as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string}
+                void_date: {type: string, format: date}
+      responses:
+        "200":
+          description: Voided purchase bill
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PurchaseBill"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/sales-invoices:
     get:
       tags: [Partners]
@@ -4783,6 +4990,83 @@ components:
         bills_outstanding: {type: string}
         unapplied_credits: {type: string}
         net_balance: {type: string}
+    PurchaseBillLine:
+      type: object
+      required: [id, line_number, description, quantity, unit_price, line_net, account_id, tax_rate_id, vat_amount, line_total]
+      properties:
+        id: {type: string, format: uuid}
+        line_number: {type: integer}
+        description: {type: string}
+        quantity: {type: string}
+        unit_price: {type: string}
+        line_net: {type: string}
+        account_id: {type: string, format: uuid}
+        tax_rate_id: {type: [string, "null"], format: uuid}
+        vat_amount: {type: string}
+        line_total: {type: string}
+    PurchaseBill:
+      type: object
+      required: [id, company_id, vendor_id, bill_number, number_seq, vendor_invoice_number, bill_date, due_date, status, notes, subtotal, vat_total, total, journal_entry_id, is_opening, version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id, amount_allocated, balance_due, payment_status]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        vendor_id: {type: string, format: uuid}
+        bill_number: {type: [string, "null"]}
+        number_seq: {type: [integer, "null"]}
+        vendor_invoice_number: {type: string}
+        bill_date: {type: string, format: date}
+        due_date: {type: string, format: date}
+        status: {type: string, enum: [draft, posted, void]}
+        notes: {type: string}
+        subtotal: {type: string}
+        vat_total: {type: string}
+        total: {type: string}
+        journal_entry_id: {type: [string, "null"], format: uuid}
+        is_opening: {type: boolean}
+        version: {type: integer}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        posted_by: {type: [string, "null"], format: uuid}
+        posted_at: {type: [string, "null"], format: date-time}
+        voided_by: {type: [string, "null"], format: uuid}
+        voided_at: {type: [string, "null"], format: date-time}
+        void_reason: {type: [string, "null"]}
+        void_entry_id: {type: [string, "null"], format: uuid}
+        amount_allocated: {type: string}
+        balance_due: {type: string}
+        payment_status: {type: string, enum: [unpaid, partially_paid, paid, overdue]}
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/PurchaseBillLine"}
+    NewPurchaseBillLine:
+      type: object
+      required: [quantity, unit_price, account_id]
+      properties:
+        description: {type: string}
+        quantity: {type: string}
+        unit_price: {type: string}
+        account_id: {type: string, format: uuid}
+        tax_rate_id: {type: [string, "null"], format: uuid}
+    NewPurchaseBill:
+      type: object
+      required: [vendor_id, vendor_invoice_number, bill_date, lines]
+      properties:
+        vendor_id: {type: string, format: uuid}
+        vendor_invoice_number: {type: string}
+        bill_date: {type: string, format: date}
+        due_date: {type: [string, "null"], format: date}
+        notes: {type: string}
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/NewPurchaseBillLine"}
+    UpdatePurchaseBill:
+      allOf:
+        - $ref: "#/components/schemas/NewPurchaseBill"
+        - type: object
+          required: [version]
+          properties:
+            version: {type: integer}
     SalesInvoiceLine:
       type: object
       required: [id, line_number, description, quantity, unit_price, line_net, account_id, tax_rate_id, vat_amount, line_total]

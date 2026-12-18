@@ -74,6 +74,10 @@ func WithAllocationChecker(checker AllocationChecker) ServiceOption {
 	return func(s *Service) { s.allocChecker = checker }
 }
 
+func WithBillAllocationChecker(checker AllocationChecker) ServiceOption {
+	return func(s *Service) { s.billAllocChecker = checker }
+}
+
 type Service struct {
 	db                *db.Pool
 	companies         CompanyTransactions
@@ -81,6 +85,7 @@ type Service struct {
 	balanceCalc       BalanceCalculator
 	vendorBalanceCalc VendorBalanceCalculator
 	allocChecker      AllocationChecker
+	billAllocChecker  AllocationChecker
 }
 
 func NewService(pool *db.Pool, companies CompanyTransactions, acct Accounting, opts ...ServiceOption) *Service {

@@ -92,6 +92,8 @@ var allowedFields = map[string][]string{
 		"payment_terms_days", "credit_limit", "is_withholding_agent", "is_active", "notes"},
 	"vendor": {"code", "name", "tin", "vat_registration_number", "contact_name", "phone", "email", "address",
 		"bank_name", "bank_account_number", "payment_terms_days", "default_withholding_rate_id", "is_active", "notes"},
+	"purchase_bill": {"vendor_id", "bill_number", "vendor_invoice_number", "bill_date", "due_date", "status",
+		"subtotal", "vat_total", "total", "journal_entry_id", "void_reason", "void_entry_id"},
 	"sales_invoice": {"customer_id", "invoice_number", "invoice_date", "due_date", "status", "reference",
 		"subtotal", "vat_total", "total", "journal_entry_id", "batch_id", "void_reason", "void_entry_id"},
 	"receipt": {"customer_id", "receipt_number", "receipt_date", "account_id", "payment_method", "amount_received",
