@@ -13,16 +13,17 @@ import (
 )
 
 type TaxRateRow struct {
-	ID        uuid.UUID
-	CompanyID uuid.UUID
-	Name      string
-	Rate      string
-	Kind      string
-	AppliesTo string
-	AccountID *uuid.UUID
-	IsActive  bool
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID             uuid.UUID
+	CompanyID      uuid.UUID
+	Name           string
+	Rate           string
+	Kind           string
+	AppliesTo      string
+	AccountID      *uuid.UUID
+	InputAccountID *uuid.UUID
+	IsActive       bool
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
 }
 
 type AccountMappingRow struct {
@@ -35,7 +36,7 @@ type AccountMappingRow struct {
 }
 
 const listTaxRates = `-- name: ListTaxRates :many
-SELECT id, company_id, name, rate::text AS rate, kind, applies_to, account_id, is_active, created_at, updated_at
+SELECT id, company_id, name, rate::text AS rate, kind, applies_to, account_id, input_account_id, is_active, created_at, updated_at
 FROM accounting.tax_rates
 WHERE company_id = $1
 ORDER BY kind, name, id
@@ -58,7 +59,7 @@ func (q *Queries) ListTaxRates(ctx context.Context, arg ListTaxRatesParams) ([]T
 	for rows.Next() {
 		var i TaxRateRow
 		if err := rows.Scan(
-			&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
+			&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.InputAccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -71,7 +72,7 @@ func (q *Queries) ListTaxRates(ctx context.Context, arg ListTaxRatesParams) ([]T
 }
 
 const getTaxRate = `-- name: GetTaxRate :one
-SELECT id, company_id, name, rate::text AS rate, kind, applies_to, account_id, is_active, created_at, updated_at
+SELECT id, company_id, name, rate::text AS rate, kind, applies_to, account_id, input_account_id, is_active, created_at, updated_at
 FROM accounting.tax_rates
 WHERE company_id = $1 AND id = $2
 `
@@ -85,62 +86,64 @@ func (q *Queries) GetTaxRate(ctx context.Context, arg GetTaxRateParams) (TaxRate
 	row := q.db.QueryRow(ctx, getTaxRate, arg.CompanyID, arg.ID)
 	var i TaxRateRow
 	err := row.Scan(
-		&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.InputAccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
 	)
 	return i, err
 }
 
 const createTaxRate = `-- name: CreateTaxRate :one
-INSERT INTO accounting.tax_rates (company_id, name, rate, kind, applies_to, account_id, is_active)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, company_id, name, rate::text AS rate, kind, applies_to, account_id, is_active, created_at, updated_at
+INSERT INTO accounting.tax_rates (company_id, name, rate, kind, applies_to, account_id, input_account_id, is_active)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+RETURNING id, company_id, name, rate::text AS rate, kind, applies_to, account_id, input_account_id, is_active, created_at, updated_at
 `
 
 type CreateTaxRateParams struct {
-	CompanyID uuid.UUID
-	Name      string
-	Rate      pgtype.Numeric
-	Kind      string
-	AppliesTo string
-	AccountID *uuid.UUID
-	IsActive  bool
+	CompanyID      uuid.UUID
+	Name           string
+	Rate           pgtype.Numeric
+	Kind           string
+	AppliesTo      string
+	AccountID      *uuid.UUID
+	InputAccountID *uuid.UUID
+	IsActive       bool
 }
 
 func (q *Queries) CreateTaxRate(ctx context.Context, arg CreateTaxRateParams) (TaxRateRow, error) {
 	row := q.db.QueryRow(ctx, createTaxRate,
-		arg.CompanyID, arg.Name, arg.Rate, arg.Kind, arg.AppliesTo, arg.AccountID, arg.IsActive,
+		arg.CompanyID, arg.Name, arg.Rate, arg.Kind, arg.AppliesTo, arg.AccountID, arg.InputAccountID, arg.IsActive,
 	)
 	var i TaxRateRow
 	err := row.Scan(
-		&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.InputAccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
 	)
 	return i, err
 }
 
 const updateTaxRate = `-- name: UpdateTaxRate :one
 UPDATE accounting.tax_rates
-SET name = $3, rate = $4, kind = $5, applies_to = $6, account_id = $7, updated_at = now()
+SET name = $3, rate = $4, kind = $5, applies_to = $6, account_id = $7, input_account_id = $8, updated_at = now()
 WHERE company_id = $1 AND id = $2
-RETURNING id, company_id, name, rate::text AS rate, kind, applies_to, account_id, is_active, created_at, updated_at
+RETURNING id, company_id, name, rate::text AS rate, kind, applies_to, account_id, input_account_id, is_active, created_at, updated_at
 `
 
 type UpdateTaxRateParams struct {
-	CompanyID uuid.UUID
-	ID        uuid.UUID
-	Name      string
-	Rate      pgtype.Numeric
-	Kind      string
-	AppliesTo string
-	AccountID *uuid.UUID
+	CompanyID      uuid.UUID
+	ID             uuid.UUID
+	Name           string
+	Rate           pgtype.Numeric
+	Kind           string
+	AppliesTo      string
+	AccountID      *uuid.UUID
+	InputAccountID *uuid.UUID
 }
 
 func (q *Queries) UpdateTaxRate(ctx context.Context, arg UpdateTaxRateParams) (TaxRateRow, error) {
 	row := q.db.QueryRow(ctx, updateTaxRate,
-		arg.CompanyID, arg.ID, arg.Name, arg.Rate, arg.Kind, arg.AppliesTo, arg.AccountID,
+		arg.CompanyID, arg.ID, arg.Name, arg.Rate, arg.Kind, arg.AppliesTo, arg.AccountID, arg.InputAccountID,
 	)
 	var i TaxRateRow
 	err := row.Scan(
-		&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.InputAccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
 	)
 	return i, err
 }
@@ -149,7 +152,7 @@ const setTaxRateActive = `-- name: SetTaxRateActive :one
 UPDATE accounting.tax_rates
 SET is_active = $3, updated_at = now()
 WHERE company_id = $1 AND id = $2
-RETURNING id, company_id, name, rate::text AS rate, kind, applies_to, account_id, is_active, created_at, updated_at
+RETURNING id, company_id, name, rate::text AS rate, kind, applies_to, account_id, input_account_id, is_active, created_at, updated_at
 `
 
 type SetTaxRateActiveParams struct {
@@ -162,7 +165,7 @@ func (q *Queries) SetTaxRateActive(ctx context.Context, arg SetTaxRateActivePara
 	row := q.db.QueryRow(ctx, setTaxRateActive, arg.CompanyID, arg.ID, arg.IsActive)
 	var i TaxRateRow
 	err := row.Scan(
-		&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
+		&i.ID, &i.CompanyID, &i.Name, &i.Rate, &i.Kind, &i.AppliesTo, &i.AccountID, &i.InputAccountID, &i.IsActive, &i.CreatedAt, &i.UpdatedAt,
 	)
 	return i, err
 }
@@ -240,7 +243,7 @@ func (q *Queries) UpsertAccountMapping(ctx context.Context, arg UpsertAccountMap
 const suggestAccountBySubtype = `-- name: SuggestAccountBySubtype :one
 SELECT id
 FROM accounting.accounts
-WHERE company_id = $1 AND subtype = $2 AND type = 'asset' AND is_active = true AND is_postable = true
+WHERE company_id = $1 AND subtype = $2 AND type = $3 AND is_active = true AND is_postable = true
 ORDER BY code, id
 LIMIT 1
 `
@@ -248,10 +251,11 @@ LIMIT 1
 type SuggestAccountBySubtypeParams struct {
 	CompanyID uuid.UUID
 	Subtype   *string
+	Type      string
 }
 
 func (q *Queries) SuggestAccountBySubtype(ctx context.Context, arg SuggestAccountBySubtypeParams) (uuid.UUID, error) {
-	row := q.db.QueryRow(ctx, suggestAccountBySubtype, arg.CompanyID, arg.Subtype)
+	row := q.db.QueryRow(ctx, suggestAccountBySubtype, arg.CompanyID, arg.Subtype, arg.Type)
 	var id uuid.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -279,7 +283,7 @@ func (q *Queries) AccountHasMappings(ctx context.Context, arg AccountHasMappings
 const findControlAccounts = `-- name: FindControlAccounts :many
 SELECT account_id
 FROM accounting.account_mappings
-WHERE company_id = $1 AND key = 'accounts_receivable' AND account_id = ANY($2::uuid[])
+WHERE company_id = $1 AND key IN ('accounts_receivable', 'accounts_payable') AND account_id = ANY($2::uuid[])
 `
 
 type FindControlAccountsParams struct {

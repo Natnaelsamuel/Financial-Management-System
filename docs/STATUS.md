@@ -1,7 +1,7 @@
 # Project status
 
-Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), and Phase 3 (Steps 3.1–3.11) are implemented across `api/`, migrations `000001`–`000024`, `web/`, and [openapi.yaml](../api/openapi.yaml).
-Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section) and Step 3.12; see [HISTORY.md](HISTORY.md) for per-step history.
+Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), and Phase 4 Step 4.1 are implemented across `api/`, migrations `000001`–`000025`, `web/`, and [openapi.yaml](../api/openapi.yaml).
+Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Steps 4.2–4.13; see [HISTORY.md](HISTORY.md) for per-step history.
 
 ## Modules and tables
 
@@ -42,4 +42,4 @@ See [DECISIONS.md](DECISIONS.md) for full rationale.
 - **Posting & immutability**: `NUMERIC(18,2)` serialized as strings; `accounting.Poster.Post` posts via savepoint inside caller tx under company lock, assigning gap-free `JE-` numbers with zero-consumption rollback and DB immutability/balance/period triggers.
 - **Posting mode & batches**: `realtime` default; `batch` mode saves manual/document drafts and blocks single posting (`opening_balance`, `reversal`, voids exempt). Batches (`B-`) validate all items via `BatchItemProvider` before allocating `JE-` numbers, enforce optional `control_total` and `batch_requires_second_poster`, and block switching to `realtime` while open batches exist.
 - **Reversals, opening balances & reports**: Admin-only reversals post immediately; copies create manual drafts. One non-reversed `opening_balance` entry per company via CSV preview/draft import. Ledger, trial balance, aging, statements, and reconciliation read repeatable-read snapshots.
-- **Partners, control accounts & PDFs**: Control accounts (`accounts_receivable`) block manual lines; `allocations_balance_guard` enforces invoice/receipt/credit-note limits; server-side `go-pdf/fpdf` generates document/statement PDFs.
+- **Partners, control accounts & PDFs**: Control accounts (`accounts_receivable`, `accounts_payable`) block manual lines while `withholding_payable` allows them; `allocations_balance_guard` enforces invoice/receipt/credit-note limits; server-side `go-pdf/fpdf` generates document/statement PDFs.

@@ -222,7 +222,7 @@ func journalAccountIssues(ctx context.Context, q *accountingsql.Queries, company
 			continue
 		}
 		if _, blocked := controlAccounts[id]; blocked {
-			issues = append(issues, fieldProblem("control_account_manual_entry", "Accounts mapped as accounts receivable cannot be used on manual journal lines", field))
+			issues = append(issues, fieldProblem("control_account_manual_entry", "Accounts mapped as accounts receivable or accounts payable cannot be used on manual journal lines", field))
 		}
 	}
 	return issues, nil

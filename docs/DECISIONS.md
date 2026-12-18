@@ -196,3 +196,9 @@ In batch posting mode the invoice editor offers an open-batch picker and `Add to
 Receipts and credit notes share the batch-mode editor pattern introduced in Step 3.10 (`Save and post` in real-time mode, open-batch picker + `Add to batch` in batch mode) and link directly from customer tabs and batch detail tables. Receipt editors pre-fill withholding from active `withholding` tax rates when the customer is a withholding agent, while credit-note editors auto-suggest an allocation up to `min(credit_note_total, balance_due)` when an original invoice is chosen.
 
 Receivables aging CSV export runs client-side with formula-injection quoting (`csvCell`) matching the trial balance export, and customer statements add a `Download PDF` action directly to the existing customer Statement tab.
+
+## Payable mappings, input VAT, and control accounts
+
+`accounting.tax_rates.input_account_id` (`000025`) is nullable on create/update and validated as an active postable `asset` account when provided on a VAT rate, while `account_id` on `sales`/`both` VAT rates requires an active postable `liability` account; requirement of `input_account_id` for positive purchase VAT rates is deferred to bill posting in Step 4.3.
+
+`accounts_payable` and `withholding_payable` require active postable `liability` accounts, with `accounts_payable` subtype suggestions enabled in `GET /account-mappings`. Only `accounts_receivable` and `accounts_payable` are enforced as control accounts rejecting manual journal lines (`control_account_manual_entry`); `withholding_payable` permits manual settlement entries, and `purchase_bill`, `vendor_payment`, `debit_note`, and `refund` are enforced as `managed_by_document` on reverse and copy.

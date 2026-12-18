@@ -24,14 +24,15 @@ const (
 )
 
 type taxRateResponse struct {
-	ID        uuid.UUID  `json:"id"`
-	CompanyID uuid.UUID  `json:"company_id"`
-	Name      string     `json:"name"`
-	Rate      string     `json:"rate"`
-	Kind      string     `json:"kind"`
-	AppliesTo string     `json:"applies_to"`
-	AccountID *uuid.UUID `json:"account_id"`
-	IsActive  bool       `json:"is_active"`
+	ID             uuid.UUID  `json:"id"`
+	CompanyID      uuid.UUID  `json:"company_id"`
+	Name           string     `json:"name"`
+	Rate           string     `json:"rate"`
+	Kind           string     `json:"kind"`
+	AppliesTo      string     `json:"applies_to"`
+	AccountID      *uuid.UUID `json:"account_id"`
+	InputAccountID *uuid.UUID `json:"input_account_id"`
+	IsActive       bool       `json:"is_active"`
 }
 
 type accountMappingResponse struct {
@@ -75,7 +76,17 @@ func TestTaxRatesAndAccountMappings(t *testing.T) {
 	inactiveAsset := admin.create(t, accountPayload("1400", "asset", &assetHeader.ID, true))
 	admin.request(t, "POST", accountsPath+"/"+inactiveAsset.ID.String()+"/deactivate", nil, 200)
 	vatOutput := admin.create(t, accountPayload("2100", "liability", nil, true))
+	vatInput := admin.create(t, accountPayload("1350", "asset", &assetHeader.ID, true))
+	apSub := "accounts_payable"
+	ap := admin.create(t, map[string]any{
+		"code": "2000", "name": "Accounts Payable", "type": "liability", "subtype": apSub, "is_postable": true,
+	})
+	whtPay := admin.create(t, accountPayload("2200", "liability", nil, true))
+	inactiveLiab := admin.create(t, accountPayload("2300", "liability", nil, true))
+	admin.request(t, "POST", accountsPath+"/"+inactiveLiab.ID.String()+"/deactivate", nil, 200)
+	liabHeader := admin.create(t, accountPayload("2900", "liability", nil, false))
 	revenue := admin.create(t, accountPayload("4100", "revenue", nil, true))
+	expense := admin.create(t, accountPayload("5100", "expense", nil, true))
 	otherVAT := other.create(t, accountPayload("2100", "liability", nil, true))
 
 	admin.request(t, "POST", fiscalYearsPath, fiscalYearPayload("monthly", "2042-01-01", "2042-12-31"), 201)
@@ -149,19 +160,49 @@ func TestTaxRatesAndAccountMappings(t *testing.T) {
 		deactivated := decode[taxRateResponse](t, deactRes)
 		require.False(t, deactivated.IsActive)
 		assertTaxAudit(t, f, companyID, deactRes, "tax_rate_deactivated", wht.ID)
+
+		// Input VAT account on purchase/both VAT rates: nullable on save, must be active postable asset.
+		purchaseVAT := decode[taxRateResponse](t, admin.request(t, "POST", taxRatesPath, map[string]any{
+			"name": "Purchase VAT 15%", "rate": "15", "kind": "vat", "applies_to": "purchases",
+		}, 201))
+		require.Nil(t, purchaseVAT.InputAccountID)
+		admin.failure(t, "PATCH", taxRatesPath+"/"+purchaseVAT.ID.String(), map[string]any{
+			"input_account_id": vatOutput.ID,
+		}, 400, "validation_failed")
+		admin.failure(t, "PATCH", taxRatesPath+"/"+purchaseVAT.ID.String(), map[string]any{
+			"input_account_id": inactiveAsset.ID,
+		}, 400, "validation_failed")
+		admin.failure(t, "PATCH", taxRatesPath+"/"+purchaseVAT.ID.String(), map[string]any{
+			"input_account_id": otherVAT.ID,
+		}, 400, "validation_failed")
+		purchasePatchRes := admin.request(t, "PATCH", taxRatesPath+"/"+purchaseVAT.ID.String(), map[string]any{
+			"input_account_id": vatInput.ID,
+		}, 200)
+		purchaseUpdated := decode[taxRateResponse](t, purchasePatchRes)
+		require.Equal(t, &vatInput.ID, purchaseUpdated.InputAccountID)
+		assertTaxAudit(t, f, companyID, purchasePatchRes, "tax_rate_updated", purchaseVAT.ID)
 	})
 
 	t.Run("account mappings, subtype suggestion, and mapped account protection", func(t *testing.T) {
 		initial := decode[accountMappingsListResponse](t, finance.request(t, "GET", accountMappingsPath, nil, 200))
 		require.Empty(t, initial.Items)
 		require.Equal(t, ar.ID, initial.Suggestions["accounts_receivable"])
+		require.Equal(t, ap.ID, initial.Suggestions["accounts_payable"])
 
 		finance.failure(t, "PUT", accountMappingsPath+"/accounts_receivable", map[string]any{"account_id": ar.ID}, 403, "forbidden")
+		finance.failure(t, "PUT", accountMappingsPath+"/accounts_payable", map[string]any{"account_id": ap.ID}, 403, "forbidden")
 		admin.failure(t, "PUT", accountMappingsPath+"/unknown_key", map[string]any{"account_id": ar.ID}, 400, "validation_failed")
 		admin.failure(t, "PUT", accountMappingsPath+"/accounts_receivable", map[string]any{"account_id": assetHeader.ID}, 400, "validation_failed")
 		admin.failure(t, "PUT", accountMappingsPath+"/accounts_receivable", map[string]any{"account_id": inactiveAsset.ID}, 400, "validation_failed")
 		admin.failure(t, "PUT", accountMappingsPath+"/accounts_receivable", map[string]any{"account_id": revenue.ID}, 400, "validation_failed")
 		admin.failure(t, "PUT", accountMappingsPath+"/accounts_receivable", map[string]any{"account_id": otherVAT.ID}, 400, "validation_failed")
+
+		// Payable mappings require active postable liability accounts.
+		admin.failure(t, "PUT", accountMappingsPath+"/accounts_payable", map[string]any{"account_id": ar.ID}, 400, "validation_failed")
+		admin.failure(t, "PUT", accountMappingsPath+"/accounts_payable", map[string]any{"account_id": liabHeader.ID}, 400, "validation_failed")
+		admin.failure(t, "PUT", accountMappingsPath+"/accounts_payable", map[string]any{"account_id": inactiveLiab.ID}, 400, "validation_failed")
+		admin.failure(t, "PUT", accountMappingsPath+"/accounts_payable", map[string]any{"account_id": otherVAT.ID}, 400, "validation_failed")
+		admin.failure(t, "PUT", accountMappingsPath+"/withholding_payable", map[string]any{"account_id": cash.ID}, 400, "validation_failed")
 
 		putAR := admin.request(t, "PUT", accountMappingsPath+"/accounts_receivable", map[string]any{"account_id": ar.ID}, 200)
 		mappedAR := decode[accountMappingResponse](t, putAR)
@@ -171,8 +212,19 @@ func TestTaxRatesAndAccountMappings(t *testing.T) {
 
 		admin.request(t, "PUT", accountMappingsPath+"/withholding_receivable", map[string]any{"account_id": whtRec.ID}, 200)
 
+		putAP := admin.request(t, "PUT", accountMappingsPath+"/accounts_payable", map[string]any{"account_id": ap.ID}, 200)
+		mappedAP := decode[accountMappingResponse](t, putAP)
+		require.Equal(t, "accounts_payable", mappedAP.Key)
+		require.Equal(t, ap.ID.String(), mappedAP.AccountID)
+		assertTaxAudit(t, f, companyID, putAP, "account_mapping_updated", ap.ID)
+
+		putWhtPay := admin.request(t, "PUT", accountMappingsPath+"/withholding_payable", map[string]any{"account_id": whtPay.ID}, 200)
+		mappedWhtPay := decode[accountMappingResponse](t, putWhtPay)
+		require.Equal(t, "withholding_payable", mappedWhtPay.Key)
+		assertTaxAudit(t, f, companyID, putWhtPay, "account_mapping_updated", whtPay.ID)
+
 		afterMap := decode[accountMappingsListResponse](t, finance.request(t, "GET", accountMappingsPath, nil, 200))
-		require.Len(t, afterMap.Items, 2)
+		require.Len(t, afterMap.Items, 4)
 		require.Empty(t, afterMap.Suggestions)
 
 		// Mapped account cannot be deactivated, deleted, retyped, or made a header.
@@ -180,6 +232,11 @@ func TestTaxRatesAndAccountMappings(t *testing.T) {
 		admin.failure(t, "DELETE", accountsPath+"/"+ar.ID.String(), nil, 409, "conflict")
 		admin.failure(t, "PATCH", accountsPath+"/"+ar.ID.String(), map[string]any{"type": "liability", "parent_id": nil}, 409, "conflict")
 		admin.failure(t, "PATCH", accountsPath+"/"+ar.ID.String(), map[string]any{"is_postable": false}, 409, "conflict")
+		admin.failure(t, "POST", accountsPath+"/"+ap.ID.String()+"/deactivate", nil, 409, "conflict")
+		admin.failure(t, "DELETE", accountsPath+"/"+ap.ID.String(), nil, 409, "conflict")
+		admin.failure(t, "PATCH", accountsPath+"/"+ap.ID.String(), map[string]any{"type": "asset"}, 409, "conflict")
+		admin.failure(t, "PATCH", accountsPath+"/"+ap.ID.String(), map[string]any{"is_postable": false}, 409, "conflict")
+		admin.failure(t, "POST", accountsPath+"/"+whtPay.ID.String()+"/deactivate", nil, 409, "conflict")
 
 		// Other company cannot see our mappings
 		otherMappings := decode[accountMappingsListResponse](t, other.request(t, "GET", accountMappingsPath+"?company_id="+companyID.String(), nil, 200))
@@ -196,8 +253,25 @@ func TestTaxRatesAndAccountMappings(t *testing.T) {
 		manualInput["save_as_draft"] = true
 		admin.failure(t, "POST", journalPath, manualInput, 409, "control_account_manual_entry")
 
-		// Opening balance CSV import to the AR control account is allowed.
-		csvBody := "account_code,debit,credit\n1200,500.00,0\n1010,0,500.00\n"
+		manualAP := journalPayload("2042-01-15", "Manual AP line",
+			journalLinePayload(expense.ID, "100.00", "0.00", "Exp"),
+			journalLinePayload(ap.ID, "0.00", "100.00", "AP"),
+		)
+		manualAP["save_as_draft"] = false
+		admin.failure(t, "POST", journalPath, manualAP, 409, "control_account_manual_entry")
+		manualAP["save_as_draft"] = true
+		admin.failure(t, "POST", journalPath, manualAP, 409, "control_account_manual_entry")
+
+		// withholding_payable is NOT a control account and accepts manual journal lines.
+		manualWhtPay := journalPayload("2042-01-15", "Settle withholding payable",
+			journalLinePayload(whtPay.ID, "75.00", "0.00", "WHT"),
+			journalLinePayload(cash.ID, "0.00", "75.00", "Bank"),
+		)
+		manualWhtPay["save_as_draft"] = false
+		admin.request(t, "POST", journalPath, manualWhtPay, 201)
+
+		// Opening balance CSV import to both AR and AP control accounts is allowed.
+		csvBody := "account_code,debit,credit\n1200,500.00,0\n2000,0,200.00\n1010,0,300.00\n"
 		res := uploadOpeningBalances(t, admin, openingImportPath, "2042-01-01", csvBody, 201)
 		obDraft := decode[journalResponse](t, res)
 		admin.request(t, "POST", journalPostPath(obDraft.ID), nil, 200)
@@ -211,7 +285,7 @@ func TestTaxRatesAndAccountMappings(t *testing.T) {
 			`, companyID).Scan(&periodID)
 		}))
 
-		for i, src := range []string{"sales_invoice", "receipt", "credit_note"} {
+		for i, src := range []string{"sales_invoice", "receipt", "credit_note", "purchase_bill", "vendor_payment", "debit_note", "refund"} {
 			var entryID uuid.UUID
 			partnerID := uuid.New()
 			seq := int64(9000 + i)
@@ -277,8 +351,10 @@ func TestTaxRatesAndAccountMappings(t *testing.T) {
 		lockedAdmin.selectCompany(t, companyID)
 
 		otherLiab := admin.create(t, accountPayload("2110", "liability", nil, true))
+		otherAsset := admin.create(t, accountPayload("1360", "asset", &assetHeader.ID, true))
 		lockedAdmin.failure(t, "PATCH", taxRatesPath+"/"+usedRateID.String(), map[string]any{"rate": "16"}, 409, "conflict")
 		lockedAdmin.failure(t, "PATCH", taxRatesPath+"/"+usedRateID.String(), map[string]any{"account_id": otherLiab.ID}, 409, "conflict")
+		lockedAdmin.failure(t, "PATCH", taxRatesPath+"/"+usedRateID.String(), map[string]any{"input_account_id": otherAsset.ID}, 409, "conflict")
 
 		// Renaming without changing rate/account and deactivating remain allowed.
 		renamed := decode[taxRateResponse](t, lockedAdmin.request(t, "PATCH", taxRatesPath+"/"+usedRateID.String(), map[string]any{

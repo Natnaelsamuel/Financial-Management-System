@@ -21,32 +21,35 @@ import (
 )
 
 type TaxRate struct {
-	ID        uuid.UUID  `json:"id"`
-	CompanyID uuid.UUID  `json:"company_id"`
-	Name      string     `json:"name"`
-	Rate      string     `json:"rate"`
-	Kind      string     `json:"kind"`
-	AppliesTo string     `json:"applies_to"`
-	AccountID *uuid.UUID `json:"account_id"`
-	IsActive  bool       `json:"is_active"`
-	CreatedAt time.Time  `json:"created_at"`
-	UpdatedAt time.Time  `json:"updated_at"`
+	ID             uuid.UUID  `json:"id"`
+	CompanyID      uuid.UUID  `json:"company_id"`
+	Name           string     `json:"name"`
+	Rate           string     `json:"rate"`
+	Kind           string     `json:"kind"`
+	AppliesTo      string     `json:"applies_to"`
+	AccountID      *uuid.UUID `json:"account_id"`
+	InputAccountID *uuid.UUID `json:"input_account_id"`
+	IsActive       bool       `json:"is_active"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
 }
 
 type NewTaxRate struct {
-	Name      string     `json:"name"`
-	Rate      string     `json:"rate"`
-	Kind      string     `json:"kind"`
-	AppliesTo string     `json:"applies_to"`
-	AccountID *uuid.UUID `json:"account_id"`
+	Name           string     `json:"name"`
+	Rate           string     `json:"rate"`
+	Kind           string     `json:"kind"`
+	AppliesTo      string     `json:"applies_to"`
+	AccountID      *uuid.UUID `json:"account_id"`
+	InputAccountID *uuid.UUID `json:"input_account_id"`
 }
 
 type UpdateTaxRateInput struct {
-	Name      *string    `json:"name"`
-	Rate      *string    `json:"rate"`
-	Kind      *string    `json:"kind"`
-	AppliesTo *string    `json:"applies_to"`
-	AccountID *uuid.UUID `json:"account_id"`
+	Name           *string    `json:"name"`
+	Rate           *string    `json:"rate"`
+	Kind           *string    `json:"kind"`
+	AppliesTo      *string    `json:"applies_to"`
+	AccountID      *uuid.UUID `json:"account_id"`
+	InputAccountID *uuid.UUID `json:"input_account_id"`
 }
 
 type AccountMapping struct {
@@ -97,12 +100,12 @@ func (s *Service) CreateTaxRate(ctx context.Context, identity auth.Identity, inp
 	var result TaxRate
 	err = s.companies.WithAdminTx(ctx, identity, func(tx pgx.Tx) error {
 		q := accountingsql.New(tx)
-		if err := validateTaxRateAccount(ctx, q, identity.CompanyID, input.Kind, input.AppliesTo, input.AccountID); err != nil {
+		if err := validateTaxRateAccounts(ctx, q, identity.CompanyID, input.Kind, input.AppliesTo, input.AccountID, input.InputAccountID); err != nil {
 			return err
 		}
 		row, err := q.CreateTaxRate(ctx, accountingsql.CreateTaxRateParams{
 			CompanyID: identity.CompanyID, Name: name, Rate: rateNum, Kind: input.Kind,
-			AppliesTo: input.AppliesTo, AccountID: input.AccountID, IsActive: true,
+			AppliesTo: input.AppliesTo, AccountID: input.AccountID, InputAccountID: input.InputAccountID, IsActive: true,
 		})
 		if err != nil {
 			return taxRateWriteError(err)
@@ -160,7 +163,7 @@ func (s *Service) CreateDefaultTaxRates(ctx context.Context, identity auth.Ident
 }
 
 func (s *Service) UpdateTaxRate(ctx context.Context, identity auth.Identity, id uuid.UUID, input UpdateTaxRateInput) (TaxRate, error) {
-	if input.Name == nil && input.Rate == nil && input.Kind == nil && input.AppliesTo == nil && input.AccountID == nil {
+	if input.Name == nil && input.Rate == nil && input.Kind == nil && input.AppliesTo == nil && input.AccountID == nil && input.InputAccountID == nil {
 		return TaxRate{}, problem("validation_failed", "Provide at least one tax rate field to update")
 	}
 	var result TaxRate
@@ -195,6 +198,10 @@ func (s *Service) UpdateTaxRate(ctx context.Context, identity auth.Identity, id 
 		if input.AccountID != nil {
 			accountID = input.AccountID
 		}
+		inputAccountID := before.InputAccountID
+		if input.InputAccountID != nil {
+			inputAccountID = input.InputAccountID
+		}
 
 		cleanName, rateNum, err := validateTaxRateFields(name, rateStr, kind, appliesTo)
 		if err != nil {
@@ -202,21 +209,22 @@ func (s *Service) UpdateTaxRate(ctx context.Context, identity auth.Identity, id 
 		}
 		rateChanged := !numericStringsEqual(before.Rate, rateStr)
 		accountChanged := !uuidPtrEqual(before.AccountID, accountID)
-		if before.Kind == "vat" && (rateChanged || accountChanged) && s.taxRateUsed != nil {
+		inputAccountChanged := !uuidPtrEqual(before.InputAccountID, inputAccountID)
+		if before.Kind == "vat" && (rateChanged || accountChanged || inputAccountChanged) && s.taxRateUsed != nil {
 			used, err := s.taxRateUsed(ctx, tx, identity.CompanyID, id)
 			if err != nil {
 				return err
 			}
 			if used {
-				return problem("conflict", "A VAT rate used on a posted document cannot change its rate or account")
+				return problem("conflict", "A VAT rate used on a posted document cannot change its rate or accounts")
 			}
 		}
-		if err := validateTaxRateAccount(ctx, q, identity.CompanyID, kind, appliesTo, accountID); err != nil {
+		if err := validateTaxRateAccounts(ctx, q, identity.CompanyID, kind, appliesTo, accountID, inputAccountID); err != nil {
 			return err
 		}
 		updated, err := q.UpdateTaxRate(ctx, accountingsql.UpdateTaxRateParams{
 			CompanyID: identity.CompanyID, ID: id, Name: cleanName, Rate: rateNum,
-			Kind: kind, AppliesTo: appliesTo, AccountID: accountID,
+			Kind: kind, AppliesTo: appliesTo, AccountID: accountID, InputAccountID: inputAccountID,
 		})
 		if err != nil {
 			return taxRateWriteError(err)
@@ -266,20 +274,34 @@ func (s *Service) ListAccountMappings(ctx context.Context, identity auth.Identit
 		if err != nil {
 			return err
 		}
-		hasAR := false
+		hasAR, hasAP := false, false
 		for _, row := range rows {
-			if row.Key == "accounts_receivable" {
+			switch row.Key {
+			case "accounts_receivable":
 				hasAR = true
+			case "accounts_payable":
+				hasAP = true
 			}
 			result.Items = append(result.Items, accountMappingFrom(row))
 		}
 		if !hasAR {
 			sub := "accounts_receivable"
 			suggestedID, err := q.SuggestAccountBySubtype(ctx, accountingsql.SuggestAccountBySubtypeParams{
-				CompanyID: identity.CompanyID, Subtype: &sub,
+				CompanyID: identity.CompanyID, Subtype: &sub, Type: "asset",
 			})
 			if err == nil {
 				result.Suggestions["accounts_receivable"] = suggestedID
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+		}
+		if !hasAP {
+			sub := "accounts_payable"
+			suggestedID, err := q.SuggestAccountBySubtype(ctx, accountingsql.SuggestAccountBySubtypeParams{
+				CompanyID: identity.CompanyID, Subtype: &sub, Type: "liability",
+			})
+			if err == nil {
+				result.Suggestions["accounts_payable"] = suggestedID
 			} else if !errors.Is(err, pgx.ErrNoRows) {
 				return err
 			}
@@ -290,7 +312,8 @@ func (s *Service) ListAccountMappings(ctx context.Context, identity auth.Identit
 }
 
 func (s *Service) PutAccountMapping(ctx context.Context, identity auth.Identity, key string, input PutAccountMappingInput) (AccountMapping, error) {
-	if !isValidMappingKey(key) {
+	expectedType, ok := expectedMappingAccountType(key)
+	if !ok {
 		return AccountMapping{}, fieldProblem("validation_failed", "Unsupported account mapping key", "key")
 	}
 	if input.AccountID == uuid.Nil {
@@ -299,15 +322,16 @@ func (s *Service) PutAccountMapping(ctx context.Context, identity auth.Identity,
 	var result AccountMapping
 	err := s.companies.WithAdminTx(ctx, identity, func(tx pgx.Tx) error {
 		q := accountingsql.New(tx)
+		msg := "Select an active postable " + expectedType + " account in this company"
 		acct, err := getAccount(ctx, q, identity.CompanyID, input.AccountID)
 		if errors.Is(err, errAccountNotFound) {
-			return fieldProblem("validation_failed", "Select an active postable asset account in this company", "account_id")
+			return fieldProblem("validation_failed", msg, "account_id")
 		}
 		if err != nil {
 			return err
 		}
-		if !acct.IsActive || !acct.IsPostable || acct.Type != "asset" {
-			return fieldProblem("validation_failed", "Select an active postable asset account in this company", "account_id")
+		if !acct.IsActive || !acct.IsPostable || acct.Type != expectedType {
+			return fieldProblem("validation_failed", msg, "account_id")
 		}
 		var before audit.Snapshot
 		existing, err := q.GetAccountMapping(ctx, accountingsql.GetAccountMappingParams{CompanyID: identity.CompanyID, Key: key})
@@ -492,8 +516,15 @@ func (s *Service) GetARReconciliationInTx(ctx context.Context, tx pgx.Tx, compan
 	return result, rows.Err()
 }
 
-func isValidMappingKey(key string) bool {
-	return key == "accounts_receivable" || key == "withholding_receivable"
+func expectedMappingAccountType(key string) (string, bool) {
+	switch key {
+	case "accounts_receivable", "withholding_receivable":
+		return "asset", true
+	case "accounts_payable", "withholding_payable":
+		return "liability", true
+	default:
+		return "", false
+	}
 }
 
 func validateTaxRateFields(name, rate, kind, appliesTo string) (string, pgtype.Numeric, error) {
@@ -521,41 +552,56 @@ func validateTaxRateFields(name, rate, kind, appliesTo string) (string, pgtype.N
 	return cleanName, num, nil
 }
 
-func validateTaxRateAccount(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, kind, appliesTo string, accountID *uuid.UUID) error {
+func validateTaxRateAccounts(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, kind, appliesTo string, accountID, inputAccountID *uuid.UUID) error {
+	if err := validateTaxRateAccountField(ctx, q, companyID, "account_id", accountID, func(acct Account) error {
+		if kind == "vat" && (appliesTo == "sales" || appliesTo == "both") && acct.Type != "liability" {
+			return fieldProblem("validation_failed", "Output VAT on sales must use a liability account", "account_id")
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	return validateTaxRateAccountField(ctx, q, companyID, "input_account_id", inputAccountID, func(acct Account) error {
+		if kind == "vat" && acct.Type != "asset" {
+			return fieldProblem("validation_failed", "Input VAT on purchases must use an asset account", "input_account_id")
+		}
+		return nil
+	})
+}
+
+func validateTaxRateAccountField(ctx context.Context, q *accountingsql.Queries, companyID uuid.UUID, field string, accountID *uuid.UUID, check func(Account) error) error {
 	if accountID == nil {
 		return nil
 	}
 	if *accountID == uuid.Nil {
-		return fieldProblem("validation_failed", "Provide a valid account ID", "account_id")
+		return fieldProblem("validation_failed", "Provide a valid account ID", field)
 	}
 	acct, err := getAccount(ctx, q, companyID, *accountID)
 	if errors.Is(err, errAccountNotFound) {
-		return fieldProblem("validation_failed", "Select an active postable account in this company", "account_id")
+		return fieldProblem("validation_failed", "Select an active postable account in this company", field)
 	}
 	if err != nil {
 		return err
 	}
 	if !acct.IsActive || !acct.IsPostable {
-		return fieldProblem("validation_failed", "Select an active postable account in this company", "account_id")
+		return fieldProblem("validation_failed", "Select an active postable account in this company", field)
 	}
-	if kind == "vat" && appliesTo == "sales" && acct.Type != "liability" {
-		return fieldProblem("validation_failed", "Output VAT on sales must use a liability account", "account_id")
-	}
-	return nil
+	return check(acct)
 }
 
 func taxRateFrom(row accountingsql.TaxRateRow) TaxRate {
 	return TaxRate{
-		ID:        row.ID,
-		CompanyID: row.CompanyID,
-		Name:      row.Name,
-		Rate:      row.Rate,
-		Kind:      row.Kind,
-		AppliesTo: row.AppliesTo,
-		AccountID: row.AccountID,
-		IsActive:  row.IsActive,
-		CreatedAt: row.CreatedAt.Time,
-		UpdatedAt: row.UpdatedAt.Time,
+		ID:             row.ID,
+		CompanyID:      row.CompanyID,
+		Name:           row.Name,
+		Rate:           row.Rate,
+		Kind:           row.Kind,
+		AppliesTo:      row.AppliesTo,
+		AccountID:      row.AccountID,
+		InputAccountID: row.InputAccountID,
+		IsActive:       row.IsActive,
+		CreatedAt:      row.CreatedAt.Time,
+		UpdatedAt:      row.UpdatedAt.Time,
 	}
 }
 
@@ -593,12 +639,13 @@ func recordTaxAudit(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entityT
 
 func taxRateSnapshot(tr TaxRate) audit.Snapshot {
 	return audit.Snapshot{
-		"name":       tr.Name,
-		"rate":       tr.Rate,
-		"kind":       tr.Kind,
-		"applies_to": tr.AppliesTo,
-		"account_id": tr.AccountID,
-		"is_active":  tr.IsActive,
+		"name":             tr.Name,
+		"rate":             tr.Rate,
+		"kind":             tr.Kind,
+		"applies_to":       tr.AppliesTo,
+		"account_id":       tr.AccountID,
+		"input_account_id": tr.InputAccountID,
+		"is_active":        tr.IsActive,
 	}
 }
 

@@ -502,7 +502,7 @@ paths:
         - name: key
           in: path
           required: true
-          schema: {type: string, enum: [accounts_receivable, withholding_receivable]}
+          schema: {type: string, enum: [accounts_receivable, withholding_receivable, accounts_payable, withholding_payable]}
         - $ref: "#/components/parameters/CSRF"
       requestBody:
         required: true
@@ -4429,7 +4429,7 @@ components:
               type: string
     TaxRate:
       type: object
-      required: [id, company_id, name, rate, kind, applies_to, account_id, is_active, created_at, updated_at]
+      required: [id, company_id, name, rate, kind, applies_to, account_id, input_account_id, is_active, created_at, updated_at]
       properties:
         id: {type: string, format: uuid}
         company_id: {type: string, format: uuid}
@@ -4438,6 +4438,7 @@ components:
         kind: {type: string, enum: [vat, withholding]}
         applies_to: {type: string, enum: [sales, purchases, both]}
         account_id: {type: [string, "null"], format: uuid}
+        input_account_id: {type: [string, "null"], format: uuid}
         is_active: {type: boolean}
         created_at: {type: string, format: date-time}
         updated_at: {type: string, format: date-time}
@@ -4450,6 +4451,7 @@ components:
         kind: {type: string, enum: [vat, withholding]}
         applies_to: {type: string, enum: [sales, purchases, both]}
         account_id: {type: [string, "null"], format: uuid}
+        input_account_id: {type: [string, "null"], format: uuid}
     UpdateTaxRate:
       type: object
       properties:
@@ -4458,11 +4460,12 @@ components:
         kind: {type: string, enum: [vat, withholding]}
         applies_to: {type: string, enum: [sales, purchases, both]}
         account_id: {type: [string, "null"], format: uuid}
+        input_account_id: {type: [string, "null"], format: uuid}
     AccountMapping:
       type: object
       required: [key, account_id, account_code, account_name, account_type, account_subtype]
       properties:
-        key: {type: string, enum: [accounts_receivable, withholding_receivable]}
+        key: {type: string, enum: [accounts_receivable, withholding_receivable, accounts_payable, withholding_payable]}
         account_id: {type: string, format: uuid}
         account_code: {type: string}
         account_name: {type: string}
