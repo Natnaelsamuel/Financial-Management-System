@@ -101,13 +101,7 @@ func TestPurchaseBills(t *testing.T) {
 	yearRes := admin.request(t, "POST", "/api/v1/fiscal-years", map[string]any{
 		"name": "FY 2044", "start_date": "2044-01-01", "end_date": "2044-02-28", "mode": "monthly",
 	}, 201)
-	var fy struct {
-		Periods []struct {
-			ID        uuid.UUID `json:"id"`
-			StartDate string    `json:"start_date"`
-		} `json:"periods"`
-	}
-	fy = decode[struct {
+	fy := decode[struct {
 		Periods []struct {
 			ID        uuid.UUID `json:"id"`
 			StartDate string    `json:"start_date"`
