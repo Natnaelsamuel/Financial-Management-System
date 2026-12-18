@@ -68,6 +68,16 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	memberWrites.Post("/api/v1/purchase-bills/{id}/post", h.postPurchaseBill)
 	adminWrites.Post("/api/v1/purchase-bills/{id}/void", h.voidPurchaseBill)
 
+	members.Get("/api/v1/vendor-payments", h.listVendorPayments)
+	members.Get("/api/v1/vendor-payments/{id}", h.getVendorPayment)
+	memberWrites.Post("/api/v1/vendor-payments", h.createVendorPayment)
+	memberWrites.Put("/api/v1/vendor-payments/{id}", h.updateVendorPayment)
+	memberWrites.Delete("/api/v1/vendor-payments/{id}", h.deleteVendorPayment)
+	memberWrites.Post("/api/v1/vendor-payments/{id}/post", h.postVendorPayment)
+	adminWrites.Post("/api/v1/vendor-payments/{id}/void", h.voidVendorPayment)
+	memberWrites.Post("/api/v1/vendor-payments/{id}/allocations", h.allocateVendorPayment)
+	memberWrites.Delete("/api/v1/payable-allocations/{id}", h.reversePayableAllocation)
+
 	members.Get("/api/v1/sales-invoices", h.listSalesInvoices)
 	members.Get("/api/v1/sales-invoices/{id}", h.getSalesInvoice)
 	members.Get("/api/v1/sales-invoices/{id}/pdf", h.getSalesInvoicePDF)

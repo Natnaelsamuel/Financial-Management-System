@@ -309,11 +309,15 @@ func (s *Service) GetVendorBalance(ctx context.Context, identity auth.Identity, 
 			result, err = s.vendorBalanceCalc(ctx, tx, identity.CompanyID, id)
 			return err
 		}
+		bal, err := partnerssql.New(tx).GetVendorBalanceAmounts(ctx, identity.CompanyID, id)
+		if err != nil {
+			return err
+		}
 		result = VendorBalance{
 			VendorID:         id,
-			BillsOutstanding: "0.00",
-			UnappliedCredits: "0.00",
-			NetBalance:       "0.00",
+			BillsOutstanding: bal.BillsOutstanding,
+			UnappliedCredits: bal.UnappliedCredits,
+			NetBalance:       subtractDecimals(bal.BillsOutstanding, bal.UnappliedCredits),
 		}
 		return nil
 	})

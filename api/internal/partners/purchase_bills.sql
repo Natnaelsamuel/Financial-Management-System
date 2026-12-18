@@ -5,7 +5,10 @@ SELECT b.id, b.company_id, b.vendor_id, b.bill_number, b.number_seq, b.vendor_in
        b.journal_entry_id, b.is_opening, b.version,
        b.created_by, b.created_at, b.updated_at, b.posted_by, b.posted_at,
        b.voided_by, b.voided_at, b.void_reason, b.void_entry_id,
-       '0.00'::text AS amount_allocated
+       COALESCE((
+           SELECT sum(a.amount) FROM partners.payable_allocations a
+           WHERE a.company_id = b.company_id AND a.bill_id = b.id AND a.status = 'active'
+       ), 0.00)::text AS amount_allocated
 FROM partners.purchase_bills b
 JOIN partners.vendors v ON v.company_id = b.company_id AND v.id = b.vendor_id
 WHERE b.company_id = sqlc.arg(company_id)
@@ -16,8 +19,14 @@ WHERE b.company_id = sqlc.arg(company_id)
   AND (sqlc.narg(due_from)::date IS NULL OR b.due_date >= sqlc.narg(due_from))
   AND (sqlc.narg(due_to)::date IS NULL OR b.due_date <= sqlc.narg(due_to))
   AND (sqlc.narg(overdue)::boolean IS NULL
-       OR (sqlc.narg(overdue) = true AND b.status = 'posted' AND b.due_date < CURRENT_DATE AND b.total > 0)
-       OR (sqlc.narg(overdue) = false AND NOT (b.status = 'posted' AND b.due_date < CURRENT_DATE AND b.total > 0)))
+       OR (sqlc.narg(overdue) = true AND b.status = 'posted' AND b.due_date < CURRENT_DATE AND (b.total - COALESCE((
+           SELECT sum(a.amount) FROM partners.payable_allocations a
+           WHERE a.company_id = b.company_id AND a.bill_id = b.id AND a.status = 'active'
+       ), 0)) > 0)
+       OR (sqlc.narg(overdue) = false AND NOT (b.status = 'posted' AND b.due_date < CURRENT_DATE AND (b.total - COALESCE((
+           SELECT sum(a.amount) FROM partners.payable_allocations a
+           WHERE a.company_id = b.company_id AND a.bill_id = b.id AND a.status = 'active'
+       ), 0)) > 0)))
   AND (sqlc.arg(search_text)::text = ''
        OR strpos(lower(COALESCE(b.bill_number, '')), lower(sqlc.arg(search_text))) > 0
        OR strpos(lower(b.vendor_invoice_number), lower(sqlc.arg(search_text))) > 0
@@ -34,7 +43,10 @@ SELECT id, company_id, vendor_id, bill_number, number_seq, vendor_invoice_number
        journal_entry_id, is_opening, version,
        created_by, created_at, updated_at, posted_by, posted_at,
        voided_by, voided_at, void_reason, void_entry_id,
-       '0.00'::text AS amount_allocated
+       COALESCE((
+           SELECT sum(a.amount) FROM partners.payable_allocations a
+           WHERE a.company_id = partners.purchase_bills.company_id AND a.bill_id = partners.purchase_bills.id AND a.status = 'active'
+       ), 0.00)::text AS amount_allocated
 FROM partners.purchase_bills
 WHERE company_id = $1 AND id = $2;
 
@@ -45,7 +57,10 @@ SELECT id, company_id, vendor_id, bill_number, number_seq, vendor_invoice_number
        journal_entry_id, is_opening, version,
        created_by, created_at, updated_at, posted_by, posted_at,
        voided_by, voided_at, void_reason, void_entry_id,
-       '0.00'::text AS amount_allocated
+       COALESCE((
+           SELECT sum(a.amount) FROM partners.payable_allocations a
+           WHERE a.company_id = partners.purchase_bills.company_id AND a.bill_id = partners.purchase_bills.id AND a.status = 'active'
+       ), 0.00)::text AS amount_allocated
 FROM partners.purchase_bills
 WHERE company_id = $1 AND id = $2
 FOR UPDATE;

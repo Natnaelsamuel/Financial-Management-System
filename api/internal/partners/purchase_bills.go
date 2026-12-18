@@ -509,6 +509,8 @@ func (s *Service) VoidPurchaseBill(ctx context.Context, identity auth.Identity, 
 		hasAlloc := false
 		if s.billAllocChecker != nil {
 			hasAlloc, err = s.billAllocChecker(ctx, tx, identity.CompanyID, id)
+		} else {
+			hasAlloc, err = q.HasActiveBillAllocations(ctx, identity.CompanyID, id)
 		}
 		if err != nil {
 			return err

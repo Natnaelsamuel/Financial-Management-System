@@ -210,3 +210,7 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 ## Purchase bills
 
 `partners.purchase_bills` (`000027`) enforces unique non-void supplier invoice numbers per `(company_id, vendor_id, lower(btrim(vendor_invoice_number)))` (`409 duplicate_vendor_invoice` on save and post) and rejects mapped `accounts_receivable` control accounts on expense/asset lines. Positive purchase VAT rates are allowed on draft save without `input_account_id` and checked at posting, and `IsTaxRateUsedOnPostedInvoice` covers `purchase_bill_lines` so posted/voided bills lock tax rate and account edits. `VoidPurchaseBill` uses `WithBillAllocationChecker` until `partners.payable_allocations` is added in Step 4.4.
+
+## Vendor payments and payable allocations
+
+`partners.vendor_payments` and `partners.payable_allocations` (`000028`) enforce active allocation totals on bills and payments via the deferred `payable_allocations_balance_guard` constraint trigger and lock `vendor`, `purchase_bills` ordered by `id`, `vendor_payment`, and `number_sequences`. Inactive-vendor payments are restricted to Admins, `VoidVendorPayment` uses `WithPaymentRefundChecker` until Step 4.6 adds refunds, and `GetVendorBalance` now computes live `bills_outstanding` and `unapplied_credits`.
