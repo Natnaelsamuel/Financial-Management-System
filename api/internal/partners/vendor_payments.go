@@ -524,7 +524,17 @@ func (s *Service) VoidVendorPayment(ctx context.Context, identity auth.Identity,
 				return err
 			}
 			if hasRefund {
-				return problem("conflict", "Voiding is refused while this payment has a posted refund")
+				return problem("has_refunds", "Voiding is refused while this payment has posted refunds")
+			}
+		} else {
+			refundedTotals, err := q.GetSourceRefundedTotals(ctx, partnerssql.GetSourceRefundedTotalsParams{
+				CompanyID: identity.CompanyID, SourcePaymentID: &id,
+			})
+			if err != nil {
+				return err
+			}
+			if parseCentsString(refundedTotals.PaymentRefunded) > 0 {
+				return problem("has_refunds", "Voiding is refused while this payment has posted refunds")
 			}
 		}
 		beforeAllocs, err := q.ListPaymentAllocations(ctx, identity.CompanyID, id)
@@ -613,7 +623,13 @@ func (s *Service) AllocateVendorPayment(ctx context.Context, identity auth.Ident
 		if amtCents > billBalanceDue {
 			return problem("conflict", "Allocation exceeds the purchase bill balance due")
 		}
-		unapplied := parseCentsString(pay.TotalSettled) - parseCentsString(pay.AmountAllocated)
+		refundedTotals, err := q.GetSourceRefundedTotals(ctx, partnerssql.GetSourceRefundedTotalsParams{
+			CompanyID: identity.CompanyID, SourcePaymentID: &paymentID,
+		})
+		if err != nil {
+			return err
+		}
+		unapplied := parseCentsString(pay.TotalSettled) - parseCentsString(pay.AmountAllocated) - parseCentsString(refundedTotals.PaymentRefunded)
 		if amtCents > unapplied {
 			return problem("conflict", "Allocation exceeds the vendor payment unapplied balance")
 		}

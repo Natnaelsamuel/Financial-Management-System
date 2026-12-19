@@ -503,6 +503,9 @@ SELECT
         ), 0))
         FROM partners.debit_notes d
         WHERE d.company_id = $1 AND d.vendor_id = $2 AND d.status = 'posted'
+    ), 0.00) - COALESCE((
+        SELECT sum(rf.amount) FROM partners.refunds rf
+        WHERE rf.company_id = $1 AND rf.vendor_id = $2 AND rf.direction = 'vendor' AND rf.status = 'posted'
     ), 0.00))::text AS unapplied_credits
 `
 

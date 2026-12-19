@@ -323,7 +323,7 @@ func TestVendorPaymentsAndAllocations(t *testing.T) {
 			"email": "pay-admin@example.test", "password": "Test account password 123",
 		}, 200)
 		refAdmin.selectCompany(t, companyID)
-		refAdmin.failure(t, "POST", vendorPaymentsPath+"/"+p.ID.String()+"/void", map[string]any{"reason": "Refunded"}, 409, "conflict")
+		refAdmin.failure(t, "POST", vendorPaymentsPath+"/"+p.ID.String()+"/void", map[string]any{"reason": "Refunded"}, 409, "has_refunds")
 	})
 
 	t.Run("raw SQL trigger backstop rejects over-allocation", func(t *testing.T) {

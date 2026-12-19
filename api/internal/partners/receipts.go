@@ -515,6 +515,15 @@ func (s *Service) VoidReceipt(ctx context.Context, identity auth.Identity, id uu
 		if rct.Status != "posted" || rct.JournalEntryID == nil {
 			return problem("conflict", "Only posted receipts can be voided")
 		}
+		refundedTotals, err := q.GetSourceRefundedTotals(ctx, partnerssql.GetSourceRefundedTotalsParams{
+			CompanyID: identity.CompanyID, SourceReceiptID: &id,
+		})
+		if err != nil {
+			return err
+		}
+		if parseCentsString(refundedTotals.ReceiptRefunded) > 0 {
+			return problem("has_refunds", "Voiding is refused while this receipt has posted refunds")
+		}
 		beforeAllocs, err := q.ListReceiptAllocations(ctx, identity.CompanyID, id)
 		if err != nil {
 			return err
@@ -601,7 +610,13 @@ func (s *Service) AllocateReceipt(ctx context.Context, identity auth.Identity, r
 		if amtCents > invBalanceDue {
 			return problem("conflict", "Allocation exceeds the sales invoice balance due")
 		}
-		unapplied := parseCentsString(rct.TotalSettled) - parseCentsString(rct.AmountAllocated)
+		refundedTotals, err := q.GetSourceRefundedTotals(ctx, partnerssql.GetSourceRefundedTotalsParams{
+			CompanyID: identity.CompanyID, SourceReceiptID: &receiptID,
+		})
+		if err != nil {
+			return err
+		}
+		unapplied := parseCentsString(rct.TotalSettled) - parseCentsString(rct.AmountAllocated) - parseCentsString(refundedTotals.ReceiptRefunded)
 		if amtCents > unapplied {
 			return problem("conflict", "Allocation exceeds the receipt unapplied balance")
 		}

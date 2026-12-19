@@ -128,11 +128,26 @@ type reportAllocation struct {
 	reversedOn   *time.Time
 }
 
+type reportRefund struct {
+	id                 uuid.UUID
+	customerID         uuid.UUID
+	number             string
+	refundDate         time.Time
+	reference          string
+	status             string
+	amountCents        int64
+	sourceReceiptID    *uuid.UUID
+	sourceCreditNoteID *uuid.UUID
+	voidEntryID        *uuid.UUID
+	voidedAt           *time.Time
+}
+
 type historicalPartnerData struct {
 	customers []reportCustomer
 	invoices  []reportInvoice
 	credits   []reportCreditDoc
 	allocs    []reportAllocation
+	refunds   []reportRefund
 	voidDates map[uuid.UUID]time.Time
 }
 
@@ -356,6 +371,32 @@ func (s *Service) CustomerStatement(ctx context.Context, identity auth.Identity,
 							Type: cr.docType + "_void", DocumentID: cr.id, DocumentNumber: cr.number,
 							Date: vd.Format(time.DateOnly), Reference: cr.reference,
 							Debit: formatCents(cr.totalCents), Credit: "0.00",
+						},
+					})
+				}
+			}
+		}
+		for _, rf := range data.refunds {
+			if inRange(rf.refundDate) {
+				events = append(events, rawStmtLine{
+					sortOrder: 3,
+					delta:     rf.amountCents,
+					line: StatementLine{
+						Type: "refund", DocumentID: rf.id, DocumentNumber: rf.number,
+						Date: rf.refundDate.Format(time.DateOnly), Reference: rf.reference,
+						Debit: formatCents(rf.amountCents), Credit: "0.00",
+					},
+				})
+			}
+			if rf.status == "void" {
+				if vd, ok := resolveVoidDate(rf.voidEntryID, rf.voidedAt, data.voidDates); ok && inRange(vd) {
+					events = append(events, rawStmtLine{
+						sortOrder: 6,
+						delta:     -rf.amountCents,
+						line: StatementLine{
+							Type: "refund_void", DocumentID: rf.id, DocumentNumber: rf.number,
+							Date: vd.Format(time.DateOnly), Reference: rf.reference,
+							Debit: "0.00", Credit: formatCents(rf.amountCents),
 						},
 					})
 				}
@@ -598,6 +639,47 @@ func (s *Service) loadHistoricalPartnerData(ctx context.Context, tx pgx.Tx, comp
 		return data, err
 	}
 
+	rfQuery := `
+		SELECT id, customer_id, COALESCE(refund_number, ''), refund_date, reference,
+		       status, amount::text, source_receipt_id, source_credit_note_id, void_entry_id, voided_at
+		FROM partners.refunds
+		WHERE company_id = $1 AND direction = 'customer' AND status IN ('posted', 'void')`
+	rfArgs := []any{companyID}
+	if customerID != nil {
+		rfQuery += ` AND customer_id = $2`
+		rfArgs = append(rfArgs, *customerID)
+	}
+	rfRows, err := tx.Query(ctx, rfQuery, rfArgs...)
+	if err != nil {
+		return data, err
+	}
+	defer rfRows.Close()
+	for rfRows.Next() {
+		var rf reportRefund
+		var rfDate pgtype.Date
+		var amtStr string
+		var voidedAt pgtype.Timestamptz
+		if err := rfRows.Scan(&rf.id, &rf.customerID, &rf.number, &rfDate, &rf.reference,
+			&rf.status, &amtStr, &rf.sourceReceiptID, &rf.sourceCreditNoteID, &rf.voidEntryID, &voidedAt); err != nil {
+			return data, err
+		}
+		rf.refundDate = rfDate.Time
+		if voidedAt.Valid {
+			t := voidedAt.Time.UTC()
+			rf.voidedAt = &t
+		}
+		if rf.amountCents, err = parseCents(amtStr); err != nil {
+			return data, err
+		}
+		if rf.voidEntryID != nil {
+			voidIDs = append(voidIDs, *rf.voidEntryID)
+		}
+		data.refunds = append(data.refunds, rf)
+	}
+	if err := rfRows.Err(); err != nil {
+		return data, err
+	}
+
 	data.voidDates, err = s.accounting.GetEntryDatesInTx(ctx, tx, companyID, voidIDs)
 	return data, err
 }
@@ -680,6 +762,17 @@ func computeAsOfSnapshot(data historicalPartnerData, asOf time.Time) asOfSnapsho
 		}
 		snap.allocatedByInvoice[a.invoiceID] += a.amountCents
 		snap.allocatedByCredit[creditID] += a.amountCents
+	}
+	for _, rf := range data.refunds {
+		if !docActiveAsOf(rf.status, rf.refundDate, rf.voidEntryID, rf.voidedAt, data.voidDates, asOf) {
+			continue
+		}
+		snap.netByCustomer[rf.customerID] += rf.amountCents
+		if rf.sourceReceiptID != nil && crSet[*rf.sourceReceiptID] {
+			snap.allocatedByCredit[*rf.sourceReceiptID] += rf.amountCents
+		} else if rf.sourceCreditNoteID != nil && crSet[*rf.sourceCreditNoteID] {
+			snap.allocatedByCredit[*rf.sourceCreditNoteID] += rf.amountCents
+		}
 	}
 	return snap
 }

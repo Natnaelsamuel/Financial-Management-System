@@ -440,6 +440,8 @@ SELECT
                           EXISTS (SELECT FROM partners.receipts r WHERE r.company_id = a.company_id AND r.id = a.receipt_id AND r.status = 'posted')
                           OR EXISTS (SELECT FROM partners.credit_notes cn WHERE cn.company_id = a.company_id AND cn.id = a.credit_note_id AND cn.status = 'posted')
                       )), 0.00)
+        - COALESCE((SELECT sum(rf.amount) FROM partners.refunds rf
+                    WHERE rf.company_id = $1 AND rf.customer_id = $2 AND rf.direction = 'customer' AND rf.status = 'posted'), 0.00)
     )::text AS unapplied_credits
 `
 

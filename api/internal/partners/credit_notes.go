@@ -501,6 +501,15 @@ func (s *Service) VoidCreditNote(ctx context.Context, identity auth.Identity, id
 		if hasAlloc {
 			return problem("conflict", "Voiding is refused while this credit note has active allocations")
 		}
+		refundedTotals, err := q.GetSourceRefundedTotals(ctx, partnerssql.GetSourceRefundedTotalsParams{
+			CompanyID: identity.CompanyID, SourceCreditNoteID: &id,
+		})
+		if err != nil {
+			return err
+		}
+		if parseCentsString(refundedTotals.CreditNoteRefunded) > 0 {
+			return problem("has_refunds", "Voiding is refused while this credit note has posted refunds")
+		}
 
 		actor := audit.ActorFrom(ctx)
 		actor.UserID, actor.Role = identity.UserID, company.Admin
@@ -584,7 +593,13 @@ func (s *Service) AllocateCreditNote(ctx context.Context, identity auth.Identity
 		if amtCents > invBalanceDue {
 			return problem("conflict", "Allocation exceeds the sales invoice balance due")
 		}
-		unapplied := parseCentsString(cn.Total) - parseCentsString(cn.AmountAllocated)
+		refundedTotals, err := q.GetSourceRefundedTotals(ctx, partnerssql.GetSourceRefundedTotalsParams{
+			CompanyID: identity.CompanyID, SourceCreditNoteID: &creditNoteID,
+		})
+		if err != nil {
+			return err
+		}
+		unapplied := parseCentsString(cn.Total) - parseCentsString(cn.AmountAllocated) - parseCentsString(refundedTotals.CreditNoteRefunded)
 		if amtCents > unapplied {
 			return problem("conflict", "Allocation exceeds the credit note unapplied balance")
 		}

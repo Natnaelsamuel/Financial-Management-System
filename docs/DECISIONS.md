@@ -218,3 +218,7 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 ## Debit notes
 
 `partners.debit_notes` and `partners.debit_note_lines` (`000029`) reduce what is owed to a vendor (`DN-000001`), enforcing the cumulative linked-bill limit (`prior posted debit notes + new total <= original bill total`) under vendor and bill row locks at posting as well as on draft saves. `payable_allocations_balance_guard` is extended to enforce active allocation totals against posted debit notes, and `GetVendorBalanceAmounts` and `IsTaxRateUsedOnPostedInvoice` include posted/voided debit notes. `VoidDebitNote` requires no active allocations and uses `WithDebitNoteRefundChecker` until Step 4.6 adds refunds.
+
+## Refunds
+
+`partners.refunds` (`000030`) supports both `customer` (from receipt or credit note) and `vendor` (from vendor payment or debit note) refunds (`RF-000001`) against each source document's unapplied remainder (`total - active allocations - posted refunds`). Deferred constraint triggers (`refunds_balance_guard`, plus updated `allocations_balance_guard` and `payable_allocations_balance_guard`) reject any state where allocations plus posted refunds exceed a source's total. Phase 3 customer balances, aging unapplied credits, customer statements (`refund`/`refund_void`), receivables reconciliation, and Phase 4 vendor balances/allocations all subtract posted refunds; voiding any source document (receipt, credit note, vendor payment, or debit note) with posted refunds returns `409 has_refunds`.

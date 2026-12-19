@@ -253,7 +253,7 @@ func TestDebitNotes(t *testing.T) {
 			"email": "dn-admin@example.test", "password": "Test account password 123",
 		}, 200)
 		refAdmin.selectCompany(t, companyID)
-		refAdmin.failure(t, "POST", debitNotesPath+"/"+dn.ID.String()+"/void", map[string]any{"reason": "Has refund"}, 409, "conflict")
+		refAdmin.failure(t, "POST", debitNotesPath+"/"+dn.ID.String()+"/void", map[string]any{"reason": "Has refund"}, 409, "has_refunds")
 	})
 
 	t.Run("raw SQL trigger backstop rejects debit note over-allocation", func(t *testing.T) {

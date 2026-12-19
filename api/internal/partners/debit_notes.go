@@ -526,7 +526,17 @@ func (s *Service) VoidDebitNote(ctx context.Context, identity auth.Identity, id 
 				return err
 			}
 			if hasRefund {
-				return problem("conflict", "Voiding is refused while this debit note has a posted refund")
+				return problem("has_refunds", "Voiding is refused while this debit note has posted refunds")
+			}
+		} else {
+			refundedTotals, err := q.GetSourceRefundedTotals(ctx, partnerssql.GetSourceRefundedTotalsParams{
+				CompanyID: identity.CompanyID, SourceDebitNoteID: &id,
+			})
+			if err != nil {
+				return err
+			}
+			if parseCentsString(refundedTotals.DebitNoteRefunded) > 0 {
+				return problem("has_refunds", "Voiding is refused while this debit note has posted refunds")
 			}
 		}
 
@@ -612,7 +622,13 @@ func (s *Service) AllocateDebitNote(ctx context.Context, identity auth.Identity,
 		if amtCents > billBalanceDue {
 			return problem("conflict", "Allocation exceeds the purchase bill balance due")
 		}
-		unapplied := parseCentsString(dn.Total) - parseCentsString(dn.AmountAllocated)
+		refundedTotals, err := q.GetSourceRefundedTotals(ctx, partnerssql.GetSourceRefundedTotalsParams{
+			CompanyID: identity.CompanyID, SourceDebitNoteID: &debitNoteID,
+		})
+		if err != nil {
+			return err
+		}
+		unapplied := parseCentsString(dn.Total) - parseCentsString(dn.AmountAllocated) - parseCentsString(refundedTotals.DebitNoteRefunded)
 		if amtCents > unapplied {
 			return problem("conflict", "Allocation exceeds the debit note unapplied balance")
 		}

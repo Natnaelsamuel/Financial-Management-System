@@ -931,6 +931,210 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/refunds:
+    get:
+      tags: [Partners]
+      operationId: listRefunds
+      summary: List customer and vendor refunds as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: direction
+          in: query
+          schema: {type: string, enum: [customer, vendor]}
+        - name: status
+          in: query
+          schema: {type: string, enum: [draft, posted, void]}
+        - name: customer_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: vendor_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+        - name: q
+          in: query
+          schema: {type: string}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated refunds
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/Refund"}
+                  page: {type: integer}
+                  page_size: {type: integer}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Partners]
+      operationId: createRefund
+      summary: Create a draft refund as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/NewRefund"}
+      responses:
+        "201":
+          description: Created draft refund
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Refund"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/refunds/{id}:
+    get:
+      tags: [Partners]
+      operationId: getRefund
+      summary: Get a refund as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Refund details
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Refund"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    put:
+      tags: [Partners]
+      operationId: updateRefund
+      summary: Replace a draft refund as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateRefund"}
+      responses:
+        "200":
+          description: Updated draft refund
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Refund"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    delete:
+      tags: [Partners]
+      operationId: deleteRefund
+      summary: Delete a draft refund as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Draft refund deleted
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/refunds/{id}/post:
+    post:
+      tags: [Partners]
+      operationId: postRefund
+      summary: Post a draft refund as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Posted refund
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Refund"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/refunds/{id}/void:
+    post:
+      tags: [Partners]
+      operationId: voidRefund
+      summary: Void a posted refund as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string}
+                void_date: {type: string, format: date}
+      responses:
+        "200":
+          description: Voided refund
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Refund"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/reports/receivables-aging:
     get:
       tags: [Partners]
@@ -1623,6 +1827,7 @@ paths:
       tags: [Partners]
       operationId: voidVendorPayment
       summary: Void a posted vendor payment as a company admin
+      description: Returns 409 `has_refunds` when posted refunds exist against the payment.
       security:
         - AccessCookie: []
       parameters:
@@ -1651,7 +1856,7 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
-        "409": {$ref: "#/components/responses/AuthConflict"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/vendor-payments/{id}/allocations:
     post:
@@ -2144,6 +2349,7 @@ paths:
       tags: [Partners]
       operationId: voidDebitNote
       summary: Void a posted debit note as a company admin
+      description: Returns 409 `has_refunds` when posted refunds exist against the debit note.
       security:
         - AccessCookie: []
       parameters:
@@ -2172,7 +2378,7 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
-        "409": {$ref: "#/components/responses/AuthConflict"}
+        "409": {$ref: "#/components/responses/AccountConflict"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/debit-notes/{id}/allocations:
     post:
@@ -5907,6 +6113,63 @@ components:
         allocations:
           type: array
           items: {$ref: "#/components/schemas/ProposedAllocation"}
+    Refund:
+      type: object
+      required: [id, company_id, direction, customer_id, vendor_id, refund_number, number_seq, refund_date, account_id, payment_method, reference, amount, source_receipt_id, source_credit_note_id, source_payment_id, source_debit_note_id, status, journal_entry_id, notes, version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        direction: {type: string, enum: [customer, vendor]}
+        customer_id: {type: [string, "null"], format: uuid}
+        vendor_id: {type: [string, "null"], format: uuid}
+        refund_number: {type: [string, "null"]}
+        number_seq: {type: [integer, "null"]}
+        refund_date: {type: string, format: date}
+        account_id: {type: string, format: uuid}
+        payment_method: {type: string, enum: [cash, bank_transfer, cheque, mobile_money, other]}
+        reference: {type: string}
+        amount: {type: string}
+        source_receipt_id: {type: [string, "null"], format: uuid}
+        source_credit_note_id: {type: [string, "null"], format: uuid}
+        source_payment_id: {type: [string, "null"], format: uuid}
+        source_debit_note_id: {type: [string, "null"], format: uuid}
+        status: {type: string, enum: [draft, posted, void]}
+        journal_entry_id: {type: [string, "null"], format: uuid}
+        notes: {type: string}
+        version: {type: integer}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        posted_by: {type: [string, "null"], format: uuid}
+        posted_at: {type: [string, "null"], format: date-time}
+        voided_by: {type: [string, "null"], format: uuid}
+        voided_at: {type: [string, "null"], format: date-time}
+        void_reason: {type: [string, "null"]}
+        void_entry_id: {type: [string, "null"], format: uuid}
+    NewRefund:
+      type: object
+      required: [direction, refund_date, account_id, payment_method, amount]
+      properties:
+        direction: {type: string, enum: [customer, vendor]}
+        customer_id: {type: [string, "null"], format: uuid}
+        vendor_id: {type: [string, "null"], format: uuid}
+        refund_date: {type: string, format: date}
+        account_id: {type: string, format: uuid}
+        payment_method: {type: string, enum: [cash, bank_transfer, cheque, mobile_money, other]}
+        reference: {type: string}
+        amount: {type: string}
+        source_receipt_id: {type: [string, "null"], format: uuid}
+        source_credit_note_id: {type: [string, "null"], format: uuid}
+        source_payment_id: {type: [string, "null"], format: uuid}
+        source_debit_note_id: {type: [string, "null"], format: uuid}
+        notes: {type: string}
+    UpdateRefund:
+      allOf:
+        - $ref: "#/components/schemas/NewRefund"
+        - type: object
+          required: [version]
+          properties:
+            version: {type: integer}
     UpdateCreditNote:
       allOf:
         - $ref: "#/components/schemas/NewCreditNote"
