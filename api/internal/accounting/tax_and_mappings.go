@@ -390,8 +390,17 @@ func (s *Service) GetTaxRateInTx(ctx context.Context, tx pgx.Tx, companyID, id u
 
 // GetOpeningBalanceARAmountInTx returns the AR net amount in the company's posted non-reversed opening-balance entry.
 func (s *Service) GetOpeningBalanceARAmountInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID) (string, bool, error) {
+	return s.getOpeningBalanceMappedAmountInTx(ctx, tx, companyID, "accounts_receivable", false)
+}
+
+// GetOpeningBalanceAPAmountInTx returns the AP net amount in the company's posted non-reversed opening-balance entry.
+func (s *Service) GetOpeningBalanceAPAmountInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID) (string, bool, error) {
+	return s.getOpeningBalanceMappedAmountInTx(ctx, tx, companyID, "accounts_payable", true)
+}
+
+func (s *Service) getOpeningBalanceMappedAmountInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, key string, creditNormal bool) (string, bool, error) {
 	mapping, err := accountingsql.New(tx).GetAccountMapping(ctx, accountingsql.GetAccountMappingParams{
-		CompanyID: companyID, Key: "accounts_receivable",
+		CompanyID: companyID, Key: key,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "0.00", false, nil
@@ -411,12 +420,12 @@ func (s *Service) GetOpeningBalanceARAmountInTx(ctx context.Context, tx pgx.Tx, 
 	if err != nil {
 		return "", false, err
 	}
+	expr := "COALESCE(sum(debit - credit), 0.00)::text"
+	if creditNormal {
+		expr = "COALESCE(sum(credit - debit), 0.00)::text"
+	}
 	var amount string
-	err = tx.QueryRow(ctx, `
-		SELECT COALESCE(sum(debit - credit), 0.00)::text
-		FROM accounting.journal_lines
-		WHERE company_id = $1 AND entry_id = $2 AND account_id = $3
-	`, companyID, entryID, mapping.AccountID).Scan(&amount)
+	err = tx.QueryRow(ctx, `SELECT `+expr+` FROM accounting.journal_lines WHERE company_id = $1 AND entry_id = $2 AND account_id = $3`, companyID, entryID, mapping.AccountID).Scan(&amount)
 	return amount, true, err
 }
 

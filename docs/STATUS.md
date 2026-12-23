@@ -1,7 +1,7 @@
 # Project status
 
-Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), and Phase 4 Steps 4.1–4.6 are implemented across `api/`, migrations `000001`–`000030`, `web/`, and [openapi.yaml](../api/openapi.yaml).
-Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Steps 4.7–4.13; see [HISTORY.md](HISTORY.md) for per-step history.
+Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), and Phase 4 Steps 4.1–4.7 are implemented across `api/`, migrations `000001`–`000031`, `web/`, and [openapi.yaml](../api/openapi.yaml).
+Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Steps 4.8–4.13; see [HISTORY.md](HISTORY.md) for per-step history.
 
 ## Modules and tables
 
@@ -24,7 +24,7 @@ Paths under `/api/v1` unless noted; documented in [openapi.yaml](../api/openapi.
 - **Accounts**: `GET`/`POST /accounts`, `GET`/`PATCH`/`DELETE /accounts/{id}`, `POST /accounts/{id}/{deactivate,reactivate}`, `GET /account-templates`, `POST /accounts/apply-template`, `POST /accounts/import` (`?dry_run=true`), `GET /accounts/export` (deprecated `/account-templates/{key}/apply`, `/accounts/import/preview`).
 - **Fiscal & opening balances**: `GET`/`POST /fiscal-years`, `GET /fiscal-years/{id}`, `GET /fiscal-periods`, `POST /fiscal-{years,periods}/{id}/{close,reopen}`, `GET /opening-balances`, `POST /opening-balances/import` (`?dry_run=true`).
 - **Journals, batches & reports**: `GET`/`POST /journal-entries`, `GET`/`PUT`/`DELETE /journal-entries/{id}`, `POST /journal-entries/{id}/{post,reverse,copy}`, `GET`/`POST /journal-batches`, `GET`/`PATCH`/`DELETE /journal-batches/{id}`, `POST /journal-batches/{id}/{entries,items}`, `DELETE /journal-batches/{id}/entries/{entry_id}`, `DELETE /journal-batches/{id}/items/{item_type}/{item_id}`, `POST /journal-batches/{id}/post`, `GET /accounts/{id}/ledger`, `GET /reports/trial-balance`.
-- **Partners, tax & receivables**: tax rates (`GET`/`POST /tax-rates`, `PATCH /tax-rates/{id}`, `POST /tax-rates/{id}/deactivate`, `POST /tax-rates/defaults`), `GET /account-mappings`, `PUT /account-mappings/{key}`, customers & vendors (CRUD, `balance`, `deactivate`/`reactivate`, customer `statement`/`statement/pdf`), sales invoices, purchase bills, receipts, vendor payments, credit notes, debit notes, refunds, allocations, payable allocations, PDFs, customer opening balances (`import`/`check`), `GET /reports/{receivables-aging,receivables-reconciliation}`.
+- **Partners, tax & receivables**: tax rates (`GET`/`POST /tax-rates`, `PATCH /tax-rates/{id}`, `POST /tax-rates/{id}/deactivate`, `POST /tax-rates/defaults`), `GET /account-mappings`, `PUT /account-mappings/{key}`, customers & vendors (CRUD, `balance`, `deactivate`/`reactivate`, customer `statement`/`statement/pdf`), sales invoices, purchase bills, receipts, vendor payments, credit notes, debit notes, refunds, allocations, payable allocations, PDFs, customer & vendor opening balances (`import`/`check`), `GET /reports/{receivables-aging,receivables-reconciliation}`.
 
 ## Make targets
 

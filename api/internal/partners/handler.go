@@ -39,6 +39,8 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 
 	admins.Get("/api/v1/customers/opening-balances/check", h.checkCustomerOpeningBalances)
 	adminWrites.Post("/api/v1/customers/opening-balances/import", h.importCustomerOpeningBalances)
+	admins.Get("/api/v1/vendors/opening-balances/check", h.checkVendorOpeningBalances)
+	adminWrites.Post("/api/v1/vendors/opening-balances/import", h.importVendorOpeningBalances)
 
 	members.Get("/api/v1/customers", h.listCustomers)
 	members.Get("/api/v1/customers/{id}", h.getCustomer)

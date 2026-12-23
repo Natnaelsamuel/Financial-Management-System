@@ -1183,6 +1183,59 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors/opening-balances/import:
+    post:
+      tags: [Partners]
+      operationId: importVendorOpeningBalances
+      summary: Preview or import vendor opening bills from CSV as a company admin
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: dry_run
+          in: query
+          schema: {type: boolean, default: false}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, opening_date]
+              properties:
+                file: {type: string, format: binary}
+                opening_date: {type: string, format: date}
+      responses:
+        "200":
+          description: Dry-run validation preview
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VendorOpeningPreview"}
+        "201":
+          description: Imported vendor opening bills
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VendorOpeningImportResult"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors/opening-balances/check:
+    get:
+      tags: [Partners]
+      operationId: checkVendorOpeningBalances
+      summary: Compare vendor opening bills total against the posted opening-balance AP amount
+      security:
+        - AccessCookie: []
+      responses:
+        "200":
+          description: Vendor opening balance reconciliation check
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VendorOpeningCheck"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/customers/opening-balances/import:
     post:
       tags: [Partners]
@@ -6177,6 +6230,51 @@ components:
           required: [version]
           properties:
             version: {type: integer, minimum: 1}
+    VendorOpeningPreviewRow:
+      type: object
+      required: [line, vendor_code, external_number, bill_date, due_date, amount, errors]
+      properties:
+        line: {type: integer}
+        vendor_code: {type: string}
+        external_number: {type: string}
+        bill_date: {type: string}
+        due_date: {type: string}
+        amount: {type: string}
+        errors:
+          type: array
+          items: {type: string}
+    VendorOpeningPreview:
+      type: object
+      required: [opening_date, total, can_import, rows]
+      properties:
+        opening_date: {type: string, format: date}
+        total: {type: string}
+        can_import: {type: boolean}
+        rows:
+          type: array
+          items: {$ref: "#/components/schemas/VendorOpeningPreviewRow"}
+    VendorOpeningImportResult:
+      type: object
+      required: [opening_date, count, total, bills]
+      properties:
+        opening_date: {type: string, format: date}
+        count: {type: integer}
+        total: {type: string}
+        bills:
+          type: array
+          items: {$ref: "#/components/schemas/PurchaseBill"}
+    VendorOpeningCheck:
+      type: object
+      required: [opening_bills_total, opening_balance_ap, difference, matches, has_posted_opening_entry, warnings]
+      properties:
+        opening_bills_total: {type: string}
+        opening_balance_ap: {type: string}
+        difference: {type: string}
+        matches: {type: boolean}
+        has_posted_opening_entry: {type: boolean}
+        warnings:
+          type: array
+          items: {type: string}
     CustomerOpeningPreviewRow:
       type: object
       required: [line, customer_code, external_number, invoice_date, due_date, amount, errors]

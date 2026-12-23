@@ -141,3 +141,28 @@ WHERE company_id = $1 AND id = $2 AND status = 'draft';
 UPDATE partners.purchase_bills
 SET status = 'void', voided_by = $3, voided_at = now(), void_reason = $4, void_entry_id = $5, updated_at = now()
 WHERE company_id = $1 AND id = $2 AND status = 'posted';
+
+-- name: GetVendorByCode :one
+SELECT id, company_id, code, name, tin, vat_registration_number, contact_name, phone, email, address,
+       bank_name, bank_account_number, payment_terms_days, default_withholding_rate_id, is_active, notes,
+       created_by, created_at, updated_at
+FROM partners.vendors
+WHERE company_id = $1 AND code = $2;
+
+-- name: CreateOpeningPurchaseBill :one
+INSERT INTO partners.purchase_bills (
+    company_id, vendor_id, bill_number, number_seq, vendor_invoice_number, bill_date, due_date,
+    status, is_opening, subtotal, vat_total, total, created_by, posted_by, posted_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, 'posted', true, $8, 0.00, $8, $9, $9, now())
+RETURNING id, company_id, vendor_id, bill_number, number_seq, vendor_invoice_number,
+          bill_date, due_date, status, notes,
+          subtotal::text AS subtotal, vat_total::text AS vat_total, total::text AS total,
+          journal_entry_id, is_opening, version,
+          created_by, created_at, updated_at, posted_by, posted_at,
+          voided_by, voided_at, void_reason, void_entry_id,
+          '0.00'::text AS amount_allocated;
+
+-- name: GetOpeningPurchaseBillsTotal :one
+SELECT COALESCE(sum(total), 0.00)::text AS total
+FROM partners.purchase_bills
+WHERE company_id = $1 AND is_opening = true AND status = 'posted';

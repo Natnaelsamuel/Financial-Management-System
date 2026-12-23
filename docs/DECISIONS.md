@@ -222,3 +222,7 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 ## Refunds
 
 `partners.refunds` (`000030`) supports both `customer` (from receipt or credit note) and `vendor` (from vendor payment or debit note) refunds (`RF-000001`) against each source document's unapplied remainder (`total - active allocations - posted refunds`). Deferred constraint triggers (`refunds_balance_guard`, plus updated `allocations_balance_guard` and `payable_allocations_balance_guard`) reject any state where allocations plus posted refunds exceed a source's total. Phase 3 customer balances, aging unapplied credits, customer statements (`refund`/`refund_void`), receivables reconciliation, and Phase 4 vendor balances/allocations all subtract posted refunds; voiding any source document (receipt, credit note, vendor payment, or debit note) with posted refunds returns `409 has_refunds`.
+
+## Vendor opening balances
+
+`POST /vendors/opening-balances/import` (`?dry_run=true`) and `GET /vendors/opening-balances/check` (`000031`) create posted opening `partners.purchase_bills` (`is_opening = true`, `journal_entry_id = NULL`, `BILL-000001`) with `vendor_invoice_number` set from `external_number` and no journal entries. `GetOpeningBalanceAPAmountInTx` shares a helper with `GetOpeningBalanceARAmountInTx` and sums `credit - debit` on the mapped `accounts_payable` account in the company's posted non-reversed `opening_balance` entry.
