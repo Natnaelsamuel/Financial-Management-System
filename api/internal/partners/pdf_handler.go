@@ -66,6 +66,54 @@ func (h *Handler) getCustomerStatementPDF(w http.ResponseWriter, r *http.Request
 	h.respondPDF(w, r, data, filename, err)
 }
 
+func (h *Handler) getVendorPaymentPDF(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.vendorPaymentID(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	data, filename, err := h.service.VendorPaymentPDF(r.Context(), identity, id)
+	h.respondPDF(w, r, data, filename, err)
+}
+
+func (h *Handler) getDebitNotePDF(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.debitNoteID(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	data, filename, err := h.service.DebitNotePDF(r.Context(), identity, id)
+	h.respondPDF(w, r, data, filename, err)
+}
+
+func (h *Handler) getVendorStatementPDF(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	query := r.URL.Query()
+	var from, to *time.Time
+	if raw := query.Get("from"); raw != "" {
+		d, err := parseDate(raw, "from")
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		from = &d
+	}
+	if raw := query.Get("to"); raw != "" {
+		d, err := parseDate(raw, "to")
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		to = &d
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	data, filename, err := h.service.VendorStatementPDF(r.Context(), identity, id, from, to)
+	h.respondPDF(w, r, data, filename, err)
+}
+
 func (h *Handler) respondPDF(w http.ResponseWriter, r *http.Request, data []byte, filename string, err error) {
 	if err != nil {
 		h.fail(w, r, err)

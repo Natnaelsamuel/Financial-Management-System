@@ -58,6 +58,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	members.Get("/api/v1/vendors/{id}", h.getVendor)
 	members.Get("/api/v1/vendors/{id}/balance", h.getVendorBalance)
 	members.Get("/api/v1/vendors/{id}/statement", h.getVendorStatement)
+	members.Get("/api/v1/vendors/{id}/statement/pdf", h.getVendorStatementPDF)
 	members.Get("/api/v1/reports/payables-aging", h.getPayablesAging)
 	members.Get("/api/v1/reports/payables-reconciliation", h.getPayablesReconciliation)
 	memberWrites.Post("/api/v1/vendors", h.createVendor)
@@ -75,6 +76,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 
 	members.Get("/api/v1/vendor-payments", h.listVendorPayments)
 	members.Get("/api/v1/vendor-payments/{id}", h.getVendorPayment)
+	members.Get("/api/v1/vendor-payments/{id}/pdf", h.getVendorPaymentPDF)
 	memberWrites.Post("/api/v1/vendor-payments", h.createVendorPayment)
 	memberWrites.Put("/api/v1/vendor-payments/{id}", h.updateVendorPayment)
 	memberWrites.Delete("/api/v1/vendor-payments/{id}", h.deleteVendorPayment)
@@ -85,6 +87,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 
 	members.Get("/api/v1/debit-notes", h.listDebitNotes)
 	members.Get("/api/v1/debit-notes/{id}", h.getDebitNote)
+	members.Get("/api/v1/debit-notes/{id}/pdf", h.getDebitNotePDF)
 	memberWrites.Post("/api/v1/debit-notes", h.createDebitNote)
 	memberWrites.Put("/api/v1/debit-notes/{id}", h.updateDebitNote)
 	memberWrites.Delete("/api/v1/debit-notes/{id}", h.deleteDebitNote)

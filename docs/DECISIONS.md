@@ -235,3 +235,7 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 ## Payable document batches and posting mode
 
 `000032` adds nullable `batch_id` (composite FK to `accounting.journal_batches(company_id, id)`), partial batch index, column grants, and the existing `partners.guard_document_batch_assignment` trigger to `purchase_bills`, `vendor_payments`, `debit_notes`, and `refunds`. `partners.RegisterBatchItemTypes` registers all four providers with `accounting`'s batch registry (reusing `setDocumentBatch`, `detachDocumentBatch`, and `previewJournalLines`, with `buildRefundJournalLines` extracted). In `batch` mode, single `post` calls on these four document types return `409 batch_mode_requires_batch`, while voids post immediately in both modes. For already-posted or void debit notes, preview lines reconstruct directly from saved lines and tax rates instead of re-running cumulative linked-bill checks.
+
+## Payables PDF output
+
+`GET /vendor-payments/{id}/pdf` (payment voucher), `GET /debit-notes/{id}/pdf`, and `GET /vendors/{id}/statement/pdf` reuse Phase 3's `go-pdf/fpdf` Helvetica Latin-only pipeline with `DRAFT`/`VOID` watermarks and safe `Content-Disposition` filenames. The payment voucher resolves settled bill numbers, lists amount paid, withholding tax, total settled, and unapplied amount, and prints signature lines for Prepared by, Approved by, and Received by. A formal withholding tax certificate for the vendor is not built; the voucher shows the withholding amount only.

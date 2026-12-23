@@ -698,6 +698,35 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors/{id}/statement/pdf:
+    get:
+      tags: [Partners]
+      operationId: getVendorStatementPDF
+      summary: Download vendor statement PDF as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: PDF vendor statement
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/vendors/{id}/statement:
     get:
       tags: [Partners]
@@ -1856,6 +1885,28 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "409": {$ref: "#/components/responses/AuthConflict"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendor-payments/{id}/pdf:
+    get:
+      tags: [Partners]
+      operationId: getVendorPaymentPDF
+      summary: Download payment voucher PDF for a vendor payment as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: PDF payment voucher
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/vendor-payments/{id}:
     get:
       tags: [Partners]
@@ -2377,6 +2428,28 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "409": {$ref: "#/components/responses/AuthConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/debit-notes/{id}/pdf:
+    get:
+      tags: [Partners]
+      operationId: getDebitNotePDF
+      summary: Download debit note PDF as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: PDF debit note
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/debit-notes/{id}:
     get:
