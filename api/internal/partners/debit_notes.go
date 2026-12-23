@@ -284,7 +284,14 @@ func (s *Service) DeleteDebitNote(ctx context.Context, identity auth.Identity, i
 func (s *Service) PostDebitNote(ctx context.Context, identity auth.Identity, id uuid.UUID) (DebitNote, error) {
 	var result DebitNote
 	err := s.companies.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, role string) error {
-		posted, _, err := s.postDebitNoteInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id)
+		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
+		if err != nil {
+			return err
+		}
+		if settings.Mode == company.PostingBatch {
+			return problem("batch_mode_requires_batch", "This company uses batch posting; add the draft to a batch and post the batch")
+		}
+		posted, _, err := s.postDebitNoteInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id, nil)
 		if err != nil {
 			return err
 		}
@@ -294,7 +301,7 @@ func (s *Service) PostDebitNote(ctx context.Context, identity auth.Identity, id 
 	return result, err
 }
 
-func (s *Service) postDebitNoteInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID) (DebitNote, accounting.JournalEntryDetail, error) {
+func (s *Service) postDebitNoteInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID, batchID *uuid.UUID) (DebitNote, accounting.JournalEntryDetail, error) {
 	q := partnerssql.New(tx)
 	snap, err := q.GetDebitNote(ctx, companyID, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -397,6 +404,7 @@ func (s *Service) postDebitNoteInTx(ctx context.Context, tx pgx.Tx, companyID, u
 		CompanyID:  companyID,
 		SourceType: "debit_note",
 		SourceID:   &dn.ID,
+		BatchID:    batchID,
 		NewJournalDraft: accounting.NewJournalDraft{
 			EntryDate:   dn.DebitNoteDate.Time.Format(time.DateOnly),
 			Description: fmt.Sprintf("Debit note %s — %s", dnNumber, vend.Name),

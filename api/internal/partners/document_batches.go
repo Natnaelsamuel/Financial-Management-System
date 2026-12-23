@@ -15,7 +15,7 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/partners/partnerssql"
 )
 
-// RegisterBatchItemTypes registers sales_invoice, receipt, and credit_note with accounting's batch registry.
+// RegisterBatchItemTypes registers sales and payables document types with accounting's batch registry.
 func RegisterBatchItemTypes(acct *accounting.Service, svc *Service) {
 	if acct == nil || svc == nil {
 		return
@@ -23,6 +23,10 @@ func RegisterBatchItemTypes(acct *accounting.Service, svc *Service) {
 	acct.RegisterBatchItemType("sales_invoice", &salesInvoiceBatchProvider{svc: svc})
 	acct.RegisterBatchItemType("receipt", &receiptBatchProvider{svc: svc})
 	acct.RegisterBatchItemType("credit_note", &creditNoteBatchProvider{svc: svc})
+	acct.RegisterBatchItemType("purchase_bill", &purchaseBillBatchProvider{svc: svc})
+	acct.RegisterBatchItemType("vendor_payment", &vendorPaymentBatchProvider{svc: svc})
+	acct.RegisterBatchItemType("debit_note", &debitNoteBatchProvider{svc: svc})
+	acct.RegisterBatchItemType("refund", &refundBatchProvider{svc: svc})
 }
 
 func toAccountingErr(err error) error {

@@ -3445,7 +3445,7 @@ paths:
               type: object
               required: [item_type, item_id]
               properties:
-                item_type: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note]}
+                item_type: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note, purchase_bill, vendor_payment, debit_note, refund]}
                 item_id: {type: string, format: uuid}
       responses:
         "204": {$ref: "#/components/responses/JournalBatchNoContent"}
@@ -3466,7 +3466,7 @@ paths:
         - name: item_type
           in: path
           required: true
-          schema: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note]}
+          schema: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note, purchase_bill, vendor_payment, debit_note, refund]}
         - name: item_id
           in: path
           required: true
@@ -5158,7 +5158,7 @@ components:
         fiscal_period_id: {type: [string, "null"], format: uuid}
         batch_id: {type: [string, "null"], format: uuid}
         description: {type: string}
-        source_type: {type: string, enum: [manual, opening_balance, reversal, sales_invoice, receipt, credit_note]}
+        source_type: {type: string, enum: [manual, opening_balance, reversal, sales_invoice, receipt, credit_note, purchase_bill, vendor_payment, debit_note, refund]}
         source_id: {type: [string, "null"], format: uuid}
         status: {$ref: "#/components/schemas/JournalStatus"}
         version: {type: integer, format: int32, minimum: 1}
@@ -5290,7 +5290,7 @@ components:
       type: object
       required: [item_type, item_id, document_number, date, reference, status, created_at, debit_total, credit_total, preview_lines, validation_issues]
       properties:
-        item_type: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note]}
+        item_type: {type: string, enum: [journal_entry, sales_invoice, receipt, credit_note, purchase_bill, vendor_payment, debit_note, refund]}
         item_id: {type: string, format: uuid}
         document_number: {type: [string, "null"]}
         date: {type: string, format: date}

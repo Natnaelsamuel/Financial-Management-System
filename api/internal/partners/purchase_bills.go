@@ -340,7 +340,14 @@ func (s *Service) DeletePurchaseBill(ctx context.Context, identity auth.Identity
 func (s *Service) PostPurchaseBill(ctx context.Context, identity auth.Identity, id uuid.UUID) (PurchaseBill, error) {
 	var result PurchaseBill
 	err := s.companies.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, role string) error {
-		posted, _, err := s.postPurchaseBillInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id)
+		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
+		if err != nil {
+			return err
+		}
+		if settings.Mode == company.PostingBatch {
+			return problem("batch_mode_requires_batch", "This company uses batch posting; add the draft to a batch and post the batch")
+		}
+		posted, _, err := s.postPurchaseBillInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id, nil)
 		if err != nil {
 			return err
 		}
@@ -350,7 +357,7 @@ func (s *Service) PostPurchaseBill(ctx context.Context, identity auth.Identity, 
 	return result, err
 }
 
-func (s *Service) postPurchaseBillInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID) (PurchaseBill, accounting.JournalEntryDetail, error) {
+func (s *Service) postPurchaseBillInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID, batchID *uuid.UUID) (PurchaseBill, accounting.JournalEntryDetail, error) {
 	q := partnerssql.New(tx)
 	snapshotRow, err := q.GetPurchaseBill(ctx, companyID, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -432,6 +439,7 @@ func (s *Service) postPurchaseBillInTx(ctx context.Context, tx pgx.Tx, companyID
 		CompanyID:  companyID,
 		SourceType: "purchase_bill",
 		SourceID:   &bill.ID,
+		BatchID:    batchID,
 		NewJournalDraft: accounting.NewJournalDraft{
 			EntryDate:   bill.BillDate.Time.Format(time.DateOnly),
 			Description: fmt.Sprintf("Purchase bill %s — %s", billNumber, vend.Name),

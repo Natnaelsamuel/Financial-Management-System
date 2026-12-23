@@ -1,7 +1,7 @@
 # Project status
 
-Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), and Phase 4 Steps 4.1–4.8 are implemented across `api/`, migrations `000001`–`000031`, `web/`, and [openapi.yaml](../api/openapi.yaml).
-Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Steps 4.9–4.13; see [HISTORY.md](HISTORY.md) for per-step history.
+Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), and Phase 4 Steps 4.1–4.9 are implemented across `api/`, migrations `000001`–`000032`, `web/`, and [openapi.yaml](../api/openapi.yaml).
+Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Steps 4.10–4.13; see [HISTORY.md](HISTORY.md) for per-step history.
 
 ## Modules and tables
 

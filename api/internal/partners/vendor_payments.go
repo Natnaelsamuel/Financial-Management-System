@@ -329,7 +329,14 @@ func (s *Service) DeleteVendorPayment(ctx context.Context, identity auth.Identit
 func (s *Service) PostVendorPayment(ctx context.Context, identity auth.Identity, id uuid.UUID) (VendorPayment, error) {
 	var result VendorPayment
 	err := s.companies.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, role string) error {
-		posted, _, err := s.postVendorPaymentInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id)
+		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
+		if err != nil {
+			return err
+		}
+		if settings.Mode == company.PostingBatch {
+			return problem("batch_mode_requires_batch", "This company uses batch posting; add the draft to a batch and post the batch")
+		}
+		posted, _, err := s.postVendorPaymentInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id, nil)
 		if err != nil {
 			return err
 		}
@@ -339,7 +346,7 @@ func (s *Service) PostVendorPayment(ctx context.Context, identity auth.Identity,
 	return result, err
 }
 
-func (s *Service) postVendorPaymentInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID) (VendorPayment, accounting.JournalEntryDetail, error) {
+func (s *Service) postVendorPaymentInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID, batchID *uuid.UUID) (VendorPayment, accounting.JournalEntryDetail, error) {
 	q := partnerssql.New(tx)
 	snap, err := q.GetVendorPayment(ctx, companyID, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -423,6 +430,7 @@ func (s *Service) postVendorPaymentInTx(ctx context.Context, tx pgx.Tx, companyI
 		CompanyID:  companyID,
 		SourceType: "vendor_payment",
 		SourceID:   &pay.ID,
+		BatchID:    batchID,
 		NewJournalDraft: accounting.NewJournalDraft{
 			EntryDate:   pay.PaymentDate.Time.Format(time.DateOnly),
 			Description: fmt.Sprintf("Vendor payment %s — %s", payNumber, vend.Name),

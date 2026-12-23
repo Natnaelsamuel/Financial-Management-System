@@ -304,7 +304,14 @@ func (s *Service) DeleteRefund(ctx context.Context, identity auth.Identity, id u
 func (s *Service) PostRefund(ctx context.Context, identity auth.Identity, id uuid.UUID) (Refund, error) {
 	var result Refund
 	err := s.companies.WithMemberWriteTx(ctx, identity, func(tx pgx.Tx, role string) error {
-		posted, _, err := s.postRefundInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id)
+		settings, err := company.GetPostingSettings(ctx, tx, identity.CompanyID)
+		if err != nil {
+			return err
+		}
+		if settings.Mode == company.PostingBatch {
+			return problem("batch_mode_requires_batch", "This company uses batch posting; add the draft to a batch and post the batch")
+		}
+		posted, _, err := s.postRefundInTx(ctx, tx, identity.CompanyID, identity.UserID, role, id, nil)
 		if err != nil {
 			return err
 		}
@@ -314,7 +321,7 @@ func (s *Service) PostRefund(ctx context.Context, identity auth.Identity, id uui
 	return result, err
 }
 
-func (s *Service) postRefundInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID) (Refund, accounting.JournalEntryDetail, error) {
+func (s *Service) postRefundInTx(ctx context.Context, tx pgx.Tx, companyID, userID uuid.UUID, role string, id uuid.UUID, batchID *uuid.UUID) (Refund, accounting.JournalEntryDetail, error) {
 	q := partnerssql.New(tx)
 	snap, err := q.GetRefund(ctx, companyID, id)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -380,19 +387,7 @@ func (s *Service) postRefundInTx(ctx context.Context, tx pgx.Tx, companyID, user
 	rfNumber := fmt.Sprintf("RF-%06d", seq)
 
 	amtStr := formatCents(prep.amountCents)
-	zeroStr := "0.00"
-	var journalLines []accounting.NewJournalLine
-	if rf.Direction == "customer" {
-		journalLines = []accounting.NewJournalLine{
-			{AccountID: mapping.AccountID, Debit: &amtStr, Credit: &zeroStr, Memo: rfNumber, PartnerID: &partnerID},
-			{AccountID: rf.AccountID, Debit: &zeroStr, Credit: &amtStr, Memo: rfNumber},
-		}
-	} else {
-		journalLines = []accounting.NewJournalLine{
-			{AccountID: rf.AccountID, Debit: &amtStr, Credit: &zeroStr, Memo: rfNumber},
-			{AccountID: mapping.AccountID, Debit: &zeroStr, Credit: &amtStr, Memo: rfNumber, PartnerID: &partnerID},
-		}
-	}
+	journalLines := buildRefundJournalLines(rf.Direction, mapping.AccountID, rf.AccountID, partnerID, rfNumber, amtStr)
 
 	actor := audit.ActorFrom(ctx)
 	actor.UserID, actor.Role = userID, role
@@ -400,6 +395,7 @@ func (s *Service) postRefundInTx(ctx context.Context, tx pgx.Tx, companyID, user
 		CompanyID:  companyID,
 		SourceType: "refund",
 		SourceID:   &rf.ID,
+		BatchID:    batchID,
 		NewJournalDraft: accounting.NewJournalDraft{
 			EntryDate:   rf.RefundDate.Time.Format(time.DateOnly),
 			Description: fmt.Sprintf("Refund %s — %s", rfNumber, partnerName),
@@ -493,6 +489,20 @@ func (s *Service) VoidRefund(ctx context.Context, identity auth.Identity, id uui
 		return recordRefundAudit(ctx, tx, identity.CompanyID, identity.UserID, company.Admin, "refund_voided", id, refundSnapshot(before), refundSnapshot(result))
 	})
 	return result, err
+}
+
+func buildRefundJournalLines(direction string, controlAccountID, cashAccountID, partnerID uuid.UUID, rfNumber, amtStr string) []accounting.NewJournalLine {
+	zeroStr := "0.00"
+	if direction == "customer" {
+		return []accounting.NewJournalLine{
+			{AccountID: controlAccountID, Debit: &amtStr, Credit: &zeroStr, Memo: rfNumber, PartnerID: &partnerID},
+			{AccountID: cashAccountID, Debit: &zeroStr, Credit: &amtStr, Memo: rfNumber},
+		}
+	}
+	return []accounting.NewJournalLine{
+		{AccountID: cashAccountID, Debit: &amtStr, Credit: &zeroStr, Memo: rfNumber},
+		{AccountID: controlAccountID, Debit: &zeroStr, Credit: &amtStr, Memo: rfNumber, PartnerID: &partnerID},
+	}
 }
 
 func lockRefundPartnerAndSource(ctx context.Context, q *partnerssql.Queries, companyID uuid.UUID, snap partnerssql.RefundRow) (string, error) {
