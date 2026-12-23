@@ -54,6 +54,7 @@ type Accounting interface {
 	GetOpeningBalanceAPAmountInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID) (string, bool, error)
 	GetEntryDatesInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entryIDs []uuid.UUID) (map[uuid.UUID]time.Time, error)
 	GetARReconciliationInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, asOf time.Time) (accounting.ARReconciliation, error)
+	GetAPReconciliationInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, asOf time.Time) (accounting.APReconciliation, error)
 	ValidateDraftJournalLinesInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entryDate, sourceType string, lines []accounting.NewJournalLine, lockAccounts bool) ([]accounting.Error, error)
 }
 

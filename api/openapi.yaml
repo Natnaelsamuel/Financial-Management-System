@@ -698,6 +698,35 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/vendors/{id}/statement:
+    get:
+      tags: [Partners]
+      operationId: getVendorStatement
+      summary: Get vendor statement with running balance as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: Vendor statement
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/VendorStatement"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/customers:
     get:
       tags: [Partners]
@@ -1179,6 +1208,54 @@ paths:
           content:
             application/json:
               schema: {$ref: "#/components/schemas/ReceivablesReconciliationReport"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reports/payables-aging:
+    get:
+      tags: [Partners]
+      operationId: getPayablesAging
+      summary: Get payables aging report as of a date
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: as_of
+          in: query
+          schema: {type: string, format: date}
+        - name: vendor_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: basis
+          in: query
+          schema: {type: string, enum: [due_date, bill_date], default: due_date}
+      responses:
+        "200":
+          description: Payables aging report
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PayablesAgingReport"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reports/payables-reconciliation:
+    get:
+      tags: [Partners]
+      operationId: getPayablesReconciliation
+      summary: Reconcile accounts payable ledger balance against vendor sub-ledger balances
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: as_of
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: Payables reconciliation report
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/PayablesReconciliationReport"}
         "400": {$ref: "#/components/responses/ValidationFailed"}
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
@@ -6355,7 +6432,9 @@ components:
       type: object
       required: [type, document_id, document_number, date, reference, debit, credit, running_balance]
       properties:
-        type: {type: string, enum: [invoice, receipt, credit_note, invoice_void, receipt_void, credit_note_void]}
+        type:
+          type: string
+          enum: [invoice, receipt, credit_note, invoice_void, receipt_void, credit_note_void, bill, vendor_payment, debit_note, bill_void, vendor_payment_void, debit_note_void, refund, refund_void]
         document_id: {type: string, format: uuid}
         document_number: {type: string}
         date: {type: string, format: date}
@@ -6365,6 +6444,25 @@ components:
         debit: {type: string}
         credit: {type: string}
         running_balance: {type: string}
+    AgingVendorRow:
+      allOf:
+        - type: object
+          required: [vendor_id, vendor_code, vendor_name]
+          properties:
+            vendor_id: {type: string, format: uuid}
+            vendor_code: {type: string}
+            vendor_name: {type: string}
+        - $ref: "#/components/schemas/AgingAmounts"
+    PayablesAgingReport:
+      type: object
+      required: [as_of, basis, items, totals]
+      properties:
+        as_of: {type: string, format: date}
+        basis: {type: string, enum: [due_date, bill_date]}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/AgingVendorRow"}
+        totals: {$ref: "#/components/schemas/AgingAmounts"}
     CustomerStatement:
       type: object
       required: [customer_id, customer_code, customer_name, from, to, opening_balance, lines, closing_balance]
@@ -6379,4 +6477,65 @@ components:
           type: array
           items: {$ref: "#/components/schemas/StatementLine"}
         closing_balance: {type: string}
+    VendorStatement:
+      type: object
+      required: [vendor_id, vendor_code, vendor_name, from, to, opening_balance, lines, closing_balance]
+      properties:
+        vendor_id: {type: string, format: uuid}
+        vendor_code: {type: string}
+        vendor_name: {type: string}
+        from: {type: string}
+        to: {type: string}
+        opening_balance: {type: string}
+        lines:
+          type: array
+          items: {$ref: "#/components/schemas/StatementLine"}
+        closing_balance: {type: string}
     ReconciliationCustomerRow:
+      type: object
+      required: [customer_id, customer_code, customer_name, customer_balance, ledger_balance, difference]
+      properties:
+        customer_id: {type: string, format: uuid}
+        customer_code: {type: string}
+        customer_name: {type: string}
+        customer_balance: {type: string}
+        ledger_balance: {type: string}
+        difference: {type: string}
+    ReceivablesReconciliationReport:
+      type: object
+      required: [as_of, has_ar_mapping, ledger_ar_balance, customer_balances_total, difference, reconciled, unattributed_ledger_ar, items]
+      properties:
+        as_of: {type: string, format: date}
+        has_ar_mapping: {type: boolean}
+        ledger_ar_balance: {type: string}
+        customer_balances_total: {type: string}
+        difference: {type: string}
+        reconciled: {type: boolean}
+        unattributed_ledger_ar: {type: string}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ReconciliationCustomerRow"}
+    ReconciliationVendorRow:
+      type: object
+      required: [vendor_id, vendor_code, vendor_name, vendor_balance, ledger_balance, difference]
+      properties:
+        vendor_id: {type: string, format: uuid}
+        vendor_code: {type: string}
+        vendor_name: {type: string}
+        vendor_balance: {type: string}
+        ledger_balance: {type: string}
+        difference: {type: string}
+    PayablesReconciliationReport:
+      type: object
+      required: [as_of, has_ap_mapping, ledger_ap_balance, vendor_balances_total, difference, reconciled, unattributed_ledger_ap, items]
+      properties:
+        as_of: {type: string, format: date}
+        has_ap_mapping: {type: boolean}
+        ledger_ap_balance: {type: string}
+        vendor_balances_total: {type: string}
+        difference: {type: string}
+        reconciled: {type: boolean}
+        unattributed_ledger_ap: {type: string}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/ReconciliationVendorRow"}

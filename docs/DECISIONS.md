@@ -226,3 +226,8 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 ## Vendor opening balances
 
 `POST /vendors/opening-balances/import` (`?dry_run=true`) and `GET /vendors/opening-balances/check` (`000031`) create posted opening `partners.purchase_bills` (`is_opening = true`, `journal_entry_id = NULL`, `BILL-000001`) with `vendor_invoice_number` set from `external_number` and no journal entries. `GetOpeningBalanceAPAmountInTx` shares a helper with `GetOpeningBalanceARAmountInTx` and sums `credit - debit` on the mapped `accounts_payable` account in the company's posted non-reversed `opening_balance` entry.
+
+
+## Payables aging, statements, and reconciliation
+
+`GetAPReconciliationInTx` shares `getControlAccountReconciliationInTx` with `GetARReconciliationInTx`, summing `credit - debit` on the mapped `accounts_payable` control account (`partner_id IS NULL` for `unattributed_ledger_ap`). `VendorStatement` uses credit-normal AP signs (`bill`, `refund`, `vendor_payment_void`, `debit_note_void` as credits; `vendor_payment`, `debit_note`, `bill_void`, `refund_void` as debits) so `opening_balance + sum(credit - debit) == closing_balance`. Payables aging, statements, and reconciliation run in repeatable-read transactions, include opening bills, exclude drafts, and derive historical void dates via `GetEntryDatesInTx`.

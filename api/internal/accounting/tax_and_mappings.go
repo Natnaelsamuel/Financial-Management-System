@@ -436,6 +436,13 @@ type ARReconciliation struct {
 	PartnerBalances map[uuid.UUID]string
 }
 
+type APReconciliation struct {
+	HasMapping      bool
+	LedgerAPBalance string
+	UnattributedAP  string
+	PartnerBalances map[uuid.UUID]string
+}
+
 // GetEntryDatesInTx returns entry_date keyed by journal entry id for the given company.
 func (s *Service) GetEntryDatesInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entryIDs []uuid.UUID) (map[uuid.UUID]time.Time, error) {
 	dates := make(map[uuid.UUID]time.Time, len(entryIDs))
@@ -466,27 +473,48 @@ func (s *Service) GetEntryDatesInTx(ctx context.Context, tx pgx.Tx, companyID uu
 
 // GetARReconciliationInTx returns the posted accounts receivable ledger balance and per-partner subtotals as of asOf.
 func (s *Service) GetARReconciliationInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, asOf time.Time) (ARReconciliation, error) {
-	result := ARReconciliation{
-		LedgerARBalance: "0.00",
-		UnattributedAR:  "0.00",
-		PartnerBalances: map[uuid.UUID]string{},
-	}
+	has, total, unattributed, partners, err := s.getControlAccountReconciliationInTx(ctx, tx, companyID, "accounts_receivable", false, asOf)
+	return ARReconciliation{
+		HasMapping:      has,
+		LedgerARBalance: total,
+		UnattributedAR:  unattributed,
+		PartnerBalances: partners,
+	}, err
+}
+
+// GetAPReconciliationInTx returns the posted accounts payable ledger balance and per-partner subtotals as of asOf.
+func (s *Service) GetAPReconciliationInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, asOf time.Time) (APReconciliation, error) {
+	has, total, unattributed, partners, err := s.getControlAccountReconciliationInTx(ctx, tx, companyID, "accounts_payable", true, asOf)
+	return APReconciliation{
+		HasMapping:      has,
+		LedgerAPBalance: total,
+		UnattributedAP:  unattributed,
+		PartnerBalances: partners,
+	}, err
+}
+
+func (s *Service) getControlAccountReconciliationInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, key string, creditNormal bool, asOf time.Time) (bool, string, string, map[uuid.UUID]string, error) {
+	partnerBalances := map[uuid.UUID]string{}
 	mapping, err := accountingsql.New(tx).GetAccountMapping(ctx, accountingsql.GetAccountMappingParams{
-		CompanyID: companyID, Key: "accounts_receivable",
+		CompanyID: companyID, Key: key,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return result, nil
+		return false, "0.00", "0.00", partnerBalances, nil
 	}
 	if err != nil {
-		return result, err
+		return false, "0.00", "0.00", partnerBalances, err
 	}
-	result.HasMapping = true
 	asOfDate := pgtype.Date{Time: asOf, Valid: true}
+	expr := "jl.debit - jl.credit"
+	if creditNormal {
+		expr = "jl.credit - jl.debit"
+	}
 
+	var total, unattributed string
 	if err := tx.QueryRow(ctx, `
 		SELECT
-			COALESCE(sum(jl.debit - jl.credit), 0.00)::text,
-			COALESCE(sum(jl.debit - jl.credit) FILTER (WHERE jl.partner_id IS NULL), 0.00)::text
+			COALESCE(sum(`+expr+`), 0.00)::text,
+			COALESCE(sum(`+expr+`) FILTER (WHERE jl.partner_id IS NULL), 0.00)::text
 		FROM accounting.journal_lines jl
 		JOIN accounting.journal_entries je
 			ON je.company_id = jl.company_id AND je.id = jl.entry_id
@@ -494,12 +522,12 @@ func (s *Service) GetARReconciliationInTx(ctx context.Context, tx pgx.Tx, compan
 		  AND je.status = 'posted'
 		  AND je.entry_date <= $2
 		  AND jl.account_id = $3
-	`, companyID, asOfDate, mapping.AccountID).Scan(&result.LedgerARBalance, &result.UnattributedAR); err != nil {
-		return result, err
+	`, companyID, asOfDate, mapping.AccountID).Scan(&total, &unattributed); err != nil {
+		return true, "0.00", "0.00", partnerBalances, err
 	}
 
 	rows, err := tx.Query(ctx, `
-		SELECT jl.partner_id, COALESCE(sum(jl.debit - jl.credit), 0.00)::text
+		SELECT jl.partner_id, COALESCE(sum(`+expr+`), 0.00)::text
 		FROM accounting.journal_lines jl
 		JOIN accounting.journal_entries je
 			ON je.company_id = jl.company_id AND je.id = jl.entry_id
@@ -511,18 +539,18 @@ func (s *Service) GetARReconciliationInTx(ctx context.Context, tx pgx.Tx, compan
 		GROUP BY jl.partner_id
 	`, companyID, asOfDate, mapping.AccountID)
 	if err != nil {
-		return result, err
+		return true, total, unattributed, partnerBalances, err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var partnerID uuid.UUID
 		var bal string
 		if err := rows.Scan(&partnerID, &bal); err != nil {
-			return result, err
+			return true, total, unattributed, partnerBalances, err
 		}
-		result.PartnerBalances[partnerID] = bal
+		partnerBalances[partnerID] = bal
 	}
-	return result, rows.Err()
+	return true, total, unattributed, partnerBalances, rows.Err()
 }
 
 func expectedMappingAccountType(key string) (string, bool) {
