@@ -56,6 +56,7 @@ export const text = {
     groups: {
       books: "Books",
       sales: "Customers & sales",
+      payables: "Vendors & bills",
       reports: "Reports",
       administration: "Administration",
     },
@@ -68,6 +69,8 @@ export const text = {
     salesInvoices: "Sales invoices",
     receipts: "Receipts",
     creditNotes: "Credit notes",
+    vendors: "Vendors",
+    purchaseBills: "Purchase bills",
     receivablesAging: "Receivables aging",
     receivablesReconciliation: "Receivables reconciliation",
     customerOpeningBalances: "Customer opening balances",

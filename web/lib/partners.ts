@@ -10,6 +10,7 @@ export type TaxRate = {
   kind: string;
   applies_to: string;
   account_id: string | null;
+  input_account_id: string | null;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -21,10 +22,14 @@ export type NewTaxRate = {
   kind: string;
   applies_to: string;
   account_id?: string | null;
+  input_account_id?: string | null;
 };
 
 export type TaxRatePatch = Partial<
-  Pick<NewTaxRate, "name" | "rate" | "kind" | "applies_to" | "account_id">
+  Pick<
+    NewTaxRate,
+    "name" | "rate" | "kind" | "applies_to" | "account_id" | "input_account_id"
+  >
 >;
 
 export type AccountMapping = {
@@ -41,19 +46,27 @@ export type AccountMappingsList = {
   suggestions: {
     accounts_receivable?: string;
     withholding_receivable?: string;
+    accounts_payable?: string;
+    withholding_payable?: string;
   };
 };
 
 export const mappingExplanations: Record<string, string> = {
   accounts_receivable:
-    "Receives the debit for every posted sales invoice and carries the customer sub-ledger balance.",
+    "Receives the debit for every posted sales invoice and carries the customer sub-ledger balance. Control account: refuses manual journal lines.",
   withholding_receivable:
     "Holds withholding tax receivable withheld from customer receipts.",
+  accounts_payable:
+    "Receives the credit for every posted purchase bill and carries the vendor sub-ledger balance. Control account: refuses manual journal lines.",
+  withholding_payable:
+    "Holds withholding tax payable taken on vendor payments. Allows manual settlement journal lines.",
 };
 
 export const mappingTitles: Record<string, string> = {
   accounts_receivable: "Accounts receivable",
   withholding_receivable: "Withholding receivable",
+  accounts_payable: "Accounts payable",
+  withholding_payable: "Withholding payable",
 };
 
 export type Customer = {
@@ -421,4 +434,179 @@ export function invoiceVatCents(netCents: bigint, rate4: bigint): bigint {
 
 export function invoiceReference(invoice: SalesInvoice) {
   return invoice.invoice_number ?? "Draft invoice";
+}
+
+export type Vendor = {
+  id: string;
+  company_id: string;
+  code: string;
+  name: string;
+  tin: string;
+  vat_registration_number: string;
+  contact_name: string;
+  phone: string;
+  email: string;
+  address: string;
+  bank_name: string;
+  bank_account_number: string;
+  payment_terms_days: number;
+  default_withholding_rate_id: string | null;
+  is_active: boolean;
+  notes: string;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  warnings: string[];
+};
+
+export type VendorInput = {
+  name: string;
+  tin: string;
+  vat_registration_number: string;
+  contact_name: string;
+  phone: string;
+  email: string;
+  address: string;
+  bank_name: string;
+  bank_account_number: string;
+  payment_terms_days: number;
+  default_withholding_rate_id: string | null;
+  notes: string;
+};
+
+export type VendorPatch = VendorInput;
+
+export type VendorFilters = Partial<Record<"is_active" | "q", string>>;
+
+export type VendorBalance = {
+  vendor_id: string;
+  bills_outstanding: string;
+  unapplied_credits: string;
+  net_balance: string;
+};
+
+export type VendorStatement = {
+  vendor_id: string;
+  vendor_code: string;
+  vendor_name: string;
+  from: string;
+  to: string;
+  opening_balance: string;
+  lines: StatementLine[];
+  closing_balance: string;
+};
+
+export type PurchaseBillLineInput = {
+  description: string;
+  quantity: string;
+  unit_price: string;
+  account_id: string;
+  tax_rate_id: string;
+};
+
+export type NewPurchaseBill = {
+  vendor_id: string;
+  vendor_invoice_number: string;
+  bill_date: string;
+  due_date?: string;
+  notes: string;
+  lines: Array<
+    Omit<PurchaseBillLineInput, "tax_rate_id"> & {
+      tax_rate_id?: string | null;
+    }
+  >;
+};
+
+export type PurchaseBillLine = {
+  id: string;
+  line_number: number;
+  description: string;
+  quantity: string;
+  unit_price: string;
+  line_net: string;
+  account_id: string;
+  tax_rate_id: string | null;
+  vat_amount: string;
+  line_total: string;
+};
+
+export type PurchaseBill = Omit<NewPurchaseBill, "lines" | "due_date"> & {
+  id: string;
+  company_id: string;
+  bill_number: string | null;
+  number_seq: number | null;
+  due_date: string;
+  status: "draft" | "posted" | "void";
+  subtotal: string;
+  vat_total: string;
+  total: string;
+  journal_entry_id: string | null;
+  is_opening: boolean;
+  version: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  posted_at: string | null;
+  voided_at: string | null;
+  void_reason: string | null;
+  void_entry_id: string | null;
+  amount_allocated: string;
+  balance_due: string;
+  payment_status: "unpaid" | "paid" | "overdue" | "partially_paid";
+  lines?: PurchaseBillLine[];
+};
+
+export type PurchaseBillDetail = PurchaseBill & { lines: PurchaseBillLine[] };
+
+export type BillFilters = Partial<
+  Record<
+    | "status"
+    | "vendor_id"
+    | "from"
+    | "to"
+    | "due_from"
+    | "due_to"
+    | "overdue"
+    | "q",
+    string
+  >
+>;
+
+export type PayableListFilters = Partial<
+  Record<"status" | "vendor_id" | "from" | "to" | "q", string>
+>;
+
+export type VendorPaymentSummary = {
+  id: string;
+  vendor_id: string;
+  payment_number: string | null;
+  payment_date: string;
+  amount_paid: string;
+  withholding_amount: string;
+  total_settled: string;
+  unapplied_amount: string;
+  status: "draft" | "posted" | "void";
+};
+
+export type DebitNoteSummary = {
+  id: string;
+  vendor_id: string;
+  debit_note_number: string | null;
+  debit_note_date: string;
+  reason: string;
+  total: string;
+  unapplied_amount: string;
+  status: "draft" | "posted" | "void";
+};
+
+export function billReference(bill: PurchaseBill) {
+  return bill.bill_number ?? "Draft bill";
+}
+
+export function missingInputVATAccount(rate: TaxRate) {
+  if (rate.kind !== "vat") return false;
+  if (rate.applies_to !== "purchases" && rate.applies_to !== "both")
+    return false;
+  const parsed = parseTaxRate(rate.rate);
+  return parsed !== null && parsed > BigInt(0) && !rate.input_account_id;
 }

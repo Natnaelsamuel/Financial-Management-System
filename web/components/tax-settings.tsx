@@ -3,7 +3,7 @@
 import { useId, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { Plus, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -24,6 +24,7 @@ import { PageHeading } from "@/components/workspace-pages";
 import {
   mappingExplanations,
   mappingTitles,
+  missingInputVATAccount,
   parseTaxRate,
   type AccountMapping,
   type TaxRate,
@@ -48,6 +49,7 @@ const taxSchema = z.object({
   kind: z.enum(["vat", "withholding"]),
   applies_to: z.enum(["sales", "purchases", "both"]),
   account_id: z.string(),
+  input_account_id: z.string(),
 });
 type TaxValues = z.infer<typeof taxSchema>;
 
@@ -58,6 +60,7 @@ function taxFormValues(rate?: TaxRate) {
     kind: (rate?.kind as "vat") ?? "vat",
     applies_to: (rate?.applies_to as "sales") ?? "sales",
     account_id: rate?.account_id ?? "",
+    input_account_id: rate?.input_account_id ?? "",
   };
 }
 
@@ -70,6 +73,13 @@ function TaxRateForm({ rate, close }: { rate?: TaxRate; close: () => void }) {
     resolver: zodResolver(taxSchema),
     defaultValues: taxFormValues(rate),
   });
+  const watchKind = useWatch({ control: form.control, name: "kind" });
+  const watchApplies = useWatch({ control: form.control, name: "applies_to" });
+  const watchRate = useWatch({ control: form.control, name: "rate" });
+  const watchInputAcct = useWatch({
+    control: form.control,
+    name: "input_account_id",
+  });
   const save = useMutation({
     mutationFn: (values: TaxValues) => {
       const body = {
@@ -78,12 +88,16 @@ function TaxRateForm({ rate, close }: { rate?: TaxRate; close: () => void }) {
         kind: values.kind,
         applies_to: values.applies_to,
         ...(values.account_id ? { account_id: values.account_id } : {}),
+        ...(values.input_account_id
+          ? { input_account_id: values.input_account_id }
+          : {}),
       };
       return rate
         ? api.updateTaxRate(rate.id, body)
         : api.createTaxRate({
             ...body,
             account_id: values.account_id || null,
+            input_account_id: values.input_account_id || null,
           });
     },
     meta: { inlineError: true },
@@ -111,6 +125,16 @@ function TaxRateForm({ rate, close }: { rate?: TaxRate; close: () => void }) {
   const eligible = (accounts.data ?? []).filter(
     (account) => account.is_active && account.is_postable,
   );
+  const inputEligible = eligible.filter((account) => account.type === "asset");
+  const isPurchaseVAT =
+    watchKind === "vat" &&
+    (watchApplies === "purchases" || watchApplies === "both");
+  const parsedWatchRate = parseTaxRate(watchRate);
+  const warnMissingInput =
+    isPurchaseVAT &&
+    parsedWatchRate !== null &&
+    parsedWatchRate > BigInt(0) &&
+    !watchInputAcct;
   return (
     <Modal
       title={rate ? "Edit tax rate" : "New tax rate"}
@@ -185,14 +209,52 @@ function TaxRateForm({ rate, close }: { rate?: TaxRate; close: () => void }) {
               zero.
             </p>
           </Field>
+          {isPurchaseVAT && (
+            <Field
+              id={`${id}-input-account`}
+              label="Input VAT account"
+              error={errors.input_account_id?.message}
+            >
+              <Select
+                id={`${id}-input-account`}
+                disabled={accounts.isPending}
+                {...form.register("input_account_id")}
+              >
+                <option value="">No input VAT account</option>
+                {inputEligible.map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {accountLabel(account)}
+                  </option>
+                ))}
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                Purchase VAT rates above zero require an active postable asset
+                account before posting purchase bills.
+              </p>
+              {warnMissingInput && (
+                <p
+                  role="status"
+                  className="rounded-md bg-warning px-3 py-2 text-xs font-medium text-warning-foreground"
+                >
+                  Missing input VAT account — this rate cannot be posted on
+                  purchase bills until an asset account is assigned.
+                </p>
+              )}
+            </Field>
+          )}
         </fieldset>
         <ErrorNotice
           error={
             save.error instanceof ApiError &&
             save.error.details.some(({ field }) =>
-              ["name", "rate", "kind", "applies_to", "account_id"].includes(
-                field ?? "",
-              ),
+              [
+                "name",
+                "rate",
+                "kind",
+                "applies_to",
+                "account_id",
+                "input_account_id",
+              ].includes(field ?? ""),
             )
               ? null
               : save.error
@@ -252,7 +314,7 @@ export function TaxRatesSettings() {
     <>
       <PageHeading
         title="Tax rates"
-        description="Manage the VAT and withholding rates available on sales documents."
+        description="Manage the VAT and withholding rates available on sales and purchase documents."
         aside={
           <div className="flex flex-wrap gap-2">
             <Button
@@ -285,6 +347,7 @@ export function TaxRatesSettings() {
                 "Kind",
                 "Applies to",
                 "Account",
+                "Input VAT account",
                 "Status",
                 "Actions",
               ]}
@@ -301,6 +364,17 @@ export function TaxRatesSettings() {
                     {rate.account_id
                       ? (accountNames.get(rate.account_id) ?? text.none)
                       : text.none}
+                  </td>
+                  <td className="min-w-40">
+                    {rate.input_account_id ? (
+                      (accountNames.get(rate.input_account_id) ?? text.none)
+                    ) : missingInputVATAccount(rate) ? (
+                      <span className="inline-flex rounded-md bg-warning px-2 py-1 text-xs font-medium text-warning-foreground">
+                        Missing input VAT account
+                      </span>
+                    ) : (
+                      text.none
+                    )}
                   </td>
                   <td>
                     <span
@@ -376,9 +450,13 @@ function MappingRow({
   const client = useQueryClient();
   const { company } = useWorkspace();
   const title = mappingTitles[mappingKey] ?? mappingKey;
+  const expectedType =
+    mappingKey === "accounts_payable" || mappingKey === "withholding_payable"
+      ? "liability"
+      : "asset";
   const candidates = accounts.filter(
     (account) =>
-      account.is_active && account.is_postable && account.type === "asset",
+      account.is_active && account.is_postable && account.type === expectedType,
   );
   const [selected, setSelected] = useState(
     mapping?.account_id ?? suggestion ?? "",
@@ -426,7 +504,7 @@ function MappingRow({
               disabled={save.isPending}
               onChange={(event) => setSelected(event.target.value)}
             >
-              <option value="">Select an asset account</option>
+              <option value="">Select a {expectedType} account</option>
               {candidates.map((account) => (
                 <option key={account.id} value={account.id}>
                   {accountLabel(account)}
@@ -469,6 +547,8 @@ export function AccountMappingsSettings() {
     ...new Set([
       "accounts_receivable",
       "withholding_receivable",
+      "accounts_payable",
+      "withholding_payable",
       ...query.data.items.map((item) => item.key),
     ]),
   ];
@@ -476,7 +556,7 @@ export function AccountMappingsSettings() {
     <>
       <PageHeading
         title="Account mappings"
-        description="Choose the control accounts documents post to. Mapped accounts refuse manual journal lines."
+        description="Choose the accounts documents post to. Accounts receivable and accounts payable are control accounts that refuse manual journal lines."
       />
       <div className="grid gap-5">
         {keys.map((key) => (

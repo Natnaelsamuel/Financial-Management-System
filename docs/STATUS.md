@@ -1,7 +1,7 @@
 # Project status
 
-Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), and Phase 4 Steps 4.1–4.10 are implemented across `api/`, migrations `000001`–`000032`, `web/`, and [openapi.yaml](../api/openapi.yaml).
-Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Steps 4.11–4.13; see [HISTORY.md](HISTORY.md) for per-step history.
+Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), and Phase 4 Steps 4.1–4.11 are implemented across `api/`, migrations `000001`–`000032`, `web/`, and [openapi.yaml](../api/openapi.yaml).
+Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Steps 4.12–4.13; see [HISTORY.md](HISTORY.md) for per-step history.
 
 ## Modules and tables
 
@@ -11,7 +11,7 @@ Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory 
 - `audit`: `audit.audit_logs` (append-only trigger, forced tenant RLS, nullable `company_id`, `actor_is_platform`, allowlisted snapshots, `finance_can_view_all_activity`).
 - `accounting`: `accounts`, `account_templates`, `account_template_lines`, `fiscal_years`, `fiscal_periods`, `journal_entries`, `journal_lines`, `number_sequences`, `journal_batches`, `tax_rates`, `account_mappings`; triggers/indexes, `Poster`, `BatchItemProvider`.
 - `partners`: `customers`, `vendors`, `sales_invoices`, `sales_invoice_lines`, `purchase_bills`, `purchase_bill_lines`, `vendor_payments`, `payable_allocations`, `debit_notes`, `debit_note_lines`, `refunds`, `receipts`, `allocations`, `credit_notes`, `credit_note_lines`; customer/vendor/invoice/bill/receipt/payment/credit-note/debit-note/refund flows, allocations, opening balances, aging/statements/reconciliation, PDFs.
-- `web/`: Next.js App Router proxy, auth, workspace, setup, team, COA, audit, platform queue, fiscal years/periods, journals/batches, ledger/trial balance, tax/mappings, customers, sales invoices, receipts, credit notes, receivables reports, Playwright specs.
+- `web/`: Next.js App Router proxy, auth, workspace, setup, team, COA, audit, platform queue, fiscal years/periods, journals/batches, ledger/trial balance, tax/mappings (incl. payable mappings & input VAT), customers, vendors, sales invoices, purchase bills, receipts, credit notes, receivables reports, Playwright specs.
 
 ## HTTP endpoints
 

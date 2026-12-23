@@ -155,6 +155,14 @@ const salesItems: NavItem[] = [
   { href: routes.receipts, label: text.nav.receipts, icon: FileInput },
   { href: routes.creditNotes, label: text.nav.creditNotes, icon: NotebookPen },
 ];
+const payablesItems: NavItem[] = [
+  { href: routes.vendors, label: text.nav.vendors, icon: Building2 },
+  {
+    href: routes.purchaseBills,
+    label: text.nav.purchaseBills,
+    icon: FileText,
+  },
+];
 const reportItems: NavItem[] = [
   { href: routes.trialBalance, label: text.nav.trialBalance, icon: Scale },
   {
@@ -194,6 +202,7 @@ const administrationItems: NavItem[] = [
 const memberGroups: NavGroup[] = [
   { label: text.nav.groups.books, items: bookItems },
   { label: text.nav.groups.sales, items: salesItems },
+  { label: text.nav.groups.payables, items: payablesItems },
   { label: text.nav.groups.reports, items: reportItems },
 ];
 const adminGroups: NavGroup[] = [

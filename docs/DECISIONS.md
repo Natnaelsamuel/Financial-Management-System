@@ -239,3 +239,9 @@ Receivables aging CSV export runs client-side with formula-injection quoting (`c
 ## Payables PDF output
 
 `GET /vendor-payments/{id}/pdf` (payment voucher), `GET /debit-notes/{id}/pdf`, and `GET /vendors/{id}/statement/pdf` reuse Phase 3's `go-pdf/fpdf` Helvetica Latin-only pipeline with `DRAFT`/`VOID` watermarks and safe `Content-Disposition` filenames. The payment voucher resolves settled bill numbers, lists amount paid, withholding tax, total settled, and unapplied amount, and prints signature lines for Prepared by, Approved by, and Received by. A formal withholding tax certificate for the vendor is not built; the voucher shows the withholding amount only.
+
+## Step 4.11 frontend decisions
+
+Account mappings now include `accounts_payable` and `withholding_payable` (filtering active postable `liability` accounts, noting `withholding_payable` permits manual lines), and tax rates add `input_account_id` (active postable `asset` accounts) with inline warnings in both the form and list when a positive purchase VAT rate lacks an input VAT account. Vendor pages (`/vendors`) mirror customers with bank details, default withholding rate, balance summary, Bills/Payments/Debit notes/Statement tabs (including statement PDF download), and Admin-only deactivate/reactivate.
+
+Purchase bill pages (`/purchase-bills`) auto-populate `due_date` from the selected vendor's `payment_terms_days` until manually edited, check existing non-void bills for the vendor client-side (`staleTime: 0`) for inline duplicate supplier-invoice warnings alongside server-side `409 duplicate_vendor_invoice`, use controlled `Controller` selects for `vendor_id`/`batch_id`, and display the allocation summary card (`amount_allocated`, `balance_due`, link to vendor payments/debit notes) because `GET /purchase-bills/{id}` returns totals rather than inline allocation rows. `refreshJournal` now also invalidates `vendors`, `purchase-bills`, `vendor-payments`, and `debit-notes`.

@@ -18,6 +18,10 @@ export const routes = {
   customers: "/customers",
   newCustomer: "/customers/new",
   customerOpeningBalances: "/customers/opening-balances",
+  vendors: "/vendors",
+  newVendor: "/vendors/new",
+  purchaseBills: "/purchase-bills",
+  newPurchaseBill: "/purchase-bills/new",
   salesInvoices: "/sales-invoices",
   newSalesInvoice: "/sales-invoices/new",
   receipts: "/receipts",
@@ -48,6 +52,14 @@ export function customerPath(id: string) {
   return `${routes.customers}/${encodeURIComponent(id)}`;
 }
 
+export function vendorPath(id: string) {
+  return `${routes.vendors}/${encodeURIComponent(id)}`;
+}
+
+export function purchaseBillPath(id: string) {
+  return `${routes.purchaseBills}/${encodeURIComponent(id)}`;
+}
+
 export function salesInvoicePath(id: string) {
   return `${routes.salesInvoices}/${encodeURIComponent(id)}`;
 }
@@ -66,7 +78,7 @@ export function accountLedgerPath(id: string) {
 
 const idPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const accountingDetailPath = new RegExp(
-  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger|${routes.customers}/${idPattern}(?:/edit)?|${routes.salesInvoices}/${idPattern}(?:/edit)?|${routes.receipts}/${idPattern}(?:/edit)?|${routes.creditNotes}/${idPattern}(?:/edit)?)$`,
+  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger|${routes.customers}/${idPattern}(?:/edit)?|${routes.vendors}/${idPattern}(?:/edit)?|${routes.purchaseBills}/${idPattern}(?:/edit)?|${routes.salesInvoices}/${idPattern}(?:/edit)?|${routes.receipts}/${idPattern}(?:/edit)?|${routes.creditNotes}/${idPattern}(?:/edit)?)$`,
   "i",
 );
 
@@ -89,6 +101,10 @@ export function returnPath(value: string | null) {
         routes.customers,
         routes.newCustomer,
         routes.customerOpeningBalances,
+        routes.vendors,
+        routes.newVendor,
+        routes.purchaseBills,
+        routes.newPurchaseBill,
         routes.salesInvoices,
         routes.newSalesInvoice,
         routes.receipts,

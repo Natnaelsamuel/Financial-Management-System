@@ -23,6 +23,7 @@ import type {
   AccountMapping,
   AccountMappingsList,
   Allocation,
+  BillFilters,
   CreditNote,
   CreditNoteDetail,
   Customer,
@@ -34,13 +35,18 @@ import type {
   CustomerPatch,
   CustomerStatement,
   CustomerFilters,
+  DebitNoteSummary,
   DocumentListFilters,
   InvoiceFilters,
   NewCreditNote,
+  NewPurchaseBill,
   NewReceipt,
   NewSalesInvoice,
   NewTaxRate,
+  PayableListFilters,
   ProposedAllocation,
+  PurchaseBill,
+  PurchaseBillDetail,
   Receipt,
   ReceiptDetail,
   ReceivablesAgingReport,
@@ -49,12 +55,20 @@ import type {
   SalesInvoiceDetail,
   TaxRate,
   TaxRatePatch,
+  Vendor,
+  VendorBalance,
+  VendorFilters,
+  VendorInput,
+  VendorPatch,
+  VendorPaymentSummary,
+  VendorStatement,
 } from "./partners";
 
 export type {
   AccountMapping,
   AccountMappingsList,
   Allocation,
+  BillFilters,
   CreditNote,
   CreditNoteDetail,
   Customer,
@@ -66,13 +80,18 @@ export type {
   CustomerPatch,
   CustomerStatement,
   CustomerFilters,
+  DebitNoteSummary,
   DocumentListFilters,
   InvoiceFilters,
   NewCreditNote,
+  NewPurchaseBill,
   NewReceipt,
   NewSalesInvoice,
   NewTaxRate,
+  PayableListFilters,
   ProposedAllocation,
+  PurchaseBill,
+  PurchaseBillDetail,
   Receipt,
   ReceiptDetail,
   ReceivablesAgingReport,
@@ -81,6 +100,13 @@ export type {
   SalesInvoiceDetail,
   TaxRate,
   TaxRatePatch,
+  Vendor,
+  VendorBalance,
+  VendorFilters,
+  VendorInput,
+  VendorPatch,
+  VendorPaymentSummary,
+  VendorStatement,
 } from "./partners";
 
 export type User = {
@@ -711,7 +737,14 @@ export const api = {
     }),
   addJournalBatchItem: (
     id: string,
-    itemType: "sales_invoice" | "receipt" | "credit_note",
+    itemType:
+      | "sales_invoice"
+      | "receipt"
+      | "credit_note"
+      | "purchase_bill"
+      | "vendor_payment"
+      | "debit_note"
+      | "refund",
     itemId: string,
   ) =>
     authenticated<void>(`/journal-batches/${id}/items`, {
@@ -720,7 +753,14 @@ export const api = {
     }),
   removeJournalBatchItem: (
     id: string,
-    itemType: "sales_invoice" | "receipt" | "credit_note",
+    itemType:
+      | "sales_invoice"
+      | "receipt"
+      | "credit_note"
+      | "purchase_bill"
+      | "vendor_payment"
+      | "debit_note"
+      | "refund",
     itemId: string,
   ) =>
     authenticated<void>(
@@ -777,6 +817,94 @@ export const api = {
       `/customers/${encodeURIComponent(id)}/${active ? "reactivate" : "deactivate"}`,
       { method: "POST" },
     ),
+  vendors: (page: number, signal?: AbortSignal, filters?: VendorFilters) =>
+    paginated<Vendor>("/vendors", page, signal, filters),
+  allVendors: (signal?: AbortSignal) =>
+    allPaginated<Vendor>("/vendors", signal),
+  vendor: (id: string, signal?: AbortSignal) =>
+    authenticated<Vendor>(`/vendors/${encodeURIComponent(id)}`, { signal }),
+  vendorBalance: (id: string, signal?: AbortSignal) =>
+    authenticated<VendorBalance>(`/vendors/${encodeURIComponent(id)}/balance`, {
+      signal,
+    }),
+  vendorStatement: (id: string, dates: ReportDates, signal?: AbortSignal) =>
+    authenticated<VendorStatement>(
+      `/vendors/${encodeURIComponent(id)}/statement?${new URLSearchParams(dates)}`,
+      { signal },
+    ),
+  vendorStatementPDF: (id: string, dates: { from?: string; to?: string }) => {
+    const query = new URLSearchParams();
+    if (dates.from) query.set("from", dates.from);
+    if (dates.to) query.set("to", dates.to);
+    const qs = query.toString();
+    return authenticated(
+      `/vendors/${encodeURIComponent(id)}/statement/pdf${qs ? `?${qs}` : ""}`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    );
+  },
+  createVendor: (body: VendorInput) =>
+    authenticated<Vendor>("/vendors", { method: "POST", body }),
+  updateVendor: (id: string, body: VendorPatch) =>
+    authenticated<Vendor>(`/vendors/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body,
+    }),
+  changeVendorActivity: (id: string, active: boolean) =>
+    authenticated<Vendor>(
+      `/vendors/${encodeURIComponent(id)}/${active ? "reactivate" : "deactivate"}`,
+      { method: "POST" },
+    ),
+  purchaseBills: (page: number, signal?: AbortSignal, filters?: BillFilters) =>
+    paginated<PurchaseBill>("/purchase-bills", page, signal, filters),
+  allPurchaseBills: (signal?: AbortSignal, filters?: BillFilters) =>
+    allPaginated<PurchaseBill>("/purchase-bills", signal, filters),
+  purchaseBill: (id: string, signal?: AbortSignal) =>
+    authenticated<PurchaseBillDetail>(
+      `/purchase-bills/${encodeURIComponent(id)}`,
+      { signal },
+    ),
+  createPurchaseBill: (body: NewPurchaseBill) =>
+    authenticated<PurchaseBillDetail>("/purchase-bills", {
+      method: "POST",
+      body,
+    }),
+  replacePurchaseBill: (
+    id: string,
+    body: NewPurchaseBill & { version: number },
+  ) =>
+    authenticated<PurchaseBillDetail>(
+      `/purchase-bills/${encodeURIComponent(id)}`,
+      { method: "PUT", body },
+    ),
+  deletePurchaseBill: (id: string) =>
+    authenticated<void>(`/purchase-bills/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  postPurchaseBill: (id: string) =>
+    authenticated<PurchaseBillDetail>(
+      `/purchase-bills/${encodeURIComponent(id)}/post`,
+      { method: "POST" },
+    ),
+  voidPurchaseBill: (
+    id: string,
+    body: { reason: string; void_date?: string },
+  ) =>
+    authenticated<PurchaseBillDetail>(
+      `/purchase-bills/${encodeURIComponent(id)}/void`,
+      { method: "POST", body },
+    ),
+  vendorPayments: (
+    page: number,
+    signal?: AbortSignal,
+    filters?: PayableListFilters,
+  ) =>
+    paginated<VendorPaymentSummary>("/vendor-payments", page, signal, filters),
+  debitNotes: (
+    page: number,
+    signal?: AbortSignal,
+    filters?: PayableListFilters,
+  ) => paginated<DebitNoteSummary>("/debit-notes", page, signal, filters),
   salesInvoices: (
     page: number,
     signal?: AbortSignal,
