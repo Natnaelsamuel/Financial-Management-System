@@ -35,22 +35,32 @@ import type {
   CustomerPatch,
   CustomerStatement,
   CustomerFilters,
-  DebitNoteSummary,
+  DebitNote,
+  DebitNoteDetail,
   DocumentListFilters,
   InvoiceFilters,
   NewCreditNote,
+  NewDebitNote,
   NewPurchaseBill,
   NewReceipt,
+  NewRefund,
   NewSalesInvoice,
   NewTaxRate,
+  NewVendorPayment,
+  PayableAllocation,
   PayableListFilters,
+  PayablesAgingReport,
+  PayablesReconciliationReport,
   ProposedAllocation,
+  ProposedBillAllocation,
   PurchaseBill,
   PurchaseBillDetail,
   Receipt,
   ReceiptDetail,
   ReceivablesAgingReport,
   ReceivablesReconciliationReport,
+  Refund,
+  RefundFilters,
   SalesInvoice,
   SalesInvoiceDetail,
   TaxRate,
@@ -59,8 +69,12 @@ import type {
   VendorBalance,
   VendorFilters,
   VendorInput,
+  VendorOpeningCheck,
+  VendorOpeningImportResult,
+  VendorOpeningPreview,
   VendorPatch,
-  VendorPaymentSummary,
+  VendorPayment,
+  VendorPaymentDetail,
   VendorStatement,
 } from "./partners";
 
@@ -80,22 +94,32 @@ export type {
   CustomerPatch,
   CustomerStatement,
   CustomerFilters,
-  DebitNoteSummary,
+  DebitNote,
+  DebitNoteDetail,
   DocumentListFilters,
   InvoiceFilters,
   NewCreditNote,
+  NewDebitNote,
   NewPurchaseBill,
   NewReceipt,
+  NewRefund,
   NewSalesInvoice,
   NewTaxRate,
+  NewVendorPayment,
+  PayableAllocation,
   PayableListFilters,
+  PayablesAgingReport,
+  PayablesReconciliationReport,
   ProposedAllocation,
+  ProposedBillAllocation,
   PurchaseBill,
   PurchaseBillDetail,
   Receipt,
   ReceiptDetail,
   ReceivablesAgingReport,
   ReceivablesReconciliationReport,
+  Refund,
+  RefundFilters,
   SalesInvoice,
   SalesInvoiceDetail,
   TaxRate,
@@ -104,8 +128,12 @@ export type {
   VendorBalance,
   VendorFilters,
   VendorInput,
+  VendorOpeningCheck,
+  VendorOpeningImportResult,
+  VendorOpeningPreview,
   VendorPatch,
-  VendorPaymentSummary,
+  VendorPayment,
+  VendorPaymentDetail,
   VendorStatement,
 } from "./partners";
 
@@ -645,25 +673,48 @@ export const api = {
     return drafts.filter((entry) => !entry.batch_id);
   },
   async unassignedBatchDrafts(signal?: AbortSignal) {
-    const [entries, invoices, receipts, creditNotes, openBatches] =
-      await Promise.all([
-        allPaginated<JournalEntry>("/journal-entries", signal, {
-          status: "draft",
-        }),
-        allPaginated<SalesInvoice>("/sales-invoices", signal, {
-          status: "draft",
-        }),
-        allPaginated<Receipt>("/receipts", signal, { status: "draft" }),
-        allPaginated<CreditNote>("/credit-notes", signal, { status: "draft" }),
-        allPaginated<JournalBatch>("/journal-batches", signal, {
-          status: "open",
-        }),
-      ]);
+    const [
+      entries,
+      invoices,
+      receipts,
+      creditNotes,
+      bills,
+      vendorPayments,
+      debitNotes,
+      refunds,
+      openBatches,
+    ] = await Promise.all([
+      allPaginated<JournalEntry>("/journal-entries", signal, {
+        status: "draft",
+      }),
+      allPaginated<SalesInvoice>("/sales-invoices", signal, {
+        status: "draft",
+      }),
+      allPaginated<Receipt>("/receipts", signal, { status: "draft" }),
+      allPaginated<CreditNote>("/credit-notes", signal, { status: "draft" }),
+      allPaginated<PurchaseBill>("/purchase-bills", signal, {
+        status: "draft",
+      }),
+      allPaginated<VendorPayment>("/vendor-payments", signal, {
+        status: "draft",
+      }),
+      allPaginated<DebitNote>("/debit-notes", signal, { status: "draft" }),
+      allPaginated<Refund>("/refunds", signal, { status: "draft" }),
+      allPaginated<JournalBatch>("/journal-batches", signal, {
+        status: "open",
+      }),
+    ]);
 
     const assignedIds = new Set<string>();
     if (
       openBatches.length > 0 &&
-      (invoices.length > 0 || receipts.length > 0 || creditNotes.length > 0)
+      (invoices.length > 0 ||
+        receipts.length > 0 ||
+        creditNotes.length > 0 ||
+        bills.length > 0 ||
+        vendorPayments.length > 0 ||
+        debitNotes.length > 0 ||
+        refunds.length > 0)
     ) {
       const details = await Promise.all(
         openBatches.map((batch) => api.journalBatch(batch.id, signal)),
@@ -719,6 +770,50 @@ export const api = {
           summary: cn.reason || "Draft",
           date: cn.credit_note_date,
           amount: cn.total,
+        })),
+      ...bills
+        .filter((b) => !assignedIds.has(b.id))
+        .map((b) => ({
+          key: `purchase_bill:${b.id}`,
+          item_type: "purchase_bill" as const,
+          id: b.id,
+          kind: "Purchase bill",
+          summary: b.vendor_invoice_number || "Draft",
+          date: b.bill_date,
+          amount: b.total,
+        })),
+      ...vendorPayments
+        .filter((p) => !assignedIds.has(p.id))
+        .map((p) => ({
+          key: `vendor_payment:${p.id}`,
+          item_type: "vendor_payment" as const,
+          id: p.id,
+          kind: "Vendor payment",
+          summary: p.reference || "Draft",
+          date: p.payment_date,
+          amount: p.total_settled,
+        })),
+      ...debitNotes
+        .filter((dn) => !assignedIds.has(dn.id))
+        .map((dn) => ({
+          key: `debit_note:${dn.id}`,
+          item_type: "debit_note" as const,
+          id: dn.id,
+          kind: "Debit note",
+          summary: dn.reason || "Draft",
+          date: dn.debit_note_date,
+          amount: dn.total,
+        })),
+      ...refunds
+        .filter((rf) => !assignedIds.has(rf.id))
+        .map((rf) => ({
+          key: `refund:${rf.id}`,
+          item_type: "refund" as const,
+          id: rf.id,
+          kind: "Refund",
+          summary: rf.reference || `${rf.direction} refund`,
+          date: rf.refund_date,
+          amount: rf.amount,
         })),
     ];
   },
@@ -898,13 +993,177 @@ export const api = {
     page: number,
     signal?: AbortSignal,
     filters?: PayableListFilters,
+  ) => paginated<VendorPayment>("/vendor-payments", page, signal, filters),
+  allVendorPayments: (signal?: AbortSignal, filters?: PayableListFilters) =>
+    allPaginated<VendorPayment>("/vendor-payments", signal, filters),
+  vendorPayment: (id: string, signal?: AbortSignal) =>
+    authenticated<VendorPaymentDetail>(
+      `/vendor-payments/${encodeURIComponent(id)}`,
+      { signal },
+    ),
+  createVendorPayment: (body: NewVendorPayment) =>
+    authenticated<VendorPaymentDetail>("/vendor-payments", {
+      method: "POST",
+      body,
+    }),
+  updateVendorPayment: (
+    id: string,
+    body: NewVendorPayment & { version: number },
   ) =>
-    paginated<VendorPaymentSummary>("/vendor-payments", page, signal, filters),
+    authenticated<VendorPaymentDetail>(
+      `/vendor-payments/${encodeURIComponent(id)}`,
+      { method: "PUT", body },
+    ),
+  deleteVendorPayment: (id: string) =>
+    authenticated<void>(`/vendor-payments/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  postVendorPayment: (id: string) =>
+    authenticated<VendorPaymentDetail>(
+      `/vendor-payments/${encodeURIComponent(id)}/post`,
+      { method: "POST" },
+    ),
+  voidVendorPayment: (
+    id: string,
+    body: { reason: string; void_date?: string },
+  ) =>
+    authenticated<VendorPaymentDetail>(
+      `/vendor-payments/${encodeURIComponent(id)}/void`,
+      { method: "POST", body },
+    ),
+  allocateVendorPayment: (id: string, allocation: ProposedBillAllocation) =>
+    authenticated<VendorPaymentDetail>(
+      `/vendor-payments/${encodeURIComponent(id)}/allocations`,
+      { method: "POST", body: allocation },
+    ),
+  reversePayableAllocation: (id: string) =>
+    authenticated<PayableAllocation>(
+      `/payable-allocations/${encodeURIComponent(id)}`,
+      { method: "DELETE" },
+    ),
+  vendorPaymentPDF: (id: string) =>
+    authenticated(
+      `/vendor-payments/${encodeURIComponent(id)}/pdf`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    ),
   debitNotes: (
     page: number,
     signal?: AbortSignal,
     filters?: PayableListFilters,
-  ) => paginated<DebitNoteSummary>("/debit-notes", page, signal, filters),
+  ) => paginated<DebitNote>("/debit-notes", page, signal, filters),
+  allDebitNotes: (signal?: AbortSignal, filters?: PayableListFilters) =>
+    allPaginated<DebitNote>("/debit-notes", signal, filters),
+  debitNote: (id: string, signal?: AbortSignal) =>
+    authenticated<DebitNoteDetail>(`/debit-notes/${encodeURIComponent(id)}`, {
+      signal,
+    }),
+  createDebitNote: (body: NewDebitNote) =>
+    authenticated<DebitNoteDetail>("/debit-notes", {
+      method: "POST",
+      body,
+    }),
+  updateDebitNote: (id: string, body: NewDebitNote & { version: number }) =>
+    authenticated<DebitNoteDetail>(`/debit-notes/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body,
+    }),
+  deleteDebitNote: (id: string) =>
+    authenticated<void>(`/debit-notes/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  postDebitNote: (id: string) =>
+    authenticated<DebitNoteDetail>(
+      `/debit-notes/${encodeURIComponent(id)}/post`,
+      { method: "POST" },
+    ),
+  voidDebitNote: (id: string, body: { reason: string; void_date?: string }) =>
+    authenticated<DebitNoteDetail>(
+      `/debit-notes/${encodeURIComponent(id)}/void`,
+      { method: "POST", body },
+    ),
+  allocateDebitNote: (id: string, allocation: ProposedBillAllocation) =>
+    authenticated<DebitNoteDetail>(
+      `/debit-notes/${encodeURIComponent(id)}/allocations`,
+      { method: "POST", body: allocation },
+    ),
+  debitNotePDF: (id: string) =>
+    authenticated(
+      `/debit-notes/${encodeURIComponent(id)}/pdf`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    ),
+  refunds: (page: number, signal?: AbortSignal, filters?: RefundFilters) =>
+    paginated<Refund>("/refunds", page, signal, filters),
+  refund: (id: string, signal?: AbortSignal) =>
+    authenticated<Refund>(`/refunds/${encodeURIComponent(id)}`, { signal }),
+  createRefund: (body: NewRefund) =>
+    authenticated<Refund>("/refunds", { method: "POST", body }),
+  updateRefund: (id: string, body: NewRefund & { version: number }) =>
+    authenticated<Refund>(`/refunds/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      body,
+    }),
+  deleteRefund: (id: string) =>
+    authenticated<void>(`/refunds/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  postRefund: (id: string) =>
+    authenticated<Refund>(`/refunds/${encodeURIComponent(id)}/post`, {
+      method: "POST",
+    }),
+  voidRefund: (id: string, body: { reason: string; void_date?: string }) =>
+    authenticated<Refund>(`/refunds/${encodeURIComponent(id)}/void`, {
+      method: "POST",
+      body,
+    }),
+  allReceipts: (signal?: AbortSignal, filters?: DocumentListFilters) =>
+    allPaginated<Receipt>("/receipts", signal, filters),
+  allCreditNotes: (signal?: AbortSignal, filters?: DocumentListFilters) =>
+    allPaginated<CreditNote>("/credit-notes", signal, filters),
+  previewVendorOpeningBalances: (openingDate: string, file: File) => {
+    const body = new FormData();
+    body.set("opening_date", openingDate);
+    body.set("file", file);
+    return authenticated<VendorOpeningPreview>(
+      "/vendors/opening-balances/import?dry_run=true",
+      { method: "POST", body },
+    );
+  },
+  importVendorOpeningBalances: (openingDate: string, file: File) => {
+    const body = new FormData();
+    body.set("opening_date", openingDate);
+    body.set("file", file);
+    return authenticated<VendorOpeningImportResult>(
+      "/vendors/opening-balances/import",
+      { method: "POST", body },
+    );
+  },
+  vendorOpeningBalancesCheck: (signal?: AbortSignal) =>
+    authenticated<VendorOpeningCheck>("/vendors/opening-balances/check", {
+      signal,
+    }),
+  payablesAging: (
+    params: { as_of?: string; vendor_id?: string; basis?: string },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams();
+    if (params.as_of) query.set("as_of", params.as_of);
+    if (params.vendor_id) query.set("vendor_id", params.vendor_id);
+    if (params.basis) query.set("basis", params.basis);
+    const qs = query.toString();
+    return authenticated<PayablesAgingReport>(
+      `/reports/payables-aging${qs ? `?${qs}` : ""}`,
+      { signal },
+    );
+  },
+  payablesReconciliation: (asOf?: string, signal?: AbortSignal) => {
+    const qs = asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
+    return authenticated<PayablesReconciliationReport>(
+      `/reports/payables-reconciliation${qs}`,
+      { signal },
+    );
+  },
   salesInvoices: (
     page: number,
     signal?: AbortSignal,

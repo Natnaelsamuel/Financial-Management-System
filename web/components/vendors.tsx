@@ -38,7 +38,13 @@ import type {
 import { api, ApiError } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
-import { purchaseBillPath, routes, vendorPath } from "@/lib/routes";
+import {
+  debitNotePath,
+  purchaseBillPath,
+  routes,
+  vendorPath,
+  vendorPaymentPath,
+} from "@/lib/routes";
 import { cn, downloadFile } from "@/lib/utils";
 
 const vendorSchema = z.object({
@@ -777,7 +783,12 @@ function VendorPayments({ companyId, id }: { companyId: string; id: string }) {
       {items.map((payment) => (
         <tr key={payment.id}>
           <td className="font-semibold">
-            {payment.payment_number ?? "Draft payment"}
+            <Link
+              href={vendorPaymentPath(payment.id)}
+              className={accountingLink}
+            >
+              {payment.payment_number ?? "Draft payment"}
+            </Link>
           </td>
           <td className="whitespace-nowrap">
             {formatDate(payment.payment_date)}
@@ -831,7 +842,9 @@ function VendorDebitNotes({
       {items.map((note) => (
         <tr key={note.id}>
           <td className="font-semibold">
-            {note.debit_note_number ?? "Draft debit note"}
+            <Link href={debitNotePath(note.id)} className={accountingLink}>
+              {note.debit_note_number ?? "Draft debit note"}
+            </Link>
           </td>
           <td className="whitespace-nowrap">
             {formatDate(note.debit_note_date)}

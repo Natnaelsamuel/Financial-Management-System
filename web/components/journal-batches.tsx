@@ -47,12 +47,46 @@ import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
 import {
   creditNotePath,
+  debitNotePath,
   journalBatchPath,
   journalEntryPath,
+  purchaseBillPath,
   receiptPath,
+  refundPath,
   routes,
   salesInvoicePath,
+  vendorPaymentPath,
 } from "@/lib/routes";
+
+type BatchDocType =
+  | "sales_invoice"
+  | "receipt"
+  | "credit_note"
+  | "purchase_bill"
+  | "vendor_payment"
+  | "debit_note"
+  | "refund";
+
+function batchItemHref(itemType: string, itemId: string) {
+  switch (itemType) {
+    case "sales_invoice":
+      return salesInvoicePath(itemId);
+    case "receipt":
+      return receiptPath(itemId);
+    case "credit_note":
+      return creditNotePath(itemId);
+    case "purchase_bill":
+      return purchaseBillPath(itemId);
+    case "vendor_payment":
+      return vendorPaymentPath(itemId);
+    case "debit_note":
+      return debitNotePath(itemId);
+    case "refund":
+      return refundPath(itemId);
+    default:
+      return journalEntryPath(itemId);
+  }
+}
 
 const controlSchema = z.object({
   control_total: z
@@ -300,7 +334,7 @@ type BatchAction =
   | { type: "add" | "remove"; entryId: string }
   | {
       type: "addItem" | "removeItem";
-      itemType: "sales_invoice" | "receipt" | "credit_note";
+      itemType: BatchDocType;
       itemId: string;
     };
 
@@ -655,21 +689,15 @@ function BatchDetails({
                 <tr key={`${item.item_type}-${item.item_id}`}>
                   <td className="min-w-36">
                     <Link
-                      href={
-                        item.item_type === "sales_invoice"
-                          ? salesInvoicePath(item.item_id)
-                          : item.item_type === "receipt"
-                            ? receiptPath(item.item_id)
-                            : creditNotePath(item.item_id)
-                      }
+                      href={batchItemHref(item.item_type, item.item_id)}
                       className={accountingLink}
                     >
                       {(item.document_number ?? item.reference) ||
-                        `Draft ${item.item_type.replace("_", " ")}`}
+                        `Draft ${item.item_type.replaceAll("_", " ")}`}
                     </Link>
                   </td>
                   <td className="text-muted-foreground">
-                    {item.item_type.replace("_", " ")}
+                    {item.item_type.replaceAll("_", " ")}
                   </td>
                   <td className="whitespace-nowrap">{formatDate(item.date)}</td>
                   <td>
@@ -700,8 +728,7 @@ function BatchDetails({
                         onClick={() =>
                           action.mutate({
                             type: "removeItem",
-                            itemType: item.item_type as
-                              "sales_invoice" | "receipt" | "credit_note",
+                            itemType: item.item_type as BatchDocType,
                             itemId: item.item_id,
                           })
                         }
@@ -843,7 +870,7 @@ function AddBatchDraft({
   companyId: string;
   close: () => void;
   add: (draft: {
-    item_type: "journal_entry" | "sales_invoice" | "receipt" | "credit_note";
+    item_type: "journal_entry" | BatchDocType;
     id: string;
   }) => void;
   busy: boolean;

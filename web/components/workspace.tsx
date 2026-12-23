@@ -104,6 +104,7 @@ function workspaceRedirect(path: string, data: WorkspaceData) {
       path === routes.settings ||
       path === routes.openingBalances ||
       path === routes.customerOpeningBalances ||
+      path === routes.vendorOpeningBalances ||
       path.startsWith("/settings/") ||
       path === routes.setup) &&
     data.role !== "admin"
@@ -162,6 +163,13 @@ const payablesItems: NavItem[] = [
     label: text.nav.purchaseBills,
     icon: FileText,
   },
+  {
+    href: routes.vendorPayments,
+    label: text.nav.vendorPayments,
+    icon: FileInput,
+  },
+  { href: routes.debitNotes, label: text.nav.debitNotes, icon: NotebookPen },
+  { href: routes.refunds, label: text.nav.refunds, icon: FileInput },
 ];
 const reportItems: NavItem[] = [
   { href: routes.trialBalance, label: text.nav.trialBalance, icon: Scale },
@@ -175,6 +183,16 @@ const reportItems: NavItem[] = [
     label: text.nav.receivablesReconciliation,
     icon: Scale,
   },
+  {
+    href: routes.payablesAging,
+    label: text.nav.payablesAging,
+    icon: CalendarRange,
+  },
+  {
+    href: routes.payablesReconciliation,
+    label: text.nav.payablesReconciliation,
+    icon: Scale,
+  },
   { href: routes.audit, label: text.nav.audit, icon: ClipboardList },
 ];
 const administrationItems: NavItem[] = [
@@ -186,6 +204,11 @@ const administrationItems: NavItem[] = [
   {
     href: routes.customerOpeningBalances,
     label: text.nav.customerOpeningBalances,
+    icon: FileInput,
+  },
+  {
+    href: routes.vendorOpeningBalances,
+    label: text.nav.vendorOpeningBalances,
     icon: FileInput,
   },
   { href: routes.taxRates, label: text.nav.taxRates, icon: Percent },

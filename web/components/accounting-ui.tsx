@@ -125,6 +125,18 @@ export function purchaseBillKey(companyId: string, billId: string) {
   return ["tenant", companyId, "purchase-bills", "detail", billId] as const;
 }
 
+export function vendorPaymentKey(companyId: string, paymentId: string) {
+  return ["tenant", companyId, "vendor-payments", "detail", paymentId] as const;
+}
+
+export function debitNoteKey(companyId: string, noteId: string) {
+  return ["tenant", companyId, "debit-notes", "detail", noteId] as const;
+}
+
+export function refundKey(companyId: string, refundId: string) {
+  return ["tenant", companyId, "refunds", "detail", refundId] as const;
+}
+
 export function salesInvoiceKey(companyId: string, invoiceId: string) {
   return ["tenant", companyId, "sales-invoices", "detail", invoiceId] as const;
 }
@@ -153,6 +165,7 @@ export async function refreshJournal(
       "purchase-bills",
       "vendor-payments",
       "debit-notes",
+      "refunds",
       "tax-rates",
       "account-mappings",
     ].map((resource) =>

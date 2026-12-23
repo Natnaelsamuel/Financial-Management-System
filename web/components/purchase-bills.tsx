@@ -47,15 +47,24 @@ import {
 
 export function PurchaseBills({
   initialStatus,
+  initialVendorId,
+  initialDueFrom,
+  initialDueTo,
 }: {
   initialStatus?: PurchaseBill["status"];
+  initialVendorId?: string;
+  initialDueFrom?: string;
+  initialDueTo?: string;
 }) {
   const { company } = useWorkspace();
   return company ? (
     <BillList
-      key={`${company.id}-${initialStatus ?? "all"}`}
+      key={`${company.id}-${initialStatus ?? "all"}-${initialVendorId ?? ""}-${initialDueFrom ?? ""}-${initialDueTo ?? ""}`}
       companyId={company.id}
       initialStatus={initialStatus}
+      initialVendorId={initialVendorId}
+      initialDueFrom={initialDueFrom}
+      initialDueTo={initialDueTo}
     />
   ) : null;
 }
@@ -63,14 +72,23 @@ export function PurchaseBills({
 function BillList({
   companyId,
   initialStatus,
+  initialVendorId,
+  initialDueFrom,
+  initialDueTo,
 }: {
   companyId: string;
   initialStatus?: PurchaseBill["status"];
+  initialVendorId?: string;
+  initialDueFrom?: string;
+  initialDueTo?: string;
 }) {
   const id = useId();
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<BillFilters>({
     status: initialStatus,
+    vendor_id: initialVendorId,
+    due_from: initialDueFrom,
+    due_to: initialDueTo,
   });
   const [status, setStatus] = useState(initialStatus ?? "");
   const [overdue, setOverdue] = useState(false);
@@ -152,6 +170,7 @@ function BillList({
               <Select
                 id={`${id}-vendor`}
                 name="vendor_id"
+                defaultValue={initialVendorId ?? ""}
                 disabled={vendors.isPending}
               >
                 <option value="">All vendors</option>
@@ -169,10 +188,20 @@ function BillList({
               <Input id={`${id}-to`} name="to" type="date" />
             </Field>
             <Field id={`${id}-due-from`} label="Due from">
-              <Input id={`${id}-due-from`} name="due_from" type="date" />
+              <Input
+                id={`${id}-due-from`}
+                name="due_from"
+                type="date"
+                defaultValue={filters.due_from ?? ""}
+              />
             </Field>
             <Field id={`${id}-due-to`} label="Due to">
-              <Input id={`${id}-due-to`} name="due_to" type="date" />
+              <Input
+                id={`${id}-due-to`}
+                name="due_to"
+                type="date"
+                defaultValue={filters.due_to ?? ""}
+              />
             </Field>
           </div>
           <div className="flex flex-wrap items-center gap-4">
@@ -185,6 +214,24 @@ function BillList({
               />
               Overdue only
             </label>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const start = new Date();
+                const end = new Date(start);
+                end.setUTCDate(end.getUTCDate() + 7);
+                apply({
+                  ...filters,
+                  status: "posted",
+                  due_from: start.toISOString().slice(0, 10),
+                  due_to: end.toISOString().slice(0, 10),
+                });
+              }}
+            >
+              Due this week
+            </Button>
             <Button type="submit" size="sm">
               Apply filters
             </Button>

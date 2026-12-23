@@ -576,6 +576,225 @@ export type PayableListFilters = Partial<
   Record<"status" | "vendor_id" | "from" | "to" | "q", string>
 >;
 
+export type PayableAllocation = {
+  id: string;
+  company_id: string;
+  vendor_id: string;
+  bill_id: string;
+  payment_id: string | null;
+  debit_note_id: string | null;
+  amount: string;
+  status: "pending" | "active" | "reversed";
+  applied_on: string;
+  reversed_on: string | null;
+  created_by: string;
+  created_at: string;
+};
+
+export type ProposedBillAllocation = {
+  bill_id: string;
+  amount: string;
+};
+
+export type VendorPayment = {
+  id: string;
+  company_id: string;
+  vendor_id: string;
+  payment_number: string | null;
+  number_seq: number | null;
+  payment_date: string;
+  account_id: string;
+  payment_method: string;
+  reference: string;
+  amount_paid: string;
+  withholding_amount: string;
+  total_settled: string;
+  status: "draft" | "posted" | "void";
+  journal_entry_id: string | null;
+  notes: string;
+  version: number;
+  amount_allocated: string;
+  unapplied_amount: string;
+  voided_at: string | null;
+  void_reason: string | null;
+  void_entry_id: string | null;
+};
+
+export type VendorPaymentDetail = VendorPayment & {
+  allocations: PayableAllocation[];
+};
+
+export type NewVendorPayment = {
+  vendor_id: string;
+  payment_date: string;
+  account_id: string;
+  payment_method: string;
+  reference: string;
+  amount_paid: string;
+  withholding_amount: string;
+  notes: string;
+  allocations: ProposedBillAllocation[];
+};
+
+export type DebitNote = {
+  id: string;
+  company_id: string;
+  vendor_id: string;
+  original_bill_id: string | null;
+  debit_note_number: string | null;
+  number_seq: number | null;
+  debit_note_date: string;
+  reason: string;
+  status: "draft" | "posted" | "void";
+  vendor_reference: string;
+  notes: string;
+  subtotal: string;
+  vat_total: string;
+  total: string;
+  journal_entry_id: string | null;
+  version: number;
+  amount_allocated: string;
+  unapplied_amount: string;
+  voided_at: string | null;
+  void_reason: string | null;
+  void_entry_id: string | null;
+};
+
+export type DebitNoteDetail = DebitNote & {
+  lines: PurchaseBillLine[];
+  allocations: PayableAllocation[];
+};
+
+export type NewDebitNote = {
+  vendor_id: string;
+  original_bill_id?: string | null;
+  debit_note_date: string;
+  reason: string;
+  vendor_reference: string;
+  notes: string;
+  lines: Array<
+    Omit<PurchaseBillLineInput, "tax_rate_id"> & {
+      tax_rate_id?: string | null;
+    }
+  >;
+  allocations: ProposedBillAllocation[];
+};
+
+export type Refund = {
+  id: string;
+  company_id: string;
+  direction: "customer" | "vendor";
+  customer_id: string | null;
+  vendor_id: string | null;
+  refund_number: string | null;
+  number_seq: number | null;
+  refund_date: string;
+  account_id: string;
+  payment_method: string;
+  reference: string;
+  amount: string;
+  source_receipt_id: string | null;
+  source_credit_note_id: string | null;
+  source_payment_id: string | null;
+  source_debit_note_id: string | null;
+  status: "draft" | "posted" | "void";
+  journal_entry_id: string | null;
+  notes: string;
+  version: number;
+  voided_at: string | null;
+  void_reason: string | null;
+  void_entry_id: string | null;
+};
+
+export type NewRefund = {
+  direction: "customer" | "vendor";
+  customer_id?: string | null;
+  vendor_id?: string | null;
+  refund_date: string;
+  account_id: string;
+  payment_method: string;
+  reference: string;
+  amount: string;
+  source_receipt_id?: string | null;
+  source_credit_note_id?: string | null;
+  source_payment_id?: string | null;
+  source_debit_note_id?: string | null;
+  notes: string;
+};
+
+export type RefundFilters = Partial<
+  Record<
+    "direction" | "status" | "customer_id" | "vendor_id" | "from" | "to" | "q",
+    string
+  >
+>;
+
+export type VendorOpeningPreviewRow = {
+  line: number;
+  vendor_code: string;
+  external_number: string;
+  bill_date: string;
+  due_date: string;
+  amount: string;
+  errors: string[];
+};
+
+export type VendorOpeningPreview = {
+  opening_date: string;
+  total: string;
+  can_import: boolean;
+  rows: VendorOpeningPreviewRow[];
+};
+
+export type VendorOpeningImportResult = {
+  opening_date: string;
+  count: number;
+  total: string;
+  bills: PurchaseBill[];
+};
+
+export type VendorOpeningCheck = {
+  opening_bills_total: string;
+  opening_balance_ap: string;
+  difference: string;
+  matches: boolean;
+  has_posted_opening_entry: boolean;
+  warnings: string[];
+};
+
+export type AgingVendorRow = AgingAmounts & {
+  vendor_id: string;
+  vendor_code: string;
+  vendor_name: string;
+};
+
+export type PayablesAgingReport = {
+  as_of: string;
+  basis: "due_date" | "bill_date";
+  items: AgingVendorRow[];
+  totals: AgingAmounts;
+};
+
+export type ReconciliationVendorRow = {
+  vendor_id: string;
+  vendor_code: string;
+  vendor_name: string;
+  vendor_balance: string;
+  ledger_balance: string;
+  difference: string;
+};
+
+export type PayablesReconciliationReport = {
+  as_of: string;
+  has_ap_mapping: boolean;
+  ledger_ap_balance: string;
+  vendor_balances_total: string;
+  difference: string;
+  reconciled: boolean;
+  unattributed_ledger_ap: string;
+  items: ReconciliationVendorRow[];
+};
+
 export type VendorPaymentSummary = {
   id: string;
   vendor_id: string;
