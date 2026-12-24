@@ -1,7 +1,7 @@
 # Project status
 
 Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), and Phase 4 Steps 4.1–4.12 are implemented across `api/`, migrations `000001`–`000032`, `web/`, and [openapi.yaml](../api/openapi.yaml).
-Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Step 4.13; see [HISTORY.md](HISTORY.md) for per-step history.
+Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, and Step 4.13 (randomized AR/AP/WHT/sequence invariant test added in `partners/invariants_test.go`); see [HISTORY.md](HISTORY.md) for per-step history.
 
 ## Modules and tables
 

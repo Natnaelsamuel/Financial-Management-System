@@ -38,7 +38,7 @@ Later phases, not to be built yet: customers and invoices, vendors and bills, ba
 20. Allocations never exceed the balance due or the receipt or credit note amount. Enforce this in the service and with a database trigger.
 21. Lock order in any transaction: customer, then invoices ordered by id, then number sequences. Never the reverse. Round half-up to 2 decimals per line.
 22. The control account rule covers accounts_payable as well as accounts_receivable. Only documents, refunds, and opening-balance entries may post to them. withholding_payable is not a control account.
-23. The sub-ledger invariants for both receivables and payables must always hold: AR equals the sum of customer balances, AP equals the sum of vendor balances, and withholding payable equals the withholding taken on posted vendor payments.
+23. The sub-ledger invariants for both receivables and payables must always hold: AR equals the sum of customer balances, AP equals the sum of vendor balances, and the credits that vendor payments post to withholding_payable (net of voids) equal the withholding taken on posted, non-void payments. The account's balance can be lower, because manual settlement entries debit it.
 24. Refunds consume the unapplied remainder of a source document. Allocations plus refunds never exceed the source's total, in the service and by a database trigger.
 25. Lock order in any transaction: customer or vendor, then documents ordered by id, then number sequences. Never the reverse.
 26. A duplicate supplier invoice number for the same vendor is refused, ignoring voided bills.

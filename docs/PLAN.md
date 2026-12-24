@@ -634,7 +634,7 @@ Use these defaults and log any change in `docs/DECISIONS.md`. Take the starred i
 
 **Goal:** record what the company owes and pay it. A finance user can set up vendors, enter purchase bills, pay them with the right withholding tax, issue debit notes, record refunds, and see who the company owes and when it is due. Every document posts a journal entry automatically.
 
-**Done when:** every posted document creates a balanced journal entry, the accounts payable balance in the ledger always equals the sum of vendor balances, the withholding payable balance always equals the withholding taken on posted payments, no allocation can exceed what is owed, and bill, payment, and debit note numbers have no gaps.
+**Done when:** every posted document creates a balanced journal entry, the accounts payable balance in the ledger always equals the sum of vendor balances, the credits posted to the withholding payable account by vendor payments always equal the withholding taken on posted payments, no allocation can exceed what is owed, and bill, payment, and debit note numbers have no gaps.
 
 Step numbers use the phase first (Step 4.1, 4.2, and so on). The rules for this phase are in `AGENTS.md`. Before each step, read `docs/STATUS.md` and `docs/DECISIONS.md`. Phase 4 reuses the Phase 3 patterns (documents, allocations, numbering, batches, PDFs). If the existing code differs from what this plan assumes, adapt to the code and log the difference in `docs/DECISIONS.md`.
 
@@ -861,7 +861,7 @@ Depends on Steps 2.3b and 3.8. Read `docs/STATUS.md` and `docs/DECISIONS.md` to 
 
 ## Step 4.13: Hardening and demo data
 
-- **Invariant test (also covers Phase 3):** generate random sequences of invoices, bills, receipts, payments (with withholding and overpayments), credit and debit notes, allocations, allocation reversals, refunds, and voids. After every operation assert that the AR balance equals the sum of customer balances, the AP balance equals the sum of vendor balances, the withholding payable balance equals the sum of withholding on posted payments, no document has a negative balance due, and the trial balance still balances.
+- **Invariant test (also covers Phase 3):** generate random sequences of invoices, bills, receipts, payments (with withholding and overpayments), credit and debit notes, allocations, allocation reversals, refunds, and voids. After every operation assert that the AR balance equals the sum of customer balances, the AP balance equals the sum of vendor balances, the credits posted to withholding payable by vendor-payment entries, net of voids, equal the sum of withholding on posted, non-void payments (manual settlement entries are excluded because they debit the account), no document has a negative balance due, and the trial balance still balances.
 - **Concurrency suite:** simultaneous allocations to one bill, a refund racing an allocation, simultaneous posts in one company, and a batch post alongside single posts. No deadlocks, no over-allocation, no gaps in any number series.
 - **Performance:** seed about 20,000 bills and 20,000 allocations across two companies. Aging, statements, and reconciliation should each take under one second. Add indexes if needed and record the query plans in `docs/DECISIONS.md`.
 - Extend the route inventory test so every new route has role and cross-tenant tests.
@@ -874,7 +874,7 @@ Depends on Steps 2.3b and 3.8. Read `docs/STATUS.md` and `docs/DECISIONS.md` to 
 - [ ] Every posted document creates a balanced journal entry. Document entries cannot be reversed or edited directly.
 - [ ] Manual journal lines on the accounts payable account are refused. The withholding payable account accepts them.
 - [ ] The AP balance equals the sum of vendor balances, and the AR balance equals the sum of customer balances, after any sequence of operations.
-- [ ] The withholding payable balance equals the withholding taken on posted payments.
+- [ ] The credits posted to withholding payable by vendor payments (net of voids) equal the withholding taken on posted, non-void payments. The account's balance itself can be lower, because manual settlement entries debit it.
 - [ ] No allocation or refund can exceed what is owed or available, even under concurrency, and the database backstop holds.
 - [ ] A duplicate supplier invoice number is refused.
 - [ ] Bill, payment, debit note, and refund numbers are gap-free.
