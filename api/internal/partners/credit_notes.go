@@ -813,7 +813,11 @@ func creditNoteFrom(row partnerssql.CreditNoteRow, lineRows []partnerssql.Credit
 	if allocated == "" {
 		allocated = "0.00"
 	}
-	unapplied := subtractDecimals(row.Total, allocated)
+	refunded := row.AmountRefunded
+	if refunded == "" {
+		refunded = "0.00"
+	}
+	unapplied := subtractDecimals(subtractDecimals(row.Total, allocated), refunded)
 	if row.Status == "void" {
 		unapplied = "0.00"
 	}

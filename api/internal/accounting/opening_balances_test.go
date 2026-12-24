@@ -306,6 +306,72 @@ func TestOpeningBalanceConcurrencyAndAuditRollback(t *testing.T) {
 		(company_id, entry_date, source_type, created_by, updated_by) VALUES ($1, '2042-01-02', 'opening_balance', $2, $2)`, companyID, adminID)
 }
 
+func TestManualOpeningBalance(t *testing.T) {
+	f := newFixture(t)
+	admin, adminID := f.user(t, "opening-manual-admin@example.test")
+	companyID := admin.registerCompany(t)
+	admin.selectCompany(t, companyID)
+	finance, financeID := f.user(t, "opening-manual-finance@example.test")
+	require.NoError(t, f.pool.WithTx(t.Context(), db.TxOptions{CompanyID: companyID.String()}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(t.Context(), `INSERT INTO company.memberships (company_id, user_id, role) VALUES ($1, $2, 'finance')`, companyID, financeID)
+		return err
+	}))
+	finance.selectCompany(t, companyID)
+	platform, platformID := f.user(t, "opening-manual-platform@example.test")
+	_, err := f.owner.Exec(t.Context(), `UPDATE auth.users SET is_platform_admin = true WHERE id = $1`, platformID)
+	require.NoError(t, err)
+	platform.selectCompany(t, platform.registerCompany(t))
+
+	ap := admin.create(t, accountPayload("2010", "liability", nil, true))
+	equity := admin.create(t, accountPayload("3200", "equity", nil, true))
+	admin.request(t, "PUT", "/api/v1/account-mappings/accounts_payable", map[string]any{"account_id": ap.ID}, 200)
+
+	const date = "2043-01-01"
+	year := decode[fiscalYearResponse](t, admin.request(t, "POST", fiscalYearsPath, fiscalYearPayload("monthly", date, "2043-02-28"), 201))
+	admin.request(t, "POST", fiscalPeriodsPath+"/"+year.Periods[1].ID.String()+"/close", nil, 200)
+
+	payload := map[string]any{
+		"opening_date": date,
+		"description":  "Manual AP opening",
+		"lines": []map[string]any{
+			{"account_id": equity.ID, "debit": "500.00", "credit": "0.00", "memo": "Opening"},
+			{"account_id": ap.ID, "debit": "0.00", "credit": "500.00", "memo": "AP control"},
+		},
+	}
+
+	// Auth & role checks
+	newClient(t, f.router).request(t, "POST", openingBalancesPath, payload, 401)
+	finance.failure(t, "POST", openingBalancesPath, payload, 403, "forbidden")
+	platform.failure(t, "POST", openingBalancesPath, payload, 403, "forbidden")
+
+	// Closed period rejected
+	closedPayload := map[string]any{
+		"opening_date": "2043-02-15",
+		"lines":        payload["lines"],
+	}
+	admin.failure(t, "POST", openingBalancesPath, closedPayload, 409, "period_closed")
+
+	// Create draft with AP control account allowed
+	createdRes := admin.request(t, "POST", openingBalancesPath, payload, 201)
+	created := decode[accounting.JournalEntryDetail](t, createdRes)
+	require.Equal(t, "opening_balance", created.SourceType)
+	require.Equal(t, "draft", created.Status)
+	require.Equal(t, date, created.EntryDate)
+	require.Equal(t, "Manual AP opening", created.Description)
+	require.Equal(t, "500.00", created.TotalDebit)
+	require.Equal(t, "500.00", created.TotalCredit)
+	require.Len(t, created.Lines, 2)
+	require.Equal(t, created.ID, f.journalAudit(t, companyID, createdRes, adminID, "admin").EntityID)
+
+	// Duplicate opening balance rejected with 409 conflict
+	admin.failure(t, "POST", openingBalancesPath, payload, 409, "conflict")
+
+	// Posting succeeds and assigns entry number
+	posted := decode[accounting.JournalEntryDetail](t, admin.request(t, "POST", journalPostPath(created.ID), nil, 200))
+	require.Equal(t, "posted", posted.Status)
+	require.NotNil(t, posted.EntryNumber)
+}
+
 func openingMultipart(t *testing.T, date, csv string) (*bytes.Buffer, string) {
 	t.Helper()
 	body := new(bytes.Buffer)

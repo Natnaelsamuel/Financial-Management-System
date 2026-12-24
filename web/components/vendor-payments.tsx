@@ -496,8 +496,9 @@ function PaymentEditor({
       setFormError(null);
       if (!vendorId) throw new Error("Choose a vendor.");
       if (!accountId) throw new Error("Choose a payment account.");
-      if (!parseAmount(amountPaid)) throw new Error(amountInputHint);
-      if (!parseAmount(withholdingAmount)) throw new Error(amountInputHint);
+      if (parseAmount(amountPaid) === null) throw new Error(amountInputHint);
+      if (parseAmount(withholdingAmount) === null)
+        throw new Error(amountInputHint);
       if (totalSettledCents <= BigInt(0)) {
         throw new Error(
           "Total settled (paid + withholding) must be above zero.",
@@ -1090,7 +1091,7 @@ function VendorPaymentDetailBody({
 
       <Panel className="space-y-4">
         <h2 className="text-base font-semibold">Allocations</h2>
-        {payment.allocations.length === 0 ? (
+        {(payment.allocations ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">
             No bill allocations yet.
           </p>
@@ -1104,7 +1105,7 @@ function VendorPaymentDetailBody({
               "Actions",
             ]}
           >
-            {payment.allocations.map((a) => (
+            {(payment.allocations ?? []).map((a) => (
               <tr key={a.id}>
                 <td>
                   <Link

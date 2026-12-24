@@ -41,6 +41,7 @@ type CreditNoteRow struct {
 	VoidReason        *string
 	VoidEntryID       *uuid.UUID
 	AmountAllocated   string
+	AmountRefunded    string
 }
 
 type CreditNoteLineRow struct {
@@ -65,7 +66,7 @@ func scanCreditNote(scan func(dest ...any) error) (CreditNoteRow, error) {
 		&i.CreditNoteDate, &i.Reason, &i.Status, &i.Reference, &i.Notes,
 		&i.Subtotal, &i.VATTotal, &i.Total, &i.JournalEntryID,
 		&i.IsOpening, &i.ExternalNumber, &i.Version, &i.CreatedBy, &i.CreatedAt, &i.UpdatedAt,
-		&i.PostedBy, &i.PostedAt, &i.VoidedBy, &i.VoidedAt, &i.VoidReason, &i.VoidEntryID, &i.AmountAllocated,
+		&i.PostedBy, &i.PostedAt, &i.VoidedBy, &i.VoidedAt, &i.VoidReason, &i.VoidEntryID, &i.AmountAllocated, &i.AmountRefunded,
 	)
 	return i, err
 }
@@ -80,7 +81,11 @@ SELECT cn.id, cn.company_id, cn.customer_id, cn.original_invoice_id, cn.credit_n
        COALESCE((
            SELECT sum(a.amount) FROM partners.allocations a
            WHERE a.company_id = cn.company_id AND a.credit_note_id = cn.id AND a.status = 'active'
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = cn.company_id AND rf.source_credit_note_id = cn.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.credit_notes cn
 JOIN partners.customers c ON c.company_id = cn.company_id AND c.id = cn.customer_id
 WHERE cn.company_id = $1
@@ -137,7 +142,11 @@ SELECT id, company_id, customer_id, original_invoice_id, credit_note_number, num
        COALESCE((
            SELECT sum(a.amount) FROM partners.allocations a
            WHERE a.company_id = credit_notes.company_id AND a.credit_note_id = credit_notes.id AND a.status = 'active'
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = credit_notes.company_id AND rf.source_credit_note_id = credit_notes.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.credit_notes
 WHERE company_id = $1 AND id = $2
 `
@@ -156,7 +165,11 @@ SELECT id, company_id, customer_id, original_invoice_id, credit_note_number, num
        COALESCE((
            SELECT sum(a.amount) FROM partners.allocations a
            WHERE a.company_id = credit_notes.company_id AND a.credit_note_id = credit_notes.id AND a.status = 'active'
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = credit_notes.company_id AND rf.source_credit_note_id = credit_notes.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.credit_notes
 WHERE company_id = $1 AND id = $2
 FOR UPDATE
@@ -206,7 +219,7 @@ RETURNING id, company_id, customer_id, original_invoice_id, credit_note_number, 
           journal_entry_id, is_opening, external_number, version,
           created_by, created_at, updated_at, posted_by, posted_at,
           voided_by, voided_at, void_reason, void_entry_id,
-          '0.00'::text AS amount_allocated
+          '0.00'::text AS amount_allocated, '0.00'::text AS amount_refunded
 `
 
 type CreateCreditNoteDraftParams struct {

@@ -3625,6 +3625,43 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Accounting]
+      operationId: createOpeningBalance
+      summary: Create an opening balance draft manually as a company admin
+      description: >-
+        Requires an opening date in an open fiscal period and creates one unassigned journal draft with
+        source_type opening_balance. Control accounts (accounts receivable and accounts payable) are permitted.
+        Different debit and credit totals are allowed for drafts. Use the journal post endpoint after balancing.
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [opening_date, lines]
+              properties:
+                opening_date:
+                  type: string
+                  format: date
+                description:
+                  type: string
+                lines:
+                  type: array
+                  maxItems: 200
+                  items: {$ref: "#/components/schemas/NewJournalLine"}
+      responses:
+        "201": {$ref: "#/components/responses/JournalEntryDetails"}
+        "400": {$ref: "#/components/responses/AuthBadRequest"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "409": {$ref: "#/components/responses/ResourceConflict"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/opening-balances/import:
     post:
       tags: [Accounting]

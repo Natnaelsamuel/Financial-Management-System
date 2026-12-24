@@ -8,7 +8,11 @@ SELECT d.id, d.company_id, d.vendor_id, d.original_bill_id, d.debit_note_number,
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = d.company_id AND a.debit_note_id = d.id
              AND a.status = CASE WHEN d.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = d.company_id AND rf.source_debit_note_id = d.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.debit_notes d
 JOIN partners.vendors v ON v.company_id = d.company_id AND v.id = d.vendor_id
 WHERE d.company_id = sqlc.arg(company_id)
@@ -35,7 +39,11 @@ SELECT d.id, d.company_id, d.vendor_id, d.original_bill_id, d.debit_note_number,
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = d.company_id AND a.debit_note_id = d.id
              AND a.status = CASE WHEN d.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = d.company_id AND rf.source_debit_note_id = d.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.debit_notes d
 WHERE d.company_id = $1 AND d.id = $2;
 
@@ -49,7 +57,11 @@ SELECT d.id, d.company_id, d.vendor_id, d.original_bill_id, d.debit_note_number,
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = d.company_id AND a.debit_note_id = d.id
              AND a.status = CASE WHEN d.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = d.company_id AND rf.source_debit_note_id = d.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.debit_notes d
 WHERE d.company_id = $1 AND d.id = $2
 FOR UPDATE;
@@ -84,7 +96,7 @@ RETURNING id, company_id, vendor_id, original_bill_id, debit_note_number, number
           subtotal::text AS subtotal, vat_total::text AS vat_total, total::text AS total,
           journal_entry_id, version, created_by, created_at, updated_at,
           posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id,
-          '0.00'::text AS amount_allocated;
+          '0.00'::text AS amount_allocated, '0.00'::text AS amount_refunded;
 
 -- name: UpdateDebitNoteDraft :one
 UPDATE partners.debit_notes
@@ -96,7 +108,7 @@ RETURNING id, company_id, vendor_id, original_bill_id, debit_note_number, number
           subtotal::text AS subtotal, vat_total::text AS vat_total, total::text AS total,
           journal_entry_id, version, created_by, created_at, updated_at,
           posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id,
-          '0.00'::text AS amount_allocated;
+          '0.00'::text AS amount_allocated, '0.00'::text AS amount_refunded;
 
 -- name: DeleteDebitNoteDraft :execrows
 DELETE FROM partners.debit_notes

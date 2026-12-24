@@ -8,7 +8,11 @@ SELECT r.id, r.company_id, r.customer_id, r.receipt_number, r.number_seq, r.rece
        COALESCE((
            SELECT sum(a.amount) FROM partners.allocations a
            WHERE a.company_id = r.company_id AND a.receipt_id = r.id AND a.status = 'active'
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = r.company_id AND rf.source_receipt_id = r.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.receipts r
 JOIN partners.customers c ON c.company_id = r.company_id AND c.id = r.customer_id
 WHERE r.company_id = sqlc.arg(company_id)
@@ -33,7 +37,11 @@ SELECT id, company_id, customer_id, receipt_number, number_seq, receipt_date,
        COALESCE((
            SELECT sum(a.amount) FROM partners.allocations a
            WHERE a.company_id = receipts.company_id AND a.receipt_id = receipts.id AND a.status = 'active'
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = receipts.company_id AND rf.source_receipt_id = receipts.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.receipts
 WHERE company_id = $1 AND id = $2;
 
@@ -47,7 +55,11 @@ SELECT id, company_id, customer_id, receipt_number, number_seq, receipt_date,
        COALESCE((
            SELECT sum(a.amount) FROM partners.allocations a
            WHERE a.company_id = receipts.company_id AND a.receipt_id = receipts.id AND a.status = 'active'
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = receipts.company_id AND rf.source_receipt_id = receipts.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.receipts
 WHERE company_id = $1 AND id = $2
 FOR UPDATE;
@@ -63,7 +75,7 @@ RETURNING id, company_id, customer_id, receipt_number, number_seq, receipt_date,
           total_settled::text AS total_settled, force_withholding, status,
           journal_entry_id, notes, version, created_by, created_at, updated_at,
           posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id,
-          '0.00'::text AS amount_allocated;
+          '0.00'::text AS amount_allocated, '0.00'::text AS amount_refunded;
 
 -- name: UpdateReceiptDraft :execrows
 UPDATE partners.receipts

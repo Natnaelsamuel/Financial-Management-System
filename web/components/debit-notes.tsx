@@ -346,7 +346,9 @@ function DebitNoteEditor({
       : [emptyLine],
   );
   const [allocAmount, setAllocAmount] = useState(() => {
-    const first = existing?.allocations.find((a) => a.status === "pending");
+    const first = (existing?.allocations ?? []).find(
+      (a) => a.status === "pending",
+    );
     return first?.amount ?? "";
   });
   const [formError, setFormError] = useState<Error | null>(null);
@@ -1032,7 +1034,7 @@ function DebitNoteDetailBody({
             { label: "Total", align: "right" },
           ]}
         >
-          {dn.lines.map((l) => (
+          {(dn.lines ?? []).map((l) => (
             <tr key={l.id}>
               <td>{l.description || text.none}</td>
               <td className="text-right tabular-nums">{l.quantity}</td>
@@ -1047,7 +1049,7 @@ function DebitNoteDetailBody({
 
       <Panel className="space-y-4">
         <h2 className="text-base font-semibold">Allocations</h2>
-        {dn.allocations.length === 0 ? (
+        {(dn.allocations ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">No allocations yet.</p>
         ) : (
           <Table
@@ -1059,7 +1061,7 @@ function DebitNoteDetailBody({
               "Actions",
             ]}
           >
-            {dn.allocations.map((a) => (
+            {(dn.allocations ?? []).map((a) => (
               <tr key={a.id}>
                 <td>
                   <Link

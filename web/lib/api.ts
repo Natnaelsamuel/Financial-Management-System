@@ -603,6 +603,20 @@ export const api = {
       method: "POST",
       body: openingBalanceUpload(file, date),
     }),
+  createOpeningBalance: (body: {
+    opening_date: string;
+    description?: string;
+    lines: {
+      account_id: string;
+      debit: string | null;
+      credit: string | null;
+      memo?: string;
+    }[];
+  }) =>
+    authenticated<JournalEntryDetail>("/opening-balances", {
+      method: "POST",
+      body,
+    }),
   journalEntries: (
     page: number,
     signal?: AbortSignal,

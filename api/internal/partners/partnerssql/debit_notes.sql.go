@@ -37,6 +37,7 @@ type DebitNoteRow struct {
 	VoidReason      *string
 	VoidEntryID     *uuid.UUID
 	AmountAllocated string
+	AmountRefunded  string
 }
 
 type DebitNoteLineRow struct {
@@ -61,7 +62,7 @@ func scanDebitNoteRow(scan func(...any) error) (DebitNoteRow, error) {
 		&i.DebitNoteDate, &i.Reason, &i.Status, &i.VendorReference, &i.Notes,
 		&i.Subtotal, &i.VatTotal, &i.Total, &i.JournalEntryID, &i.Version,
 		&i.CreatedBy, &i.CreatedAt, &i.UpdatedAt, &i.PostedBy, &i.PostedAt,
-		&i.VoidedBy, &i.VoidedAt, &i.VoidReason, &i.VoidEntryID, &i.AmountAllocated,
+		&i.VoidedBy, &i.VoidedAt, &i.VoidReason, &i.VoidEntryID, &i.AmountAllocated, &i.AmountRefunded,
 	)
 	return i, err
 }
@@ -76,7 +77,11 @@ SELECT d.id, d.company_id, d.vendor_id, d.original_bill_id, d.debit_note_number,
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = d.company_id AND a.debit_note_id = d.id
              AND a.status = CASE WHEN d.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = d.company_id AND rf.source_debit_note_id = d.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.debit_notes d
 JOIN partners.vendors v ON v.company_id = d.company_id AND v.id = d.vendor_id
 WHERE d.company_id = $1
@@ -137,7 +142,11 @@ SELECT d.id, d.company_id, d.vendor_id, d.original_bill_id, d.debit_note_number,
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = d.company_id AND a.debit_note_id = d.id
              AND a.status = CASE WHEN d.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = d.company_id AND rf.source_debit_note_id = d.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.debit_notes d
 WHERE d.company_id = $1 AND d.id = $2
 `
@@ -156,7 +165,11 @@ SELECT d.id, d.company_id, d.vendor_id, d.original_bill_id, d.debit_note_number,
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = d.company_id AND a.debit_note_id = d.id
              AND a.status = CASE WHEN d.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = d.company_id AND rf.source_debit_note_id = d.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.debit_notes d
 WHERE d.company_id = $1 AND d.id = $2
 FOR UPDATE
@@ -248,7 +261,7 @@ RETURNING id, company_id, vendor_id, original_bill_id, debit_note_number, number
           subtotal::text AS subtotal, vat_total::text AS vat_total, total::text AS total,
           journal_entry_id, version, created_by, created_at, updated_at,
           posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id,
-          '0.00'::text AS amount_allocated
+          '0.00'::text AS amount_allocated, '0.00'::text AS amount_refunded
 `
 
 type CreateDebitNoteParams struct {
@@ -282,7 +295,7 @@ RETURNING id, company_id, vendor_id, original_bill_id, debit_note_number, number
           subtotal::text AS subtotal, vat_total::text AS vat_total, total::text AS total,
           journal_entry_id, version, created_by, created_at, updated_at,
           posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id,
-          '0.00'::text AS amount_allocated
+          '0.00'::text AS amount_allocated, '0.00'::text AS amount_refunded
 `
 
 type UpdateDebitNoteDraftParams struct {

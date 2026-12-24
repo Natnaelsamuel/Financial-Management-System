@@ -37,6 +37,7 @@ type VendorPaymentRow struct {
 	VoidReason        *string
 	VoidEntryID       *uuid.UUID
 	AmountAllocated   string
+	AmountRefunded    string
 }
 
 type PayableAllocationRow struct {
@@ -67,7 +68,7 @@ func scanVendorPaymentRow(scan func(...any) error) (VendorPaymentRow, error) {
 		&i.AmountPaid, &i.WithholdingAmount, &i.TotalSettled,
 		&i.Status, &i.JournalEntryID, &i.Notes, &i.Version,
 		&i.CreatedBy, &i.CreatedAt, &i.UpdatedAt, &i.PostedBy, &i.PostedAt,
-		&i.VoidedBy, &i.VoidedAt, &i.VoidReason, &i.VoidEntryID, &i.AmountAllocated,
+		&i.VoidedBy, &i.VoidedAt, &i.VoidReason, &i.VoidEntryID, &i.AmountAllocated, &i.AmountRefunded,
 	)
 	return i, err
 }
@@ -92,7 +93,11 @@ SELECT p.id, p.company_id, p.vendor_id, p.payment_number, p.number_seq, p.paymen
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = p.company_id AND a.payment_id = p.id
              AND a.status = CASE WHEN p.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = p.company_id AND rf.source_payment_id = p.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.vendor_payments p
 JOIN partners.vendors v ON v.company_id = p.company_id AND v.id = p.vendor_id
 WHERE p.company_id = $1
@@ -154,7 +159,11 @@ SELECT p.id, p.company_id, p.vendor_id, p.payment_number, p.number_seq, p.paymen
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = p.company_id AND a.payment_id = p.id
              AND a.status = CASE WHEN p.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = p.company_id AND rf.source_payment_id = p.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.vendor_payments p
 WHERE p.company_id = $1 AND p.id = $2
 `
@@ -174,7 +183,11 @@ SELECT p.id, p.company_id, p.vendor_id, p.payment_number, p.number_seq, p.paymen
            SELECT sum(a.amount) FROM partners.payable_allocations a
            WHERE a.company_id = p.company_id AND a.payment_id = p.id
              AND a.status = CASE WHEN p.status = 'draft' THEN 'pending' ELSE 'active' END
-       ), 0.00)::text AS amount_allocated
+       ), 0.00)::text AS amount_allocated,
+       COALESCE((
+           SELECT sum(rf.amount) FROM partners.refunds rf
+           WHERE rf.company_id = p.company_id AND rf.source_payment_id = p.id AND rf.status = 'posted'
+       ), 0.00)::text AS amount_refunded
 FROM partners.vendor_payments p
 WHERE p.company_id = $1 AND p.id = $2
 FOR UPDATE
@@ -195,7 +208,7 @@ RETURNING id, company_id, vendor_id, payment_number, number_seq, payment_date,
           status, journal_entry_id, notes, version,
           created_by, created_at, updated_at, posted_by, posted_at,
           voided_by, voided_at, void_reason, void_entry_id,
-          '0.00'::text AS amount_allocated
+          '0.00'::text AS amount_allocated, '0.00'::text AS amount_refunded
 `
 
 type CreateVendorPaymentParams struct {
@@ -231,7 +244,7 @@ RETURNING id, company_id, vendor_id, payment_number, number_seq, payment_date,
           status, journal_entry_id, notes, version,
           created_by, created_at, updated_at, posted_by, posted_at,
           voided_by, voided_at, void_reason, void_entry_id,
-          '0.00'::text AS amount_allocated
+          '0.00'::text AS amount_allocated, '0.00'::text AS amount_refunded
 `
 
 type UpdateVendorPaymentDraftParams struct {

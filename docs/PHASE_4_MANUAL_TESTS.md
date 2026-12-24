@@ -6,7 +6,7 @@ Run the cases in order on a fresh local company. The walkthrough exercises payab
 
 1. Start the stack with `make up` (Windows: `docker compose --project-directory . -f deploy/docker-compose.yml up --build --wait --wait-timeout 120`). Register and approve **Phase 4 Books A** as **Trial**, completing **Company setup** with **Service business**, **Accrual**, and **ETB**.
 
-2. In **Chart of accounts**, confirm or create these active postable accounts: `1030 Cash on hand` (asset, subtype `cash`), `1350 Input VAT` (asset, subtype `vat_input`), `2000 Accounts payable` (liability, subtype `accounts_payable`), `2150 Withholding payable` (liability, subtype `withholding_tax`), `2200 Output VAT` (liability, subtype `vat_output`), `3200 Opening equity` (equity), and `5000 Office supplies` (expense). Keep `1200 Accounts receivable` (asset, subtype `accounts_receivable`) available.
+2. In **Chart of accounts**, confirm these active postable accounts exist: `1030 Cash On Hand` (asset, subtype `cash`; `1010 Cash` or `1020 Bank` also work), `1350 Input VAT` (asset, subtype `vat_input`), `2010 Accounts payable` (liability, subtype `accounts_payable`), `2150 Withholding payable` (liability, subtype `withholding_tax`), `2200 Output VAT` (liability, subtype `vat_output`), `3200 Opening equity` (equity), and `5100 Office supplies` (expense). Keep `1200 Accounts receivable` (asset, subtype `accounts_receivable`) available. (`2000 Liabilities` and `5000 Expenses` are header accounts and cannot be posted to.)
 
 3. As Admin, open **Fiscal years → New fiscal year** and create **FY 2033 A** from `2033-01-01` to `2033-03-31` with **Gregorian months**. All three periods start **Open**.
 
@@ -20,9 +20,9 @@ Run the cases in order on a fresh local company. The walkthrough exercises payab
 
 3. Create **WHT 2%** (`2`, kind **Withholding**, applies to **Purchases**, no account).
 
-4. Open **Account mappings** (`/settings/account-mappings`). Verify **Accounts payable** and **Withholding payable** appear alongside the receivable mappings. Map **Accounts payable** to `2000 · Accounts payable` (note it refuses manual lines) and **Withholding payable** to `2150 · Withholding payable` (note it allows manual settlement entries).
+4. Open **Account mappings** (`/settings/account-mappings`). Verify **Accounts payable** and **Withholding payable** appear alongside the receivable mappings. Map **Accounts payable** to `2010 · Accounts payable` (note it refuses manual lines) and **Withholding payable** to `2150 · Withholding payable` (note it allows manual settlement entries).
 
-5. Verify from **Journal entries → New entry** that posting a manual line to `2000` is refused with `control_account_manual_entry`, whereas posting a manual line to `2150` succeeds.
+5. Verify from **Journal entries → New entry** that posting a manual line to `2010` is refused with `control_account_manual_entry`, whereas posting a manual line to `2150` succeeds.
 
 ## 2. Vendors (Step 4.2)
 
@@ -34,9 +34,9 @@ Run the cases in order on a fresh local company. The walkthrough exercises payab
 
 1. Open **Purchase bills → New bill**. Select `V-000001 · Abay Supplies PLC`, supplier invoice number `SUP-1001`, bill date `2033-01-10`. Confirm **Due date** auto-fills to `2033-02-09` (30 days later).
 
-2. Add line 1: `Paper and toner`, qty `2`, unit price `100`, account `5000 · Office supplies`, tax rate **Purchase VAT 15%**. Confirm live totals show Subtotal `200.00`, VAT `30.00`, Total `230.00`.
+2. Add line 1: `Paper and toner`, qty `2`, unit price `100`, account `5100 · Office supplies`, tax rate **Purchase VAT 15%**. Confirm live totals show Subtotal `200.00`, VAT `30.00`, Total `230.00`.
 
-3. Save draft and click **Post**. Confirm heading `BILL-000001`, badges **Posted**/**Unpaid**, and linked journal entry `JE-000001` debiting `5000` `200.00`, debiting `1350` `30.00`, and crediting `2000` `230.00`.
+3. Save draft and click **Post**. Confirm heading `BILL-000001`, badges **Posted**/**Unpaid**, and linked journal entry `JE-000001` debiting `5100` `200.00`, debiting `1350` `30.00`, and crediting `2010` `230.00`.
 
 4. Open **Purchase bills → New bill**, pick `V-000001`, and enter supplier invoice number `sup-1001` (different casing). Confirm the inline warning **Duplicate supplier invoice number** appears.
 
@@ -44,23 +44,23 @@ Run the cases in order on a fresh local company. The walkthrough exercises payab
 
 ## 4. Vendor payment with withholding (Steps 4.4 & 4.10)
 
-1. Open **Vendor payments → New payment**. Pick `V-000001 · Abay Supplies PLC`, payment date `2033-01-15`, account `1030 · Cash on hand`, method **Bank transfer**, reference `TRX-77`.
+1. Open **Vendor payments → New payment**. Pick `V-000001 · Abay Supplies PLC`, payment date `2033-01-15`, account `1030 · Cash On Hand`, method **Bank transfer**, reference `TRX-77`.
 
 2. Enter **Amount paid** `196.00` and click **Allocate oldest first** on `BILL-000001`. Confirm the form suggests **WHT 2%** of the net (before VAT) share of the allocated amount and offers **Apply suggested** (editable manually). Set **Withholding amount** to `4.00` so **Total settled** is `200.00`, allocate `150.00` to `BILL-000001`, and verify **Unapplied remainder: 50.00**.
 
-3. Click **Save and post**. Confirm `PAY-000001` posts with linked JE debiting `2000` `200.00`, crediting `1030` `196.00`, and crediting `2150` `4.00`. Click **Download PDF** and verify `PAY-000001.pdf` lists `BILL-000001`, amounts paid/withheld/settled, and **Prepared by / Approved by / Received by** signature lines.
+3. Click **Save and post**. Confirm `PAY-000001` posts with linked JE debiting `2010` `200.00`, crediting `1030` `196.00`, and crediting `2150` `4.00`. Click **Download PDF** and verify `PAY-000001.pdf` lists `BILL-000001`, amounts paid/withheld/settled, and **Prepared by / Approved by / Received by** signature lines.
 
 4. Apply part of the remaining `50.00` later from the payment detail page (`Apply to open bill`: `20.00` on `BILL-000001`), then click **Reverse** on that allocation and confirm `Unapplied` returns to `50.00`.
 
 ## 5. Debit notes (Steps 4.5 & 4.10)
 
-1. Open **Debit notes → New debit note**. Pick `V-000001`, optional **Original bill** `BILL-000001`, date `2033-01-18`, reason `Damaged box`, and enter 1 line (`25.00` net on `5000`, **Purchase VAT 15%** -> `28.75` total).
+1. Open **Debit notes → New debit note**. Pick `V-000001`, optional **Original bill** `BILL-000001`, date `2033-01-18`, reason `Damaged box`, and enter 1 line (`25.00` net on `5100`, **Purchase VAT 15%** -> `28.75` total).
 
 2. Post the debit note (`DN-000001`), download `DN-000001.pdf`, and verify its unapplied balance and linked journal entry.
 
 ## 6. Refunds (Step 4.6)
 
-1. Open **Refunds → New refund**. Keep direction **Vendor refund**, pick `V-000001`, and choose source `PAY-000001 (Remaining: 50.00)`. Enter refund date `2033-01-20`, account `1030 · Cash on hand`, amount `30.00`, and click **Save and post**.
+1. Open **Refunds → New refund**. Keep direction **Vendor refund**, pick `V-000001`, and choose source `PAY-000001 (Remaining: 50.00)`. Enter refund date `2033-01-20`, account `1030 · Cash On Hand`, amount `30.00`, and click **Save and post**.
 
 2. Confirm `RF-000001` posts, `PAY-000001` unapplied balance drops from `50.00` to `20.00`, and attempting to void `PAY-000001` while `RF-000001` is posted is refused with `409 has_refunds`.
 
@@ -70,7 +70,7 @@ Run the cases in order on a fresh local company. The walkthrough exercises payab
 
 ## 7. Vendor opening balances wizard (Step 4.7)
 
-1. Post a GL opening balance entry on `2033-01-01` debiting `3200 Opening equity` `500.00` and crediting `2000 Accounts payable` `500.00`.
+1. Post a GL opening balance entry on `2033-01-01` debiting `3200 Opening equity` `500.00` and crediting `2010 Accounts payable` `500.00`.
 
 2. Open **Vendor opening balances** (`/vendors/opening-balances`). Confirm the check shows **Difference found** (`0.00` vs `500.00`).
 

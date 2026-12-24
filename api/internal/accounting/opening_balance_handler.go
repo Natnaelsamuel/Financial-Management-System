@@ -17,6 +17,16 @@ func (h *Handler) getOpeningBalance(w http.ResponseWriter, r *http.Request) {
 	h.respond(w, r, http.StatusOK, entry, err)
 }
 
+func (h *Handler) createOpeningBalance(w http.ResponseWriter, r *http.Request) {
+	var input NewOpeningBalance
+	if !h.decodeJournal(w, r, &input) {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	entry, err := h.service.createOpeningBalance(r.Context(), identity, input)
+	h.respond(w, r, http.StatusCreated, entry, err)
+}
+
 func (h *Handler) importOpeningBalances(w http.ResponseWriter, r *http.Request) {
 	dryRun, err := parseCSVDryRun(r.URL.RawQuery)
 	if err != nil {

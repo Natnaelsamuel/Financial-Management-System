@@ -883,7 +883,11 @@ func receiptFrom(row partnerssql.ReceiptRow, allocRows []partnerssql.AllocationR
 	if allocated == "" {
 		allocated = "0.00"
 	}
-	unapplied := subtractDecimals(row.TotalSettled, allocated)
+	refunded := row.AmountRefunded
+	if refunded == "" {
+		refunded = "0.00"
+	}
+	unapplied := subtractDecimals(subtractDecimals(row.TotalSettled, allocated), refunded)
 	if row.Status == "void" {
 		unapplied = "0.00"
 	}

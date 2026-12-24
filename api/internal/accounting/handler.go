@@ -60,6 +60,7 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	admins := tenant.With(companies.RequireRole(company.Admin))
 	admins.Get("/api/v1/opening-balances", h.getOpeningBalance)
 	adminWrites := admins.With(auth.RequireCSRF)
+	adminWrites.Post("/api/v1/opening-balances", h.createOpeningBalance)
 	adminWrites.Post("/api/v1/opening-balances/import", h.importOpeningBalances)
 	adminWrites.Post("/api/v1/fiscal-years", h.createFiscalYear)
 	adminWrites.Post("/api/v1/fiscal-years/{id}/close", h.setFiscalYearStatus(fiscalClosed))

@@ -891,7 +891,11 @@ func debitNoteFrom(row partnerssql.DebitNoteRow, lineRows []partnerssql.DebitNot
 	if allocated == "" {
 		allocated = "0.00"
 	}
-	unapplied := subtractDecimals(row.Total, allocated)
+	refunded := row.AmountRefunded
+	if refunded == "" {
+		refunded = "0.00"
+	}
+	unapplied := subtractDecimals(subtractDecimals(row.Total, allocated), refunded)
 	if row.Status == "void" {
 		unapplied = "0.00"
 	}

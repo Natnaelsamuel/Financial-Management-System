@@ -190,12 +190,20 @@ func TestRefunds(t *testing.T) {
 		require.Equal(t, "60.00", je1.Lines[1].Credit)
 
 		// Allocating 95.00 from receipt (remainder 90.00) is rejected; 50.00 succeeds (40.00 left)
+		rctAfterRf1 := decode[struct {
+			UnappliedAmount string `json:"unapplied_amount"`
+		}](t, finance.request(t, "GET", "/api/v1/receipts/"+rct.ID.String(), nil, 200))
+		require.Equal(t, "90.00", rctAfterRf1.UnappliedAmount)
 		finance.failure(t, "POST", "/api/v1/receipts/"+rct.ID.String()+"/allocations", map[string]any{
 			"invoice_id": inv.ID, "amount": "95.00",
 		}, 409, "conflict")
 		finance.request(t, "POST", "/api/v1/receipts/"+rct.ID.String()+"/allocations", map[string]any{
 			"invoice_id": inv.ID, "amount": "50.00",
 		}, 200)
+		rctAfterAlloc := decode[struct {
+			UnappliedAmount string `json:"unapplied_amount"`
+		}](t, finance.request(t, "GET", "/api/v1/receipts/"+rct.ID.String(), nil, 200))
+		require.Equal(t, "40.00", rctAfterAlloc.UnappliedAmount)
 
 		// Voiding receipt with posted refund is refused with 409 has_refunds
 		admin.failure(t, "POST", "/api/v1/receipts/"+rct.ID.String()+"/void", map[string]any{"reason": "Try void"}, 409, "has_refunds")
@@ -208,6 +216,10 @@ func TestRefunds(t *testing.T) {
 		}, 201))
 		rf2 := decode[refundResponse](t, finance.request(t, "POST", refundsPath+"/"+rf2Draft.ID.String()+"/post", nil, 200))
 		require.Equal(t, "RF-000002", *rf2.RefundNumber)
+		cnAfterRf2 := decode[struct {
+			UnappliedAmount string `json:"unapplied_amount"`
+		}](t, finance.request(t, "GET", "/api/v1/credit-notes/"+cn.ID.String(), nil, 200))
+		require.Equal(t, "50.00", cnAfterRf2.UnappliedAmount)
 		admin.failure(t, "POST", "/api/v1/credit-notes/"+cn.ID.String()+"/void", map[string]any{"reason": "Try void"}, 409, "has_refunds")
 
 		// Customer balance: inv outstanding = 100 - 50 = 50.00; unapplied credits = (150-50-60) + (80-30) = 40 + 50 = 90.00; net = -40.00
@@ -232,6 +244,10 @@ func TestRefunds(t *testing.T) {
 		voidedRf2 := decode[refundResponse](t, voidRf2Res)
 		require.Equal(t, "void", voidedRf2.Status)
 		assertRefundAudit(t, f, companyID, voidRf2Res, "refund_voided", rf2.ID)
+		cnAfterVoid := decode[struct {
+			UnappliedAmount string `json:"unapplied_amount"`
+		}](t, finance.request(t, "GET", "/api/v1/credit-notes/"+cn.ID.String(), nil, 200))
+		require.Equal(t, "80.00", cnAfterVoid.UnappliedAmount)
 
 		// 3) Vendor refund of 40.00 against payment (120.00 -> 80.00 remainder)
 		rf3Draft := decode[refundResponse](t, finance.request(t, "POST", refundsPath, map[string]any{
@@ -241,6 +257,8 @@ func TestRefunds(t *testing.T) {
 		}, 201))
 		rf3 := decode[refundResponse](t, finance.request(t, "POST", refundsPath+"/"+rf3Draft.ID.String()+"/post", nil, 200))
 		require.Equal(t, "RF-000003", *rf3.RefundNumber)
+		payAfterRf3 := decode[vendorPaymentResponse](t, finance.request(t, "GET", vendorPaymentsPath+"/"+pay.ID.String(), nil, 200))
+		require.Equal(t, "80.00", payAfterRf3.UnappliedAmount)
 
 		// Verify vendor refund journal entry: Debit Bank 40.00, Credit AP 40.00 (partner_id=vend)
 		je3 := decode[accounting.JournalEntryDetail](t, finance.request(t, "GET", "/api/v1/journal-entries/"+rf3.JournalEntryID.String(), nil, 200))
@@ -265,6 +283,8 @@ func TestRefunds(t *testing.T) {
 		}, 201))
 		rf4 := decode[refundResponse](t, finance.request(t, "POST", refundsPath+"/"+rf4Draft.ID.String()+"/post", nil, 200))
 		require.Equal(t, "RF-000004", *rf4.RefundNumber)
+		dnAfterRf4 := decode[debitNoteResponse](t, finance.request(t, "GET", debitNotesPath+"/"+dn.ID.String(), nil, 200))
+		require.Equal(t, "40.00", dnAfterRf4.UnappliedAmount)
 		admin.failure(t, "POST", debitNotesPath+"/"+dn.ID.String()+"/void", map[string]any{"reason": "Has refund"}, 409, "has_refunds")
 
 		// Vendor balance: bill = 100.00; unapplied credits = (120-40) + (60-20) = 80 + 40 = 120.00; net = -20.00
