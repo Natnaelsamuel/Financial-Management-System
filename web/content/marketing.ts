@@ -4,8 +4,8 @@ export const marketingNav = {
   items: [
     { label: "Features", href: brand.links.features },
     { label: "How it works", href: brand.links.howItWorks },
-    { label: "Security", href: brand.links.security },
     { label: "Pricing", href: brand.links.pricing },
+    { label: "About", href: brand.links.about },
   ],
   signIn: "Sign in",
   openApp: "Open app",
@@ -533,6 +533,32 @@ export const marketingHome = {
     primaryCta: "Get started",
     secondaryCta: "Contact us",
   },
+  aboutStrip: {
+    eyebrow: "About Mizan",
+    quote:
+      "Every financial change belongs on the record. Debits equal credits, posted entries stay locked, and corrections happen in the open.",
+    cta: "Read our story",
+    principles: [
+      {
+        number: "01",
+        title: "Accountability",
+        description:
+          "Append-only history recording actor, timestamp, and before/after values.",
+      },
+      {
+        number: "02",
+        title: "Accuracy",
+        description:
+          "Exact decimals enforced in both application code and PostgreSQL triggers.",
+      },
+      {
+        number: "03",
+        title: "Simplicity",
+        description:
+          "Calm double-entry workflows with honest labels for what is built today.",
+      },
+    ],
+  },
 } as const;
 
 export const marketingPages = {
@@ -601,7 +627,7 @@ export const marketingPages = {
           "Manual settlement entries supported against withholding payable",
           "Per-line rounding to two decimals with string-serialized amounts",
         ],
-        mock: "payables" as const,
+        mock: "tax" as const,
       },
       {
         id: "controls-audit",
@@ -629,7 +655,7 @@ export const marketingPages = {
           "Finance role records drafts, posts entries, and reads reports",
           "7-day expiring invitations with audit history",
         ],
-        mock: "audit" as const,
+        mock: "roles" as const,
       },
       {
         id: "imports-pdfs",
@@ -643,7 +669,7 @@ export const marketingPages = {
           "PDF downloads for invoices, receipts, payment vouchers, credit and debit notes, and statements",
           "CSV export for aging reports and trial balance",
         ],
-        mock: "journals" as const,
+        mock: "imports" as const,
       },
     ],
   },

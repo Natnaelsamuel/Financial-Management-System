@@ -14,20 +14,24 @@ export function CapabilityStrip() {
   return (
     <section
       aria-label="Core capabilities"
-      className="border-b border-[var(--mk-border)] bg-[var(--mk-card)] py-8 sm:py-10"
+      className="border-b border-[var(--mk-border)] bg-[var(--mk-card)]"
     >
       <Container>
-        <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+        <ul className="grid divide-y divide-[var(--mk-border)] sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
           {marketingHome.capabilityStrip.map((item, index) => {
             const Icon = iconMap[item.icon];
             return (
-              <li key={item.id}>
-                <Reveal delay={index * 0.06} y={14} duration={0.45}>
-                  <div className="flex items-center gap-3.5">
-                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-[var(--mk-emerald)]/15 bg-[var(--mk-emerald)]/10 text-[var(--mk-emerald)]">
-                      <Icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <p className="text-sm leading-snug font-semibold text-[var(--mk-text)]">
+              <li
+                key={item.id}
+                className="py-6 sm:px-5 sm:first:pl-0 sm:last:pr-0 lg:py-8 lg:px-6"
+              >
+                <Reveal delay={index * 0.05} y={10} duration={0.42}>
+                  <div className="flex items-start gap-3">
+                    <Icon
+                      className="mt-0.5 size-4 shrink-0 text-[var(--mk-emerald)]"
+                      aria-hidden="true"
+                    />
+                    <p className="text-sm leading-snug font-medium text-[var(--mk-ink)]">
                       {item.label}
                     </p>
                   </div>

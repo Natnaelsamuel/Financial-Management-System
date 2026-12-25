@@ -1,14 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Menu, Scale, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import { brand } from "@/config/brand";
 import { marketingNav } from "@/content/marketing";
 import { cn } from "@/lib/utils";
-import { Container, MkButton } from "./primitives";
+import { BrandMark, Container, MkButton } from "./primitives";
 
 export function MarketingNavbar({ signedIn }: { signedIn: boolean }) {
+  const pathname = usePathname();
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
@@ -31,22 +33,20 @@ export function MarketingNavbar({ signedIn }: { signedIn: boolean }) {
   return (
     <header
       className={cn(
-        "sticky top-0 z-50 transition-colors duration-300",
-        scrolled || menuOpen ? "mk-nav-solid" : "mk-nav-transparent",
+        "sticky top-0 z-50 transition-colors duration-200",
+        scrolled || menuOpen ? "mk-nav-solid" : "mk-nav-top",
       )}
     >
       <a href="#marketing-main" className="mk-skip-link">
         {marketingNav.skipToContent}
       </a>
       <Container>
-        <div className="flex h-[72px] items-center justify-between gap-4">
+        <div className="flex h-[68px] items-center justify-between gap-6">
           <Link
             href={brand.links.home}
-            className="mk-heading mk-focus inline-flex min-h-[44px] items-center gap-2.5 rounded-lg text-lg font-bold text-[var(--mk-dark-text)]"
+            className="mk-heading mk-focus-light inline-flex min-h-[44px] items-center gap-2.5 rounded-md text-[19px] font-bold tracking-[-0.025em] text-[var(--mk-ink)]"
           >
-            <span className="inline-flex size-9 items-center justify-center rounded-xl bg-[var(--mk-emerald-bright)]/15 text-[var(--mk-emerald-bright)] ring-1 ring-[var(--mk-emerald-bright)]/30">
-              <Scale className="size-4" aria-hidden="true" />
-            </span>
+            <BrandMark tone="dark" />
             <span>{brand.name}</span>
           </Link>
 
@@ -54,36 +54,40 @@ export function MarketingNavbar({ signedIn }: { signedIn: boolean }) {
             aria-label="Primary"
             className="hidden items-center gap-1 md:flex"
           >
-            {marketingNav.items.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="mk-focus inline-flex min-h-[44px] items-center rounded-lg px-3.5 text-sm font-medium text-[var(--mk-dark-muted)] transition-colors hover:bg-white/5 hover:text-[var(--mk-dark-text)]"
-              >
-                {item.label}
-              </Link>
-            ))}
+            {marketingNav.items.map((item) => {
+              const isActive =
+                !item.href.startsWith("/#") && pathname.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    "mk-focus-light inline-flex min-h-[44px] items-center rounded-md px-3.5 text-sm font-medium transition-colors",
+                    isActive
+                      ? "text-[var(--mk-emerald)]"
+                      : "text-[var(--mk-text-muted)] hover:text-[var(--mk-ink)]",
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
 
-          <div className="hidden items-center gap-2.5 md:flex">
+          <div className="hidden items-center gap-2 md:flex">
             {signedIn ? (
-              <MkButton href={brand.links.app} variant="darkPrimary" size="sm">
+              <MkButton href={brand.links.app} variant="ink" size="sm">
                 {marketingNav.openApp}
               </MkButton>
             ) : (
               <>
-                <MkButton
+                <Link
                   href={brand.links.login}
-                  variant="darkSecondary"
-                  size="sm"
+                  className="mk-focus-light inline-flex min-h-[44px] items-center rounded-md px-3 text-sm font-medium text-[var(--mk-text)] transition-colors hover:text-[var(--mk-emerald)]"
                 >
                   {marketingNav.signIn}
-                </MkButton>
-                <MkButton
-                  href={brand.links.signup}
-                  variant="darkPrimary"
-                  size="sm"
-                >
+                </Link>
+                <MkButton href={brand.links.signup} variant="ink" size="sm">
                   {marketingNav.getStarted}
                 </MkButton>
               </>
@@ -92,7 +96,7 @@ export function MarketingNavbar({ signedIn }: { signedIn: boolean }) {
 
           <button
             type="button"
-            className="mk-focus inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/5 text-[var(--mk-dark-text)] md:hidden"
+            className="mk-focus-light inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-[var(--mk-border-strong)] bg-white text-[var(--mk-ink)] md:hidden"
             aria-expanded={menuOpen}
             aria-controls="marketing-mobile-menu"
             aria-label={
@@ -112,25 +116,25 @@ export function MarketingNavbar({ signedIn }: { signedIn: boolean }) {
       {menuOpen && (
         <div
           id="marketing-mobile-menu"
-          className="border-t border-white/10 bg-[var(--mk-ink)] px-5 pt-3 pb-6 md:hidden"
+          className="border-t border-[var(--mk-border)] bg-white px-5 pt-3 pb-6 md:hidden"
         >
-          <nav aria-label="Mobile" className="flex flex-col gap-1">
+          <nav aria-label="Mobile" className="flex flex-col gap-0.5">
             {marketingNav.items.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setMenuOpen(false)}
-                className="mk-focus inline-flex min-h-[44px] items-center rounded-xl px-3 text-base font-medium text-[var(--mk-dark-text)] hover:bg-white/5"
+                className="mk-focus-light inline-flex min-h-[44px] items-center rounded-lg px-2 text-base font-medium text-[var(--mk-ink)] hover:bg-[var(--mk-bg)]"
               >
                 {item.label}
               </Link>
             ))}
           </nav>
-          <div className="mt-4 flex flex-col gap-2.5 border-t border-white/10 pt-4">
+          <div className="mt-4 flex flex-col gap-2.5 border-t border-[var(--mk-border)] pt-4">
             {signedIn ? (
               <MkButton
                 href={brand.links.app}
-                variant="darkPrimary"
+                variant="ink"
                 onClick={() => setMenuOpen(false)}
               >
                 {marketingNav.openApp}
@@ -139,14 +143,14 @@ export function MarketingNavbar({ signedIn }: { signedIn: boolean }) {
               <>
                 <MkButton
                   href={brand.links.login}
-                  variant="darkSecondary"
+                  variant="secondary"
                   onClick={() => setMenuOpen(false)}
                 >
                   {marketingNav.signIn}
                 </MkButton>
                 <MkButton
                   href={brand.links.signup}
-                  variant="darkPrimary"
+                  variant="ink"
                   onClick={() => setMenuOpen(false)}
                 >
                   {marketingNav.getStarted}

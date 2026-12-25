@@ -74,7 +74,7 @@ export function AccountingTrustSection() {
                   </span>
                   <div className="h-44 w-full max-w-[120px] overflow-hidden rounded-t-xl bg-[var(--mk-bg)]">
                     <motion.div
-                      className="h-full w-full origin-bottom rounded-t-xl bg-[var(--mk-indigo)]"
+                      className="h-full w-full origin-bottom rounded-t-xl bg-[var(--mk-ink)]"
                       initial={motionOk ? { scaleY: 0.55 } : false}
                       whileInView={{ scaleY: 1 }}
                       viewport={{ once: true, amount: "some" }}

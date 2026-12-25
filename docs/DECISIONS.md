@@ -286,3 +286,9 @@ Reusable mock screens (`MockJournalList`, `MockAgingTable`, `MockBillsList`, `Mo
 ## Marketing inner pages (Step W.5)
 
 Implemented all six inner marketing pages using `web/content/marketing.ts`: `/features` (seven areas reusing `MockJournalList`, `MockAgingTable`, `MockBillsList`, and `MockAuditFeed`), `/pricing` (single Early access card, included vs. Coming soon lists, pricing FAQ, no prices), `/about` (three-paragraph mission and Accountability/Accuracy/Simplicity principles, omitting a Built in Ethiopia note until owner confirmation), `/contact` (`mailto:` link plus `ContactForm` opening a prefilled email draft), and `/privacy` & `/terms` (draft notices with visible `Draft, pending legal review.` banners).
+
+## Marketing editorial redesign
+
+Replaced the dark glowing hero and rounded card grids with a warm-neutral architectural canvas (`.mk-hero-canvas` with faint vertical ledger rules), a clean light frosted navbar using a geometric `BrandMark` (balanced horizontal bars), flat hairline-divided sections, and a deep-ink `.mk-demo-stage` framing the animated `HeroProductDemo` as a crisp white paper ledger sheet. Kept all existing animations, loops, reduced-motion fallbacks, and honesty rules unchanged.
+
+Added `About` to the primary navigation and introduced `AboutStripSection` (`#about-preview`) on `/` linking to `/about`. Updated `/features` with a sticky left-hand **On this page** jump rail and three new dedicated mocks (`MockTaxBreakdown`, `MockRoleMatrix`, `MockImportPdfCard`) so each of the seven feature areas renders its own tailored preview. All inner page headers now share `EditorialPageHeader`.

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AboutStripSection } from "@/components/marketing/about-strip-section";
 import { AccountabilitySection } from "@/components/marketing/accountability-section";
 import { AccountingTrustSection } from "@/components/marketing/accounting-trust-section";
 import { CapabilityStrip } from "@/components/marketing/capability-strip";
@@ -35,6 +36,7 @@ export default function HomePage() {
       <AccountingTrustSection />
       <SecuritySection />
       <PeachtreeSection />
+      <AboutStripSection />
       <RoadmapSection />
       <FaqSection />
       <CtaBand />

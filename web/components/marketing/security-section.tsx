@@ -19,13 +19,9 @@ export function SecuritySection() {
   const motionOk = useMotionOk();
 
   return (
-    <Section id="security" tone="dark" className="relative overflow-hidden">
-      <div
-        aria-hidden="true"
-        className="mk-hero-grid pointer-events-none absolute inset-0 opacity-60"
-      />
-      <Container className="relative">
-        <div className="grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-16">
+    <Section id="security" tone="dark">
+      <Container>
+        <div className="grid gap-12 lg:grid-cols-[0.82fr_1.18fr] lg:items-center lg:gap-16">
           <Reveal>
             <SectionHeading
               eyebrow={security.eyebrow}
@@ -34,18 +30,17 @@ export function SecuritySection() {
               tone="dark"
             />
 
-            {/* Animated SVG shield/lock graphic */}
             <div className="mt-10 flex items-center justify-start">
               <svg
                 aria-hidden="true"
                 viewBox="0 0 180 180"
-                className="size-40 text-[var(--mk-emerald-bright)] sm:size-44"
+                className="size-36 text-[var(--mk-emerald-bright)] sm:size-40"
                 fill="none"
               >
                 <motion.path
                   d="M90 16L150 40V88C150 126 123 156 90 168C57 156 30 126 30 88V40L90 16Z"
                   stroke="currentColor"
-                  strokeWidth="2.5"
+                  strokeWidth="2.2"
                   strokeLinecap="round"
                   strokeLinejoin="round"
                   initial={motionOk ? { pathLength: 0, opacity: 0.4 } : false}
@@ -60,7 +55,7 @@ export function SecuritySection() {
                   height="38"
                   rx="8"
                   stroke="currentColor"
-                  strokeWidth="2.5"
+                  strokeWidth="2.2"
                   initial={motionOk ? { pathLength: 0, opacity: 0.4 } : false}
                   whileInView={{ pathLength: 1, opacity: 1 }}
                   viewport={{ once: true, amount: "some" }}
@@ -69,7 +64,7 @@ export function SecuritySection() {
                 <motion.path
                   d="M76 84V70C76 62.268 82.268 56 90 56C97.732 56 104 62.268 104 70V84"
                   stroke="currentColor"
-                  strokeWidth="2.5"
+                  strokeWidth="2.2"
                   strokeLinecap="round"
                   initial={motionOk ? { pathLength: 0, opacity: 0.4 } : false}
                   whileInView={{ pathLength: 1, opacity: 1 }}
@@ -90,25 +85,32 @@ export function SecuritySection() {
             </div>
           </Reveal>
 
-          <div className="grid gap-4 sm:grid-cols-2">
-            {security.points.map((point, index) => {
-              const Icon = iconMap[point.icon];
-              return (
-                <Reveal key={point.id} delay={index * 0.07} y={18}>
-                  <article className="h-full rounded-[var(--mk-radius-card)] border border-white/12 bg-white/[0.04] p-6 backdrop-blur-xs">
-                    <span className="inline-flex size-10 items-center justify-center rounded-xl border border-[var(--mk-emerald-bright)]/30 bg-[var(--mk-emerald-bright)]/10 text-[var(--mk-emerald-bright)]">
-                      <Icon className="size-5" aria-hidden="true" />
-                    </span>
-                    <h3 className="mk-heading mt-4 text-base font-bold text-[var(--mk-dark-text)]">
-                      {point.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-[var(--mk-dark-muted)]">
-                      {point.description}
-                    </p>
+          {/* Hairline grid on deep ink — no generic glass card boxes */}
+          <div className="overflow-hidden rounded-[var(--mk-radius-card)] border border-white/12 bg-white/12">
+            <div className="grid gap-px sm:grid-cols-2">
+              {security.points.map((point, index) => {
+                const Icon = iconMap[point.icon];
+                return (
+                  <article
+                    key={point.id}
+                    className="bg-[var(--mk-ink)] p-6 sm:p-7"
+                  >
+                    <Reveal delay={index * 0.06} y={14}>
+                      <Icon
+                        className="size-5 text-[var(--mk-emerald-bright)]"
+                        aria-hidden="true"
+                      />
+                      <h3 className="mk-heading mt-4 text-base font-bold text-[var(--mk-dark-text)]">
+                        {point.title}
+                      </h3>
+                      <p className="mt-2 text-sm leading-relaxed text-[var(--mk-dark-muted)]">
+                        {point.description}
+                      </p>
+                    </Reveal>
                   </article>
-                </Reveal>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         </div>
       </Container>

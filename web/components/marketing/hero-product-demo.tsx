@@ -209,15 +209,14 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
   const instant = (hydrated && !motionOk) || done;
   const demo = marketingHome.hero.demo;
 
-  // Desktop-only pointer parallax (≥ 1024px)
   const pointerX = useMotionValue(0);
   const pointerY = useMotionValue(0);
   const springX = useSpring(pointerX, { stiffness: 120, damping: 20 });
   const springY = useSpring(pointerY, { stiffness: 120, damping: 20 });
-  const toastParallaxX = useTransform(springX, (v) => v * 12);
-  const toastParallaxY = useTransform(springY, (v) => v * 10);
-  const cardParallaxX = useTransform(springX, (v) => v * -9);
-  const cardParallaxY = useTransform(springY, (v) => v * -8);
+  const toastParallaxX = useTransform(springX, (v) => v * 10);
+  const toastParallaxY = useTransform(springY, (v) => v * 8);
+  const cardParallaxX = useTransform(springX, (v) => v * -8);
+  const cardParallaxY = useTransform(springY, (v) => v * -7);
 
   const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     if (!motionOk || typeof window === "undefined") return;
@@ -235,45 +234,43 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
   };
 
   const lineActive = [activeStage.line1, activeStage.line2, activeStage.line3];
-
   const showMotion = !hydrated || motionOk;
 
   return (
     <div
       aria-hidden="true"
-      className="relative mx-auto w-full max-w-[580px] lg:max-w-none"
+      className="relative mx-auto w-full"
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
       data-testid="hero-product-demo"
     >
-      {/* Main browser-style mock window */}
+      {/* Crisp white paper ledger sheet */}
       <motion.div
-        className="mk-demo-window mk-demo-el relative overflow-hidden rounded-[20px]"
-        initial={showMotion ? { opacity: 0, scale: 0.96, y: 20 } : false}
+        className="mk-demo-paper mk-demo-el relative overflow-hidden rounded-[14px]"
+        initial={showMotion ? { opacity: 0, scale: 0.98, y: 16 } : false}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         transition={
-          showMotion ? { duration: 0.65, ease: mkEase } : { duration: 0 }
+          showMotion ? { duration: 0.6, ease: mkEase } : { duration: 0 }
         }
       >
-        {/* Window chrome */}
-        <div className="flex items-center justify-between gap-3 border-b border-white/10 bg-white/[0.03] px-4 py-3">
+        {/* Browser chrome bar */}
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--mk-border)] bg-[#f8f9f7] px-4 py-2.5 sm:px-5">
           <div className="flex items-center gap-1.5">
-            <span className="size-2.5 rounded-full bg-white/20" />
-            <span className="size-2.5 rounded-full bg-white/20" />
-            <span className="size-2.5 rounded-full bg-white/20" />
+            <span className="size-2.5 rounded-full bg-[#d4d8d1]" />
+            <span className="size-2.5 rounded-full bg-[#d4d8d1]" />
+            <span className="size-2.5 rounded-full bg-[#d4d8d1]" />
           </div>
-          <div className="mk-mono hidden items-center gap-1.5 rounded-md bg-white/[0.05] px-2.5 py-1 text-[11px] text-[var(--mk-dark-muted)] sm:flex">
-            <Lock className="size-3 text-[var(--mk-emerald-bright)]" />
+          <div className="mk-mono hidden items-center gap-1.5 rounded-md border border-[var(--mk-border)] bg-white px-2.5 py-0.5 text-[11px] text-[var(--mk-text-muted)] sm:flex">
+            <Lock className="size-3 text-[var(--mk-emerald)]" />
             {demo.windowTitle}
           </div>
-          <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--mk-dark-muted)] uppercase">
+          <span className="mk-mono rounded-md border border-[var(--mk-border)] bg-white px-2 py-0.5 text-[10px] font-semibold tracking-wider text-[var(--mk-text-muted)] uppercase">
             {demo.sampleLabel}
           </span>
         </div>
 
-        {/* Window body */}
-        <div className="relative p-5 sm:p-6">
-          {/* Entry header */}
+        {/* Ledger sheet body */}
+        <div className="relative p-5 sm:p-7">
           <div className="flex items-start justify-between gap-3">
             <motion.div
               className="mk-demo-el"
@@ -283,19 +280,19 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
               }
               transition={{ duration: 0.4, ease: mkEase }}
             >
-              <p className="text-[11px] font-semibold tracking-wider text-[var(--mk-emerald-bright)] uppercase">
-                Journal entry
+              <p className="mk-eyebrow text-[var(--mk-emerald)]">
+                General ledger · Manual entry
               </p>
-              <h3 className="mk-heading mt-0.5 text-lg font-bold text-[var(--mk-dark-text)] sm:text-xl">
+              <h3 className="mk-heading mt-1 text-lg font-bold tracking-[-0.02em] text-[var(--mk-ink)] sm:text-xl">
                 {demo.entryTitle}
               </h3>
             </motion.div>
 
             {/* Fixed-size status slot to avoid any layout shift */}
-            <div className="relative h-7 w-[112px] shrink-0">
+            <div className="relative h-7 w-[114px] shrink-0">
               <span
                 className={cn(
-                  "mk-demo-unbalanced absolute inset-0 inline-flex items-center justify-center rounded-full border border-[var(--mk-warning)]/40 bg-[var(--mk-warning)]/15 text-[11px] font-semibold text-[#fbbf24] transition-opacity duration-200",
+                  "mk-demo-unbalanced mk-mono absolute inset-0 inline-flex items-center justify-center rounded-md border border-[var(--mk-warning)]/40 bg-[var(--mk-warning-soft)] text-[11px] font-semibold text-[var(--mk-warning-ink)] transition-opacity duration-200",
                   activeStage.totals && !activeStage.balanced
                     ? "opacity-100"
                     : "opacity-0",
@@ -306,7 +303,7 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
               <span
                 key={`bal-${cycle}`}
                 className={cn(
-                  "mk-demo-balanced absolute inset-0 inline-flex items-center justify-center gap-1 rounded-full border border-[var(--mk-emerald-bright)]/40 bg-[var(--mk-emerald-bright)]/15 text-[11px] font-semibold text-[var(--mk-emerald-bright)] transition-opacity duration-200",
+                  "mk-demo-balanced mk-mono absolute inset-0 inline-flex items-center justify-center gap-1 rounded-md border border-[var(--mk-emerald)]/35 bg-[var(--mk-emerald)]/10 text-[11px] font-semibold text-[var(--mk-emerald)] transition-opacity duration-200",
                   activeStage.balanced
                     ? "mk-balanced-pulse opacity-100"
                     : "opacity-0",
@@ -318,31 +315,31 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
             </div>
           </div>
 
-          {/* Lines table (fixed rows reserve full height) */}
-          <div className="mt-5 overflow-hidden rounded-xl border border-white/10 bg-white/[0.02]">
-            <div className="grid grid-cols-[1.2fr_1fr_1fr] border-b border-white/10 px-3.5 py-2 text-[10px] font-semibold tracking-wider text-[var(--mk-dark-muted)] uppercase sm:px-4">
+          {/* Crisp ruled ledger table */}
+          <div className="mt-6 overflow-hidden border-y border-[var(--mk-ink)]/15">
+            <div className="mk-mono grid grid-cols-[1.3fr_1fr_1fr] border-b border-[var(--mk-border)] bg-[#f8f9f7] px-3 py-2.5 text-[10px] font-semibold tracking-wider text-[var(--mk-text-muted)] uppercase sm:px-4">
               <span>Account</span>
-              <span className="text-right">Debit</span>
-              <span className="text-right">Credit</span>
+              <span className="text-right">Debit (ETB)</span>
+              <span className="text-right">Credit (ETB)</span>
             </div>
 
-            <div className="divide-y divide-white/[0.07]">
+            <div className="divide-y divide-[var(--mk-border)]">
               {demo.lines.map((line, index) => {
                 const isActive = lineActive[index];
                 return (
                   <motion.div
                     key={`${line.account}-${cycle}`}
-                    className="mk-demo-el grid min-h-[46px] grid-cols-[1.2fr_1fr_1fr] items-center px-3.5 py-2.5 text-sm sm:px-4"
+                    className="mk-demo-el grid min-h-[48px] grid-cols-[1.3fr_1fr_1fr] items-center px-3 py-2.5 text-sm sm:px-4"
                     initial={motionOk ? { opacity: 0, y: 10 } : false}
                     animate={
                       isActive ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }
                     }
                     transition={{ duration: 0.4, ease: mkEase }}
                   >
-                    <span className="font-medium text-[var(--mk-dark-text)]">
+                    <span className="font-medium text-[var(--mk-ink)]">
                       {line.account}
                     </span>
-                    <span className="mk-mono text-right text-[13px] text-[var(--mk-dark-text)] sm:text-sm">
+                    <span className="mk-mono text-right text-[13px] text-[var(--mk-ink)] sm:text-sm">
                       {line.side === "debit" ? (
                         <CountUpAmount
                           target={line.amount}
@@ -352,10 +349,12 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
                           durationMs={900}
                         />
                       ) : (
-                        <span className="text-white/25">—</span>
+                        <span className="text-[var(--mk-border-strong)]">
+                          —
+                        </span>
                       )}
                     </span>
-                    <span className="mk-mono text-right text-[13px] text-[var(--mk-dark-text)] sm:text-sm">
+                    <span className="mk-mono text-right text-[13px] text-[var(--mk-ink)] sm:text-sm">
                       {line.side === "credit" ? (
                         <CountUpAmount
                           target={line.amount}
@@ -365,7 +364,9 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
                           durationMs={900}
                         />
                       ) : (
-                        <span className="text-white/25">—</span>
+                        <span className="text-[var(--mk-border-strong)]">
+                          —
+                        </span>
                       )}
                     </span>
                   </motion.div>
@@ -373,19 +374,19 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
               })}
             </div>
 
-            {/* Totals row */}
+            {/* Double-ruled accounting totals row */}
             <motion.div
-              className="mk-demo-el grid min-h-[48px] grid-cols-[1.2fr_1fr_1fr] items-center border-t border-white/15 bg-white/[0.04] px-3.5 py-2.5 sm:px-4"
+              className="mk-demo-el grid min-h-[50px] grid-cols-[1.3fr_1fr_1fr] items-center border-t-2 border-double border-[var(--mk-ink)]/25 bg-[#f8f9f7] px-3 py-2.5 sm:px-4"
               initial={motionOk ? { opacity: 0, y: 8 } : false}
               animate={
                 activeStage.totals ? { opacity: 1, y: 0 } : { opacity: 0, y: 8 }
               }
               transition={{ duration: 0.4, ease: mkEase }}
             >
-              <span className="text-xs font-semibold tracking-wider text-[var(--mk-dark-muted)] uppercase">
+              <span className="mk-mono text-[11px] font-semibold tracking-wider text-[var(--mk-text-muted)] uppercase">
                 {demo.debitLabel} / {demo.creditLabel}
               </span>
-              <span className="mk-mono text-right text-[13px] font-semibold text-[var(--mk-emerald-bright)] sm:text-sm">
+              <span className="mk-mono text-right text-[13px] font-bold text-[var(--mk-ink)] sm:text-sm">
                 <CountUpAmount
                   key={`tot-d-${cycle}`}
                   target={115000}
@@ -395,7 +396,7 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
                   durationMs={450}
                 />
               </span>
-              <span className="mk-mono text-right text-[13px] font-semibold text-[var(--mk-emerald-bright)] sm:text-sm">
+              <span className="mk-mono text-right text-[13px] font-bold text-[var(--mk-ink)] sm:text-sm">
                 <CountUpAmount
                   key={`tot-c-${cycle}`}
                   target={115000}
@@ -408,17 +409,17 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
             </motion.div>
           </div>
 
-          {/* Action bar with Post button and Posted JE-000042 stamp */}
+          {/* Action bar with Post button and stamped Posted JE-000042 */}
           <div className="mt-5 flex min-h-[44px] items-center justify-between gap-3">
             <motion.div
-              className="mk-demo-el inline-flex items-center gap-1.5 rounded-lg border-2 border-[var(--mk-emerald-bright)]/60 bg-[var(--mk-emerald-bright)]/15 px-3 py-1.5 text-xs font-bold tracking-wider text-[var(--mk-emerald-bright)] uppercase"
-              initial={motionOk ? { opacity: 0, scale: 1.25 } : false}
+              className="mk-demo-el inline-flex items-center gap-1.5 rounded-md border-2 border-[var(--mk-emerald)] bg-[var(--mk-emerald)]/10 px-3 py-1.5 text-xs font-bold tracking-wider text-[var(--mk-emerald)] uppercase"
+              initial={motionOk ? { opacity: 0, scale: 1.22 } : false}
               animate={
                 activeStage.stamp
                   ? { opacity: 1, scale: 1 }
-                  : { opacity: 0, scale: 1.25 }
+                  : { opacity: 0, scale: 1.22 }
               }
-              transition={{ duration: 0.4, ease: mkEase }}
+              transition={{ duration: 0.38, ease: mkEase }}
             >
               <CheckCircle2 className="size-3.5" />
               <span className="mk-mono">{demo.postedStamp}</span>
@@ -426,10 +427,10 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
 
             <motion.div
               className={cn(
-                "inline-flex min-h-[38px] items-center justify-center rounded-xl px-5 text-sm font-semibold transition-colors duration-200",
+                "inline-flex min-h-[38px] items-center justify-center rounded-lg px-5 text-sm font-semibold transition-colors duration-200",
                 activeStage.stamp
-                  ? "bg-white/10 text-[var(--mk-dark-muted)]"
-                  : "bg-[var(--mk-emerald-bright)] text-[var(--mk-ink)]",
+                  ? "border border-[var(--mk-border)] bg-[#f3f4f1] text-[var(--mk-text-muted)]"
+                  : "bg-[var(--mk-ink)] text-white",
               )}
               animate={activeStage.pressing ? { scale: 0.94 } : { scale: 1 }}
               transition={{ duration: 0.16, ease: mkEase }}
@@ -440,26 +441,25 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
         </div>
       </motion.div>
 
-      {/* Floating cards row — reserved height, zero CLS across all viewports */}
-      <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1.35fr]">
-        {/* Floating Trial balance card */}
+      {/* Crisp secondary ledger cards sitting on the dark stage */}
+      <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_1.45fr]">
         <motion.div
           style={{ x: cardParallaxX, y: cardParallaxY }}
-          className="min-h-[82px]"
+          className="min-h-[80px]"
         >
           <motion.div
-            className="mk-demo-float mk-demo-el flex h-full items-center justify-between gap-3 rounded-2xl px-4 py-3.5"
-            initial={motionOk ? { opacity: 0, y: 16 } : false}
+            className="mk-demo-float-paper mk-demo-el flex h-full items-center justify-between gap-3 rounded-xl px-4 py-3.5"
+            initial={motionOk ? { opacity: 0, y: 14 } : false}
             animate={
-              activeStage.toast ? { opacity: 1, y: 0 } : { opacity: 0, y: 16 }
+              activeStage.toast ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }
             }
             transition={{ duration: 0.45, delay: 0.08, ease: mkEase }}
           >
             <div>
-              <p className="text-[11px] font-medium text-[var(--mk-dark-muted)]">
+              <p className="mk-eyebrow text-[var(--mk-text-muted)]">
                 {demo.trialBalanceTitle}
               </p>
-              <p className="mk-mono mt-0.5 text-base font-bold text-[var(--mk-dark-text)]">
+              <p className="mk-mono mt-1 text-base font-bold text-[var(--mk-ink)]">
                 <CountUpAmount
                   key={`tb-${cycle}`}
                   target={demo.trialBalanceAmount}
@@ -470,34 +470,31 @@ export function HeroProductDemo({ paused }: { paused: boolean }) {
                 />
               </p>
             </div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--mk-emerald-bright)]/15 px-2.5 py-1 text-[11px] font-semibold text-[var(--mk-emerald-bright)]">
+            <span className="mk-mono inline-flex items-center gap-1 rounded-md border border-[var(--mk-emerald)]/25 bg-[var(--mk-emerald)]/10 px-2.5 py-1 text-[11px] font-semibold text-[var(--mk-emerald)]">
               <CheckCircle2 className="size-3.5" />
               {demo.balancedLabel}
             </span>
           </motion.div>
         </motion.div>
 
-        {/* Floating Audit toast */}
         <motion.div
           style={{ x: toastParallaxX, y: toastParallaxY }}
-          className="min-h-[82px]"
+          className="min-h-[80px]"
         >
           <motion.div
-            className="mk-demo-float mk-demo-el flex h-full items-center gap-3 rounded-2xl px-4 py-3.5"
-            initial={motionOk ? { opacity: 0, x: 28 } : false}
+            className="mk-demo-float-paper mk-demo-el flex h-full items-center gap-3.5 rounded-xl px-4 py-3.5"
+            initial={motionOk ? { opacity: 0, x: 24 } : false}
             animate={
-              activeStage.toast ? { opacity: 1, x: 0 } : { opacity: 0, x: 28 }
+              activeStage.toast ? { opacity: 1, x: 0 } : { opacity: 0, x: 24 }
             }
             transition={{ duration: 0.48, ease: mkEase }}
           >
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-[var(--mk-indigo)]/25 text-xs font-bold text-[#c7d2fe] ring-1 ring-[var(--mk-indigo)]/40">
+            <span className="mk-mono inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--mk-ink)] text-xs font-bold text-white">
               {demo.toastInitials}
             </span>
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold tracking-wider text-[var(--mk-emerald-bright)] uppercase">
-                Audit log
-              </p>
-              <p className="mt-0.5 text-xs leading-snug font-medium text-[var(--mk-dark-text)] sm:text-[13px]">
+              <p className="mk-eyebrow text-[var(--mk-emerald)]">Audit log</p>
+              <p className="mt-0.5 text-xs leading-snug font-medium text-[var(--mk-ink)] sm:text-[13px]">
                 {demo.toastText}
               </p>
             </div>

@@ -1,3 +1,4 @@
+import { ArrowRight } from "lucide-react";
 import { brand } from "@/config/brand";
 import { marketingHome } from "@/content/marketing";
 import { Container, MkButton, Section, SectionHeading } from "./primitives";
@@ -7,35 +8,33 @@ export function CtaBand() {
   const cta = marketingHome.ctaBand;
 
   return (
-    <Section tone="dark" className="relative overflow-hidden py-20 sm:py-24">
-      <div
-        aria-hidden="true"
-        className="mk-hero-grid pointer-events-none absolute inset-0 opacity-60"
-      />
-      <div
-        aria-hidden="true"
-        className="mk-hero-glow pointer-events-none absolute top-[-180px] left-1/2 size-[520px] -translate-x-1/2 rounded-full"
-      />
-      <Container className="relative">
+    <Section tone="dark" className="py-20 sm:py-24">
+      <Container>
         <Reveal>
-          <SectionHeading
-            eyebrow={cta.eyebrow}
-            title={cta.title}
-            description={cta.description}
-            tone="dark"
-            align="center"
-          />
-          <div className="mt-9 flex flex-wrap justify-center gap-3">
-            <MkButton href={brand.links.signup} variant="darkPrimary" size="lg">
-              {cta.primaryCta}
-            </MkButton>
-            <MkButton
-              href={brand.links.contact}
-              variant="darkSecondary"
-              size="lg"
-            >
-              {cta.secondaryCta}
-            </MkButton>
+          <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+            <SectionHeading
+              eyebrow={cta.eyebrow}
+              title={cta.title}
+              description={cta.description}
+              tone="dark"
+            />
+            <div className="flex shrink-0 flex-wrap gap-3">
+              <MkButton
+                href={brand.links.signup}
+                variant="darkPrimary"
+                size="lg"
+              >
+                {cta.primaryCta}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </MkButton>
+              <MkButton
+                href={brand.links.contact}
+                variant="darkSecondary"
+                size="lg"
+              >
+                {cta.secondaryCta}
+              </MkButton>
+            </div>
           </div>
         </Reveal>
       </Container>

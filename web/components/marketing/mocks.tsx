@@ -335,3 +335,175 @@ export function MockAuditFeed() {
     </MockFrame>
   );
 }
+
+export function MockTaxBreakdown() {
+  return (
+    <MockFrame title="Payment with VAT & WHT">
+      <div className="divide-y divide-[var(--mk-border)] text-sm">
+        <div className="flex items-center justify-between px-4 py-3">
+          <span className="text-[var(--mk-text-muted)]">
+            Purchase bill net amount
+          </span>
+          <span className="mk-mono font-medium text-[var(--mk-ink)]">
+            20,000.00
+          </span>
+        </div>
+        <div className="flex items-center justify-between px-4 py-3">
+          <span className="text-[var(--mk-text-muted)]">
+            Input VAT (15% recoverable)
+          </span>
+          <span className="mk-mono font-medium text-[var(--mk-ink)]">
+            3,000.00
+          </span>
+        </div>
+        <div className="flex items-center justify-between bg-[#f8f9f7] px-4 py-3">
+          <span className="font-semibold text-[var(--mk-ink)]">Bill total</span>
+          <span className="mk-mono font-bold text-[var(--mk-ink)]">
+            23,000.00
+          </span>
+        </div>
+        <div className="flex items-center justify-between px-4 py-3">
+          <span className="text-[var(--mk-text-muted)]">
+            Withholding tax (2% on net)
+          </span>
+          <span className="mk-mono font-medium text-[var(--mk-warning-ink)]">
+            −400.00
+          </span>
+        </div>
+        <div className="flex items-center justify-between border-t-2 border-double border-[var(--mk-ink)]/20 bg-[var(--mk-emerald)]/[0.06] px-4 py-3.5">
+          <span className="font-semibold text-[var(--mk-ink)]">
+            Cash paid to vendor
+          </span>
+          <span className="mk-mono font-bold text-[var(--mk-emerald)]">
+            22,600.00
+          </span>
+        </div>
+      </div>
+    </MockFrame>
+  );
+}
+
+const rolePermissions = [
+  { capability: "Create & edit draft journals", admin: true, finance: true },
+  { capability: "Post entries & documents", admin: true, finance: true },
+  {
+    capability: "View ledger, aging & trial balance",
+    admin: true,
+    finance: true,
+  },
+  {
+    capability: "Reverse posted entries & void docs",
+    admin: true,
+    finance: false,
+  },
+  { capability: "Close or reopen fiscal periods", admin: true, finance: false },
+  { capability: "Manage team, roles & settings", admin: true, finance: false },
+];
+
+export function MockRoleMatrix() {
+  return (
+    <MockFrame title="Server-enforced permissions">
+      <table className="w-full min-w-[420px] text-left text-sm">
+        <thead className="border-b border-[var(--mk-border)] bg-[#f8f9f7] text-[11px] font-semibold tracking-wider text-[var(--mk-text-muted)] uppercase">
+          <tr>
+            <th className="px-4 py-3">Action</th>
+            <th className="px-4 py-3 text-center">Admin</th>
+            <th className="px-4 py-3 text-center">Finance</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[var(--mk-border)]">
+          {rolePermissions.map((row) => (
+            <tr key={row.capability}>
+              <td className="px-4 py-3 text-[var(--mk-ink)]">
+                {row.capability}
+              </td>
+              <td className="px-4 py-3 text-center">
+                <CheckCircle2
+                  className="mx-auto size-4 text-[var(--mk-emerald)]"
+                  aria-label="Allowed"
+                />
+              </td>
+              <td className="px-4 py-3 text-center">
+                {row.finance ? (
+                  <CheckCircle2
+                    className="mx-auto size-4 text-[var(--mk-emerald)]"
+                    aria-label="Allowed"
+                  />
+                ) : (
+                  <span
+                    className="mk-mono text-xs text-[var(--mk-border-strong)]"
+                    aria-label="Admin only"
+                  >
+                    —
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </MockFrame>
+  );
+}
+
+const pdfOutputs = [
+  "INV-000018.pdf",
+  "RCT-000009.pdf",
+  "CN-000004.pdf",
+  "PAY-000008.pdf",
+  "DN-000002.pdf",
+  "statement-V-000001.pdf",
+];
+
+export function MockImportPdfCard() {
+  return (
+    <MockFrame title="CSV preview & PDF outputs">
+      <div className="space-y-5 p-5">
+        <div>
+          <p className="mk-eyebrow mb-2.5 text-[var(--mk-emerald)]">
+            Opening import check
+          </p>
+          <div className="grid grid-cols-3 divide-x divide-[var(--mk-border)] rounded-lg border border-[var(--mk-border)] bg-[#f8f9f7] text-center">
+            <div className="px-3 py-3">
+              <p className="text-[11px] text-[var(--mk-text-muted)]">
+                Sub-ledger
+              </p>
+              <p className="mk-mono mt-0.5 text-sm font-bold text-[var(--mk-ink)]">
+                50,000.00
+              </p>
+            </div>
+            <div className="px-3 py-3">
+              <p className="text-[11px] text-[var(--mk-text-muted)]">
+                GL opening
+              </p>
+              <p className="mk-mono mt-0.5 text-sm font-bold text-[var(--mk-ink)]">
+                50,000.00
+              </p>
+            </div>
+            <div className="px-3 py-3">
+              <p className="text-[11px] text-[var(--mk-text-muted)]">Status</p>
+              <p className="mk-mono mt-0.5 text-sm font-bold text-[var(--mk-emerald)]">
+                Matched
+              </p>
+            </div>
+          </div>
+        </div>
+        <div>
+          <p className="mk-eyebrow mb-2.5 text-[var(--mk-text-muted)]">
+            Available PDF exports
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {pdfOutputs.map((file) => (
+              <span
+                key={file}
+                className="mk-mono truncate rounded-md border border-[var(--mk-border)] bg-white px-2.5 py-2 text-[11px] font-medium text-[var(--mk-ink)]"
+              >
+                {file}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </MockFrame>
+  );
+}

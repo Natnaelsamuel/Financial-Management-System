@@ -166,10 +166,11 @@ test("hero renders final state immediately with reduced motion", async ({
   ).toBeVisible();
   await expect(demo.getByText("115,000.00").first()).toBeVisible();
 
-  const glowAnim = await page
-    .locator(".mk-hero-glow-drift")
+  const demoAnim = await page
+    .locator(".mk-balanced-pulse")
+    .first()
     .evaluate((el) => getComputedStyle(el).animationName);
-  expect(glowAnim).toBe("none");
+  expect(demoAnim).toBe("none");
 });
 
 test("renders Step W.3 sections cleanly with coming soon labels and no overflow", async ({
@@ -274,6 +275,13 @@ test("supports Step W.4 showcase keyboard tabs, FAQ accordion, and full-page lay
   await expect(payablesTab).toBeFocused();
 
   // Accounting trust, Security, Peachtree, Roadmap, CTA band
+  await expect(
+    page.getByRole("navigation", { name: "Primary" }).getByRole("link", {
+      name: "About",
+    }),
+  ).toBeVisible();
+  await expect(page.locator("#about-preview")).toBeVisible();
+
   await expect(
     page.getByRole("heading", { name: "Debits equal credits. Always." }),
   ).toBeVisible();

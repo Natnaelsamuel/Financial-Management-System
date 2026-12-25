@@ -1,8 +1,9 @@
 "use client";
 
-import type { PointerEvent } from "react";
+import type { PointerEvent, ReactNode } from "react";
 import {
   ArrowDownLeft,
+  ArrowRight,
   ArrowUpRight,
   BarChart3,
   FileSpreadsheet,
@@ -38,6 +39,74 @@ const spanClasses = {
   third: "lg:col-span-4",
 } as const;
 
+function BentoVisual({ id }: { id: string }): ReactNode {
+  switch (id) {
+    case "audit-trail":
+      return (
+        <div className="mk-mono flex flex-wrap items-center gap-2 rounded-lg border border-[var(--mk-border)] bg-[var(--mk-bg)] px-3 py-2 text-[11px]">
+          <span className="text-[var(--mk-text-muted)]">Debit 5100</span>
+          <span className="rounded bg-red-50 px-1.5 py-0.5 text-red-800 line-through">
+            12,500.00
+          </span>
+          <ArrowRight
+            className="size-3 text-[var(--mk-text-muted)]"
+            aria-hidden="true"
+          />
+          <span className="rounded bg-[var(--mk-emerald)]/12 px-1.5 py-0.5 font-semibold text-[var(--mk-emerald)]">
+            14,200.00
+          </span>
+          <span className="ml-auto text-[10px] text-[var(--mk-text-muted)]">
+            Sample data
+          </span>
+        </div>
+      );
+    case "isolation":
+      return (
+        <div className="mk-mono grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border border-[var(--mk-border)] bg-[var(--mk-bg)] px-3 py-2 text-[11px]">
+          <span className="rounded border border-[var(--mk-border)] bg-white px-2 py-1 text-center font-medium text-[var(--mk-ink)]">
+            Company A
+          </span>
+          <span className="text-[10px] font-bold tracking-wider text-[var(--mk-emerald)] uppercase">
+            RLS
+          </span>
+          <span className="rounded border border-[var(--mk-border)] bg-white px-2 py-1 text-center font-medium text-[var(--mk-ink)]">
+            Company B
+          </span>
+        </div>
+      );
+    case "posting-modes":
+      return (
+        <div className="mk-mono flex items-center gap-1.5 text-[11px]">
+          {["JE-000041", "JE-000042", "JE-000043"].map((seq) => (
+            <span
+              key={seq}
+              className="rounded border border-[var(--mk-border)] bg-[var(--mk-bg)] px-2 py-1 text-[var(--mk-ink)]"
+            >
+              {seq}
+            </span>
+          ))}
+        </div>
+      );
+    case "period-locking":
+      return (
+        <div className="mk-mono flex flex-wrap items-center gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1 rounded border border-[var(--mk-ink)]/20 bg-[var(--mk-ink)] px-2 py-1 text-white">
+            <Lock className="size-3" aria-hidden="true" />
+            Jan · Closed
+          </span>
+          <span className="inline-flex items-center gap-1 rounded border border-[var(--mk-emerald)]/30 bg-[var(--mk-emerald)]/10 px-2 py-1 font-medium text-[var(--mk-emerald)]">
+            Feb · Open
+          </span>
+          <span className="inline-flex items-center gap-1 rounded border border-[var(--mk-border)] bg-[var(--mk-bg)] px-2 py-1 text-[var(--mk-text-muted)]">
+            Mar · Open
+          </span>
+        </div>
+      );
+    default:
+      return null;
+  }
+}
+
 export function FeatureBentoSection() {
   const motionOk = useMotionOk();
   const bento = marketingHome.featureBento;
@@ -61,80 +130,87 @@ export function FeatureBentoSection() {
       <Container>
         <Reveal>
           <SectionHeading
-            eyebrow={bento.eyebrow}
+            eyebrow={`02 / ${bento.eyebrow}`}
             title={bento.title}
             description={bento.description}
-            align="center"
           />
         </Reveal>
 
-        <div className="mt-14 grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
-          {bento.cards.map((card, index) => {
-            const Icon = iconMap[card.icon];
-            return (
-              <Reveal
-                key={card.id}
-                delay={Math.min(index * 0.06, 0.36)}
-                y={20}
-                duration={0.5}
-                className={cn(spanClasses[card.size])}
-              >
+        {/* Crisp architectural hairline grid — no uniform floating cards */}
+        <div className="mt-12 overflow-hidden rounded-[var(--mk-radius-card)] border border-[var(--mk-border)] bg-[var(--mk-border)]">
+          <div className="grid gap-px sm:grid-cols-2 lg:grid-cols-12">
+            {bento.cards.map((card, index) => {
+              const Icon = iconMap[card.icon];
+              const customVisual = BentoVisual({ id: card.id });
+              return (
                 <article
+                  key={card.id}
                   onPointerMove={
                     card.comingSoon ? undefined : handlePointerMove
                   }
                   className={cn(
-                    "mk-bento-card flex h-full flex-col justify-between p-6",
-                    card.comingSoon && "mk-bento-card-muted",
+                    "mk-bento-cell flex flex-col justify-between p-6 sm:p-7",
+                    spanClasses[card.size],
+                    card.comingSoon && "mk-bento-cell-muted",
                   )}
                 >
-                  <div>
-                    <div className="flex items-start justify-between gap-3">
-                      <span
+                  <Reveal
+                    delay={Math.min(index * 0.04, 0.28)}
+                    y={14}
+                    duration={0.45}
+                    className="flex h-full flex-col justify-between"
+                  >
+                    <div>
+                      <div className="flex items-center justify-between gap-3">
+                        <Icon
+                          className={cn(
+                            "size-5",
+                            card.comingSoon
+                              ? "text-[var(--mk-text-muted)]"
+                              : "text-[var(--mk-emerald)]",
+                          )}
+                          aria-hidden="true"
+                        />
+                        {card.comingSoon ? (
+                          <MkBadge variant="comingSoon">
+                            {bento.comingSoonLabel}
+                          </MkBadge>
+                        ) : "badge" in card && card.badge ? (
+                          <span className="mk-eyebrow text-[var(--mk-text-muted)]">
+                            {card.badge}
+                          </span>
+                        ) : null}
+                      </div>
+
+                      <h3
                         className={cn(
-                          "inline-flex size-11 items-center justify-center rounded-xl border",
+                          "mk-heading mt-4 text-lg font-bold tracking-[-0.02em]",
                           card.comingSoon
-                            ? "border-[var(--mk-border)] bg-white/80 text-[var(--mk-text-muted)]"
-                            : "border-[var(--mk-emerald)]/20 bg-[var(--mk-emerald)]/10 text-[var(--mk-emerald)]",
+                            ? "text-[var(--mk-text-muted)]"
+                            : "text-[var(--mk-ink)]",
                         )}
                       >
-                        <Icon className="size-5" aria-hidden="true" />
-                      </span>
-                      {card.comingSoon ? (
-                        <MkBadge variant="comingSoon">
-                          {bento.comingSoonLabel}
-                        </MkBadge>
-                      ) : "badge" in card && card.badge ? (
-                        <MkBadge variant="indigo">{card.badge}</MkBadge>
-                      ) : null}
+                        {card.title}
+                      </h3>
+                      <p className="mt-2 max-w-md text-sm leading-relaxed text-[var(--mk-text-muted)]">
+                        {card.description}
+                      </p>
                     </div>
 
-                    <h3
-                      className={cn(
-                        "mk-heading mt-5 text-lg font-bold",
-                        card.comingSoon
-                          ? "text-[var(--mk-text-muted)]"
-                          : "text-[var(--mk-text)]",
-                      )}
-                    >
-                      {card.title}
-                    </h3>
-                    <p className="mt-2 text-sm leading-relaxed text-[var(--mk-text-muted)]">
-                      {card.description}
-                    </p>
-                  </div>
-
-                  {"detail" in card && card.detail && (
-                    <div className="mt-6 border-t border-[var(--mk-border)]/70 pt-3.5">
-                      <span className="mk-mono inline-flex items-center rounded-md bg-[var(--mk-bg)] px-2.5 py-1 text-xs font-medium text-[var(--mk-text-muted)]">
-                        {card.detail}
-                      </span>
-                    </div>
-                  )}
+                    {customVisual ? (
+                      <div className="mt-6">{customVisual}</div>
+                    ) : "detail" in card && card.detail ? (
+                      <div className="mt-6 pt-2">
+                        <span className="mk-mono text-[11px] font-medium tracking-wider text-[var(--mk-text-muted)] uppercase">
+                          {card.detail}
+                        </span>
+                      </div>
+                    ) : null}
+                  </Reveal>
                 </article>
-              </Reveal>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </Container>
     </Section>
