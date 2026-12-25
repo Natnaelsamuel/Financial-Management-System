@@ -274,3 +274,10 @@ The mock journal entry reserves fixed heights for every line, status badge, acti
 `CapabilityStrip`, `AccountabilitySection`, `FeatureBentoSection`, and `HowItWorksSection` follow the Phase W copy deck and honesty rules using content from `web/content/marketing.ts`. The accountability timeline labels its five events (including a posted entry reversal) as `Sample data` with highlighted before/after diffs.
 
 The 12-column feature bento grid pairs eight built cards with two dashed, muted `Coming soon` cards (`Bank reconciliation`, `Financial statements`) so every desktop row fills 12 columns with no gaps. Pointer-following glow borders run only at `>= 1024px` via CSS custom properties (`--mk-mx`, `--mk-my`) with zero React re-renders. `HowItWorksSection` draws its connecting line with `useScroll`/`useTransform` (`scaleX` on desktop, `scaleY` on mobile) and renders it statically complete under `prefers-reduced-motion: reduce`.
+
+
+## Home sections, part 2 (Step W.4)
+
+Reusable mock screens (`MockJournalList`, `MockAgingTable`, `MockBillsList`, `MockAuditFeed`) live in `web/components/marketing/mocks.tsx` with a shared `MockFrame` carrying the `Sample data` badge so Step W.5's `/features` page can reuse them directly.
+
+`ProductShowcaseSection` cross-fades panels with `AnimatePresence mode="wait"` and supports roving `tabIndex` plus `ArrowLeft`, `ArrowRight`, `Home`, and `End` navigation. `AccountingTrustSection` animates two `scaleY` balance bars settling at equal height; `SecuritySection` draws its SVG shield/lock paths on scroll via `pathLength`; `FaqSection` keeps one item open at a time with full `aria-expanded` / `aria-controls` wiring. All Step W.4 motion honors `useMotionOk()` and renders statically under `prefers-reduced-motion: reduce`.

@@ -325,11 +325,213 @@ export const marketingHome = {
       },
     ],
   },
-  securityStub: {
+  showcase: {
+    eyebrow: "Product showcase",
+    title: "Every workflow in one clean workspace.",
+    description:
+      "Switch between journals, receivables aging, vendor bills, and the append-only audit log.",
+    sampleLabel: "Sample data",
+    tabs: [
+      {
+        id: "journals",
+        label: "Journal entries",
+        caption:
+          "Balanced double-entry journals with gap-free entry numbers, drafts, reversals, and posting status.",
+      },
+      {
+        id: "receivables",
+        label: "Receivables",
+        caption:
+          "Customer aging buckets with unapplied credits shown separately and drill-downs to open invoices.",
+      },
+      {
+        id: "payables",
+        label: "Payables",
+        caption:
+          "Vendor bills with due dates, duplicate invoice warnings, payment statuses, and VAT totals.",
+      },
+      {
+        id: "audit",
+        label: "Audit log",
+        caption:
+          "Append-only history recording actor, role, timestamp, action, and before/after snapshots.",
+      },
+    ],
+  },
+  accountingTrust: {
+    eyebrow: "Accounting first",
+    title: "Debits equal credits. Always.",
+    body: "Entries must balance before they post. Posted entries can never be edited, only reversed. Closed months stay closed.",
+    sampleLabel: "Sample data",
+    debitLabel: "Debits",
+    creditLabel: "Credits",
+    balancedLabel: "Balanced",
+    sampleTotal: "245,000.00",
+    checklist: [
+      "Entries must balance before they post",
+      "Posted entries are locked",
+      "Closed months stay closed",
+    ],
+  },
+  security: {
     eyebrow: "Security and isolation",
     title: "Your data stays yours.",
     description:
-      "Companies are isolated at the database level. Roles are enforced on the server, the audit log is append-only, and passwords use Argon2id hashing.",
+      "Tenant boundaries, role checks, audit immutability, and password hashing are enforced directly on the backend and database.",
+    points: [
+      {
+        id: "rls",
+        title: "Companies are isolated at the database level.",
+        description:
+          "Forced PostgreSQL row-level security scopes every company-owned table to the verified session.",
+        icon: "database",
+      },
+      {
+        id: "roles",
+        title: "Roles enforced on the server.",
+        description:
+          "Admin and Finance permissions are checked on every API route—never hidden only in the UI.",
+        icon: "key",
+      },
+      {
+        id: "audit-immutable",
+        title: "An audit log nobody can edit.",
+        description:
+          "Database triggers enforce append-only history across creates, edits, posts, reversals, voids, and closes.",
+        icon: "shieldCheck",
+      },
+      {
+        id: "argon2",
+        title: "Passwords stored with Argon2id hashing.",
+        description:
+          "Passwords use Argon2id and session tokens are stored only as SHA-256 hashes.",
+        icon: "lock",
+      },
+    ],
+  },
+  peachtree: {
+    eyebrow: "Migration",
+    title: "Moving from Peachtree?",
+    body: "Bring your chart of accounts, customers, vendors, and opening balances with CSV import, then run side by side before you switch. Works in birr, with VAT and withholding tax.",
+    files: [
+      { name: "chart_of_accounts.csv", label: "Chart" },
+      { name: "customers.csv", label: "Customers" },
+      { name: "vendors.csv", label: "Vendors" },
+      { name: "opening_balances.csv", label: "Openings" },
+    ],
+    destinationLabel: "Validated preview → Posted ledger",
+    bullets: [
+      "Dry-run CSV validation previews catch missing codes and imbalances before anything posts.",
+      "Reconcile customer and vendor opening imports directly against your GL opening entry.",
+      "Built for birr workflows with sales/purchase VAT and payment-time withholding tax.",
+    ],
+  },
+  roadmap: {
+    eyebrow: "Roadmap",
+    title: "What is ready now, and what comes next.",
+    description:
+      "We label what is already built today separately from upcoming capabilities.",
+    columns: [
+      {
+        id: "now",
+        label: "Now",
+        badge: "Built",
+        badgeVariant: "emerald" as const,
+        items: [
+          "Double-entry ledger & locked posted entries",
+          "Fiscal years, periods, and closing blockers",
+          "Real-time and controlled batch posting",
+          "Customers, invoices, receipts & credit notes",
+          "Vendors, bills, payments with withholding & debit notes",
+          "Refunds, VAT, aging, statements & reconciliation",
+          "CSV imports, server-side PDFs & append-only audit trail",
+        ],
+      },
+      {
+        id: "next",
+        label: "Next",
+        badge: "Coming soon",
+        badgeVariant: "amber" as const,
+        items: [
+          "Bank reconciliation at zero difference",
+          "Financial statements (income statement, balance sheet, cash flow)",
+        ],
+      },
+      {
+        id: "later",
+        label: "Later",
+        badge: "Coming soon",
+        badgeVariant: "muted" as const,
+        items: [
+          "Subscription billing and payments",
+          "Ethiopian calendar display",
+        ],
+      },
+    ],
+  },
+  faq: {
+    eyebrow: "FAQ",
+    title: "Common questions.",
+    description:
+      "Straight answers about who Mizan is built for, how access works, and what is coming next.",
+    items: [
+      {
+        id: "who",
+        question: "Who is it for?",
+        answer:
+          "Small and growing companies—especially teams moving off desktop bookkeeping like Peachtree (Sage 50)—that want balanced double-entry books with a clear audit trail.",
+      },
+      {
+        id: "access",
+        question: "How do I get access?",
+        answer:
+          "Create an account, verify your email, and register your company. A platform admin reviews and approves registrations before workspace access opens.",
+      },
+      {
+        id: "peachtree",
+        question: "Can I import from Peachtree?",
+        answer:
+          "Yes. Export your chart of accounts, opening trial balance, open customer invoices, and open vendor bills to CSV, preview errors in dry-run mode, and import cleanly.",
+      },
+      {
+        id: "protection",
+        question: "How are my records protected?",
+        answer:
+          "Every company table uses forced PostgreSQL row-level security, roles are enforced server-side, passwords use Argon2id hashing, and tokens are stored only as SHA-256 hashes.",
+      },
+      {
+        id: "mistake",
+        question: "What happens when I make a mistake in a posted entry?",
+        answer:
+          "Posted journal entries are locked at the database level and can never be edited or deleted. Admins correct mistakes with an audited reversal entry or document void.",
+      },
+      {
+        id: "tax",
+        question: "Does it support VAT and withholding tax?",
+        answer:
+          "Yes. You can configure VAT rates with output and input VAT accounts for invoices and bills, plus vendor default withholding rates suggested at payment time.",
+      },
+      {
+        id: "next",
+        question: "What is coming next?",
+        answer:
+          "Bank reconciliation and financial statements (income statement, balance sheet, cash flow) are marked Coming soon, followed later by subscription billing and Ethiopian calendar display.",
+      },
+      {
+        id: "pricing",
+        question: "How will pricing work?",
+        answer:
+          "We are finalizing monthly and yearly plans. No prices are published yet—reach out through early access and we will follow up when plans are ready.",
+      },
+    ],
+  },
+  ctaBand: {
+    eyebrow: "Early access",
+    title: "Ready to see your books clearly?",
+    description:
+      "Register your company today or reach out with questions about moving your books.",
+    primaryCta: "Get started",
+    secondaryCta: "Contact us",
   },
 } as const;
 

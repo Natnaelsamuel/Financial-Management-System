@@ -1,15 +1,16 @@
 import type { Metadata } from "next";
 import { AccountabilitySection } from "@/components/marketing/accountability-section";
+import { AccountingTrustSection } from "@/components/marketing/accounting-trust-section";
 import { CapabilityStrip } from "@/components/marketing/capability-strip";
+import { CtaBand } from "@/components/marketing/cta-band";
+import { FaqSection } from "@/components/marketing/faq-section";
 import { FeatureBentoSection } from "@/components/marketing/feature-bento-section";
 import { HeroSection } from "@/components/marketing/hero-section";
 import { HowItWorksSection } from "@/components/marketing/how-it-works-section";
-import {
-  Container,
-  Section,
-  SectionHeading,
-} from "@/components/marketing/primitives";
-import { Reveal } from "@/components/marketing/reveal";
+import { PeachtreeSection } from "@/components/marketing/peachtree-section";
+import { ProductShowcaseSection } from "@/components/marketing/product-showcase-section";
+import { RoadmapSection } from "@/components/marketing/roadmap-section";
+import { SecuritySection } from "@/components/marketing/security-section";
 import { marketingHome } from "@/content/marketing";
 
 export const metadata: Metadata = {
@@ -30,19 +31,13 @@ export default function HomePage() {
       <AccountabilitySection />
       <FeatureBentoSection />
       <HowItWorksSection />
-
-      <Section id="security" tone="dark">
-        <Container>
-          <Reveal>
-            <SectionHeading
-              eyebrow={marketingHome.securityStub.eyebrow}
-              title={marketingHome.securityStub.title}
-              description={marketingHome.securityStub.description}
-              tone="dark"
-            />
-          </Reveal>
-        </Container>
-      </Section>
+      <ProductShowcaseSection />
+      <AccountingTrustSection />
+      <SecuritySection />
+      <PeachtreeSection />
+      <RoadmapSection />
+      <FaqSection />
+      <CtaBand />
     </>
   );
 }

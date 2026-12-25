@@ -237,3 +237,78 @@ test("renders Step W.3 sections cleanly with coming soon labels and no overflow"
 
   expect(consoleErrors).toEqual([]);
 });
+
+test("supports Step W.4 showcase keyboard tabs, FAQ accordion, and full-page layout", async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+
+  // Showcase tabs + arrow-key navigation
+  const tablist = page.getByRole("tablist", { name: "Product areas" });
+  const journalsTab = tablist.getByRole("tab", { name: "Journal entries" });
+  const receivablesTab = tablist.getByRole("tab", { name: "Receivables" });
+  const payablesTab = tablist.getByRole("tab", { name: "Payables" });
+  const auditTab = tablist.getByRole("tab", { name: "Audit log" });
+
+  await journalsTab.focus();
+  await expect(page.getByText("INV-000018")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(receivablesTab).toBeFocused();
+  await expect(receivablesTab).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByText("Abebe Trading")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(payablesTab).toBeFocused();
+  await expect(page.getByText("Abay Supplies PLC")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(auditTab).toBeFocused();
+  await expect(page.getByText("Changed member role")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(payablesTab).toBeFocused();
+
+  // Accounting trust, Security, Peachtree, Roadmap, CTA band
+  await expect(
+    page.getByRole("heading", { name: "Debits equal credits. Always." }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Your data stays yours." }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Passwords stored with Argon2id hashing."),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Moving from Peachtree?" }),
+  ).toBeVisible();
+  await expect(page.locator("#roadmap").getByRole("article")).toHaveCount(3);
+  await expect(
+    page.getByRole("heading", { name: "Ready to see your books clearly?" }),
+  ).toBeVisible();
+
+  // FAQ accordion: one open at a time, keyboard operable
+  const faq = page.locator("#faq");
+  const firstQ = faq.getByRole("button", { name: "Who is it for?" });
+  const secondQ = faq.getByRole("button", { name: "How do I get access?" });
+  await expect(firstQ).toHaveAttribute("aria-expanded", "true");
+  await expect(secondQ).toHaveAttribute("aria-expanded", "false");
+  await secondQ.focus();
+  await page.keyboard.press("Enter");
+  await expect(firstQ).toHaveAttribute("aria-expanded", "false");
+  await expect(secondQ).toHaveAttribute("aria-expanded", "true");
+
+  for (const width of [360, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow, `horizontal overflow at ${width}px`).toBe(false);
+  }
+
+  expect(consoleErrors).toEqual([]);
+});
