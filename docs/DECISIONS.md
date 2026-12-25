@@ -260,3 +260,10 @@ The repository places Next.js App Router files under `web/app/` rather than `web
 `/` and the other public marketing routes (`/features`, `/pricing`, `/about`, `/contact`, `/privacy`, `/terms`, `/robots.txt`, `/sitemap.xml`) are public and excluded from `web/proxy.ts` redirects. The marketing layout checks the presence of `access_token` or `refresh_token` cookies server-side to render **Open app** instead of **Sign in** for signed-in visitors without triggering anonymous `401` console errors. `web/tests/auth.spec.ts` was updated to begin its signup flow at `/login` instead of `/`.
 
 Marketing styles are scoped under `.mk-root` in `web/app/(marketing)/marketing.css` with `--mk-*` tokens and fixed light/dark sections so the app's theme toggle cannot leak into public pages and marketing styles cannot alter app screens. Fonts (`Plus Jakarta Sans`, `Inter`, `JetBrains Mono`) load via `next/font/google` only in the marketing layout, and `NEXT_PUBLIC_SITE_URL` configures `metadataBase`, `robots.txt`, and `sitemap.xml`.
+
+
+## Marketing hero product demo (Step W.2)
+
+The home hero (`HeroSection` and `HeroProductDemo`) uses a dark gradient background with a CSS-only grid and slowly drifting emerald/indigo glows. Glow drift and timeline clocks pause whenever the hero leaves the viewport (`IntersectionObserver`) or the tab is hidden (`visibilitychange`).
+
+The mock journal entry reserves fixed heights for every line, status badge, action bar, and floating card so animating only `transform` and `opacity` (plus tabular-nums count-up amounts) causes zero layout shift across 360px–1920px viewports. It plays through three full loops before holding the final state (`Posted JE-000042`, audit toast for `Selam K.`, and balanced `Trial balance` card), applies pointer parallax only at `>= 1024px`, and renders the static final state immediately under `prefers-reduced-motion: reduce` (backed by both `useMotionOk()` and CSS overrides).

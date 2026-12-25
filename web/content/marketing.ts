@@ -57,6 +57,33 @@ export const marketingHome = {
       "Cloud accounting for growing companies. A double-entry ledger, receivables, payables, and an audit trail that shows who did what, and when.",
     primaryCta: "Get started",
     secondaryCta: "See how it works",
+    badges: [
+      "Double-entry ledger",
+      "Append-only audit trail",
+      "Multi-company isolation",
+    ],
+    demo: {
+      sampleLabel: "Sample data",
+      srDescription:
+        "Animated preview of a new journal entry recording 115,000.00 debited to Bank, 100,000.00 credited to Sales, and 15,000.00 credited to VAT payable. The entry switches from Unbalanced to Balanced, posts as JE-000042, logs an audit event for Selam K., and updates a balanced Trial balance card.",
+      windowTitle: "mizan.app/journal-entries/new",
+      entryTitle: "New journal entry",
+      lines: [
+        { account: "Bank", side: "debit", amount: 115000 },
+        { account: "Sales", side: "credit", amount: 100000 },
+        { account: "VAT payable", side: "credit", amount: 15000 },
+      ],
+      debitLabel: "Debits",
+      creditLabel: "Credits",
+      unbalancedLabel: "Unbalanced",
+      balancedLabel: "Balanced",
+      postLabel: "Post",
+      postedStamp: "Posted JE-000042",
+      toastInitials: "SK",
+      toastText: "Selam K. posted JE-000042, just now",
+      trialBalanceTitle: "Trial balance",
+      trialBalanceAmount: 115000,
+    },
   },
   howItWorksStub: {
     eyebrow: "How it works",
