@@ -42,6 +42,13 @@ Later phases, not to be built yet: customers and invoices, vendors and bills, ba
 24. Refunds consume the unapplied remainder of a source document. Allocations plus refunds never exceed the source's total, in the service and by a database trigger.
 25. Lock order in any transaction: customer or vendor, then documents ordered by id, then number sequences. Never the reverse.
 26. A duplicate supplier invoice number for the same vendor is refused, ignoring voided bills.
+27. Bank accounts link one-to-one to a ledger account of type asset. A linked ledger account cannot be deactivated, deleted, retyped, or made a header. Counter accounts of bank transactions cannot be control accounts or other linked accounts.
+28. Bank transactions post only through accounting.Poster with source_type bank_transaction. They are managed by document: reverse and copy are refused, and void goes through the document.
+29. Cleared status lives only in banking tables. Ledger lines never change. A ledger line can be actively cleared at most once (partial unique index).
+30. A reconciliation completes only at a difference of exactly 0.00, checked in the service and by a trigger. Completed reconciliations are immutable. Only the latest can be undone, by an Admin with a reason.
+31. An entry with an actively cleared bank line cannot be reversed or voided (409 has_cleared_bank_lines), in the service and by a trigger.
+32. After a bank account's reconciliation is activated, posting to its ledger account on or before the start date is refused.
+33. Lock order: bank account, then reconciliation, then ledger lines ordered by id, then number sequences.
 
 ## Roles and accounting
 
@@ -58,6 +65,11 @@ Later phases, not to be built yet: customers and invoices, vendors and bills, ba
 - Use REST and JSON under `/api/v1`. Use snake_case JSON fields and return `X-Request-ID` on each API response. Errors use an `error` object with `code`, `message`, `details`, and `request_id`. Keep service errors typed and map them to HTTP centrally. Stable codes include `validation_failed`, `forbidden`, `not_found`, `conflict`, `version_conflict`, and `period_closed`.
 - Use `page` and `page_size` for pagination. Default to 25 and cap at 100.
 - Keep OpenAPI current. Document environment configuration in `.env.example`. Use `make up`, `make down`, `make migrate`, `make test`, `make lint`, and `make seed`.
+
+## Marketing site
+- The public website lives in web/src/app/(marketing) and web/src/components/marketing. Copy is in web/src/content/marketing.ts and brand details in web/src/config/brand.ts.
+- Mention only features that are built. Unbuilt features say "Coming soon". No invented statistics, customers, prices, or certifications.
+- Animate only transform and opacity, use the `motion` package, and always honor prefers-reduced-motion. Marketing CSS uses the --mk- prefix and must not change app screens.
 
 ## Workflow
 

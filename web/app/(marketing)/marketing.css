@@ -1,0 +1,165 @@
+.mk-root {
+  --mk-ink: #0b1220;
+  --mk-teal: #0f2a3a;
+  --mk-emerald: #0e7c66;
+  --mk-emerald-hover: #0a6352;
+  --mk-emerald-bright: #34d399;
+  --mk-indigo: #6366f1;
+  --mk-bg: #f7f8fa;
+  --mk-card: #ffffff;
+  --mk-border: #e5e7eb;
+  --mk-warning: #f59e0b;
+  --mk-warning-soft: #fef3c7;
+  --mk-warning-ink: #92400e;
+  --mk-text: #0f172a;
+  --mk-text-muted: #475569;
+  --mk-dark-text: #f8fafc;
+  --mk-dark-muted: #cbd5e1;
+  --mk-dark-border: rgba(255, 255, 255, 0.12);
+  --mk-radius-card: 20px;
+  --mk-radius-control: 12px;
+  --mk-shadow-sm: 0 1px 2px rgba(11, 18, 32, 0.05);
+  --mk-shadow-lg:
+    0 20px 50px -18px rgba(11, 18, 32, 0.18),
+    0 4px 12px -4px rgba(11, 18, 32, 0.08);
+  --mk-shadow-dark:
+    0 24px 60px -20px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --mk-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  min-height: 100svh;
+  background-color: var(--mk-bg);
+  color: var(--mk-text);
+  font-family:
+    var(--font-mk-body),
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    sans-serif;
+  color-scheme: light;
+}
+
+.mk-heading {
+  font-family:
+    var(--font-mk-heading),
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    sans-serif;
+}
+
+.mk-mono {
+  font-family:
+    var(--font-mk-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.mk-h1 {
+  font-family:
+    var(--font-mk-heading),
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    sans-serif;
+  font-size: clamp(2.5rem, 5vw + 1rem, 4.5rem);
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+
+.mk-h2 {
+  font-family:
+    var(--font-mk-heading),
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    sans-serif;
+  font-size: clamp(1.875rem, 3vw + 0.5rem, 2.75rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  font-weight: 700;
+}
+
+.mk-section-dark {
+  background: linear-gradient(155deg, var(--mk-ink) 0%, var(--mk-teal) 100%);
+  color: var(--mk-dark-text);
+}
+
+.mk-section-light {
+  background-color: var(--mk-bg);
+  color: var(--mk-text);
+}
+
+.mk-section-card {
+  background-color: var(--mk-card);
+  color: var(--mk-text);
+}
+
+.mk-nav-transparent {
+  background-color: rgba(11, 18, 32, 0.72);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+.mk-nav-solid {
+  background-color: #0b1220;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 10px 30px -16px rgba(0, 0, 0, 0.5);
+}
+
+.mk-focus:focus-visible {
+  outline: 2px solid var(--mk-emerald-bright);
+  outline-offset: 2px;
+}
+
+.mk-focus-light:focus-visible {
+  outline: 2px solid var(--mk-emerald);
+  outline-offset: 2px;
+}
+
+.mk-hero-grid {
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(
+    ellipse 80% 70% at 50% 25%,
+    #000 35%,
+    transparent
+  );
+}
+
+.mk-hero-glow {
+  background: radial-gradient(
+    circle at center,
+    rgba(52, 211, 153, 0.22) 0%,
+    rgba(14, 124, 102, 0.08) 45%,
+    transparent 72%
+  );
+}
+
+.mk-skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background-color: var(--mk-emerald-bright);
+  color: var(--mk-ink);
+  font-weight: 600;
+  transition: transform 150ms var(--mk-ease);
+}
+
+.mk-skip-link:focus {
+  top: 16px;
+  outline: 2px solid var(--mk-card);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-reveal {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+}

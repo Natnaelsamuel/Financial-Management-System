@@ -16,10 +16,6 @@ export async function proxy(request: NextRequest) {
     return response;
   }
 
-  if (pathname === "/") {
-    return redirect(access || refresh ? routes.dashboard : routes.login);
-  }
-
   if (access) {
     try {
       const response = await fetch(
@@ -58,7 +54,6 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/",
     "/dashboard",
     "/accounts/:path*",
     "/fiscal-years",

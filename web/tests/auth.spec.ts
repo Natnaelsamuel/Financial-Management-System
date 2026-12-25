@@ -58,7 +58,7 @@ test("signs up, verifies email, renews a session, and signs out", async ({
 }) => {
   const email = `browser-${Date.now()}@example.test`;
   const password = "Workspace test password 123";
-  await page.goto("/");
+  await page.goto("/login");
   await page.getByRole("link", { name: "Create an account" }).click();
   await page.getByLabel("Full name").fill("Browser Tester");
   await page.getByLabel("Email address").fill(email);

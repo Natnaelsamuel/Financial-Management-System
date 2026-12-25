@@ -907,3 +907,197 @@ Use these defaults and log any change in `docs/DECISIONS.md`. Take the starred i
 | Cheque printing and payment runs | Not built. |
 | Attachments (scanned supplier invoices) | Not in Phase 4. |
 | Currency | Base currency only. |
+
+---
+
+# Phase W: Public Website (Steps W.1 to W.8)
+
+**Goal:** a public marketing site that explains the product, looks polished and modern, and sends visitors to sign up. It should impress in a live demo on a laptop and on a phone.
+
+**Done when:** the home page, features, pricing, about, contact, privacy, and terms pages are live in the web app, the hero and sections animate smoothly, every page works with animations switched off, Lighthouse scores are at least 90 for performance and 95 for accessibility and SEO on mobile, and no page claims a feature that is not built.
+
+Step numbers use the phase letter (Step W.1, W.2, and so on). Marketing work changes only `web/`, except the optional Step W.8.
+
+## Where it lives
+
+- Same Next.js app, in a route group `web/src/app/(marketing)/` with its own layout. Public routes: `/`, `/features`, `/pricing`, `/about`, `/contact`, `/privacy`, `/terms`, plus `sitemap.xml` and `robots.txt`.
+- The app's authentication middleware must treat these as public. A signed-in visitor sees an Open app button instead of Sign in. Existing Playwright specs that assume `/` redirects to login must be updated, and the change logged in `docs/DECISIONS.md`.
+- Components live in `web/src/components/marketing/`. All text lives in `web/src/content/marketing.ts` so copy can change without touching components. The product name, tagline, contact email, and links live in `web/src/config/brand.ts`.
+- Marketing CSS variables are prefixed `--mk-` and scoped to the marketing layout, so nothing leaks into the app screens.
+- Use the `motion` package (Framer Motion) as the only animation library, plus CSS keyframes. Do not add three.js, GSAP, Lottie, or video.
+
+## Honesty rules
+
+- Mention only what is built: double-entry ledger with posted-entry locking, fiscal periods, journal batches and real-time or batch posting, customers and invoices, vendors and bills, receipts and payments with withholding, credit and debit notes, refunds, VAT, aging, statements, trial balance, opening-balance and chart CSV import, multi-company isolation, roles, audit trail, PDFs.
+- Mark as **Coming soon**: bank reconciliation, financial statements (income statement, balance sheet, cash flow), subscription billing, Ethiopian calendar display.
+- No customer logos, testimonials, user counts, certifications, uptime figures, or encryption claims. No prices. Any sample numbers inside mock screens carry a small "Sample data" label.
+- Working product name: `Mizan` (Amharic for balance), stored only in `brand.ts`. Confirm the real name before launch.
+
+## Design direction
+
+| Token | Value |
+|---|---|
+| Ink (dark background) | `#0B1220` |
+| Deep teal (dark gradient end) | `#0F2A3A` |
+| Primary emerald | `#0E7C66` (text and buttons on light) |
+| Bright emerald | `#34D399` (accents on dark) |
+| Indigo highlight | `#6366F1` (secondary accents) |
+| Light background | `#F7F8FA`, cards `#FFFFFF`, borders `#E5E7EB` |
+| Warning amber | `#F59E0B` |
+
+- Fonts through `next/font`: Plus Jakarta Sans for headings, Inter for body, JetBrains Mono for numbers (use `tabular-nums`). Include a system fallback stack.
+- Layout: max width 1200px, 8px spacing grid, generous whitespace, 16px to 24px radius on cards, soft layered shadows. H1 uses `clamp(2.5rem, 5vw + 1rem, 4.5rem)`.
+- Rhythm: dark hero, light sections, one dark section (security), light FAQ, dark call-to-action band.
+- Contrast must meet WCAG AA. Visible keyboard focus rings everywhere.
+
+## Motion rules
+
+- Easing `cubic-bezier(0.22, 1, 0.36, 1)`. Durations 400 to 700 ms. Stagger children by 60 to 80 ms.
+- Scroll reveal: opacity 0 to 1 and translateY 24px to 0, once per element, through one shared `Reveal` component.
+- Animate only `transform` and `opacity` (plus CSS gradients). No layout-shifting animation.
+- Count-up numbers take 1.2 s and start when visible.
+- Pointer parallax and tilt only on screens 1024px and wider.
+- Pause looping animations when they leave the viewport or the tab is hidden.
+- A `useMotionOk()` hook returns false when `prefers-reduced-motion` is set. In that case every component renders its final static state with no movement.
+
+## Page map
+
+**Home (`/`)**, in order:
+1. Sticky navigation: logo, Features, How it works, Security, Pricing, Sign in, Get started. Solid background after scrolling 40px. Mobile menu.
+2. Hero (Step W.2).
+3. Capability strip: four short claims with icons.
+4. Accountability story: "Who changed this?" (Step W.3).
+5. Feature bento grid (Step W.3).
+6. How it works in four steps (Step W.3).
+7. Product showcase with tabs (Step W.4).
+8. Accounting you can trust, with the balance animation (Step W.4).
+9. Security and isolation, dark section (Step W.4).
+10. Moving from Peachtree and working in birr (Step W.4).
+11. Roadmap strip: Now, Next, Later (Step W.4).
+12. FAQ accordion, call-to-action band, footer (Step W.4).
+
+**Other pages:** Features (every area in detail), Pricing (early access, no prices), About, Contact, Privacy and Terms (clearly marked draft, pending legal review).
+
+## Copy deck
+
+Use this copy. Do not invent statistics.
+
+- **Hero headline:** Books you can trust. Every change on the record.
+- **Hero subhead:** Cloud accounting for growing companies. A double-entry ledger, receivables, payables, and an audit trail that shows who did what, and when.
+- **Calls to action:** Get started (primary), See how it works (secondary).
+- **Capability strip:** Audit trail on every change. Each company's data kept apart. VAT and withholding built in. Post as you go, or in batches.
+- **Accountability story:** title Who changed this number? Body: In most small-company software, nobody can say. Here every create, edit, post, and void is written to an append-only log: who, when, and the old and new values.
+- **Accounting-first:** title Debits equal credits. Always. Body: Entries must balance before they post. Posted entries can never be edited, only reversed. Closed months stay closed.
+- **Security:** title Your data stays yours. Points: Companies are isolated at the database level. Roles enforced on the server. An audit log nobody can edit. Passwords stored with Argon2id hashing.
+- **Peachtree section:** title Moving from Peachtree? Body: Bring your chart of accounts, customers, vendors, and opening balances with CSV import, then run side by side before you switch. Works in birr, with VAT and withholding tax.
+- **Pricing page:** Early access. We are finalizing monthly and yearly plans. Tell us about your company and we will get in touch.
+- **FAQ questions:** Who is it for? How do I get access? Can I import from Peachtree? How are my records protected? What happens when I make a mistake in a posted entry? Does it support VAT and withholding tax? What is coming next? How will pricing work?
+
+## Step W.1: Foundations
+
+**Tasks**
+- Create the `(marketing)` route group, layout, navigation (with mobile menu and scrolled state), and footer.
+- Add `brand.ts`, `marketing.ts`, the design tokens scoped under the marketing layout, and the three fonts.
+- Install `motion`. Build `useMotionOk`, `Reveal`, `Section`, `Container`, `Button`, `Badge`, and `SectionHeading` components.
+- Update middleware so the public routes need no login. Show Open app for signed-in visitors.
+- Add `metadata` defaults (title template, description, Open Graph, `metadataBase` from an env variable), `robots.ts`, `sitemap.ts`, and a styled `not-found` page for marketing routes.
+- Stub pages for every route with real headings so navigation works.
+
+**Done when:** all routes load with the navigation and footer, existing app screens look unchanged, existing Playwright specs pass, and `make lint` and `make build` pass.
+
+## Step W.2: Hero
+
+**Layout:** dark gradient background with a faint grid and a slow drifting emerald glow (CSS only). Two columns on desktop: headline, subhead, two buttons, and three small badges on the left. On mobile the visual stacks below the text.
+
+**Animated product visual (`HeroProductDemo`):** a browser-style window containing a mock journal entry, built from HTML and CSS (no images, no screenshots). It plays this timeline:
+1. 0.0 s: the window scales in and fades up.
+2. 0.8 s: the title New journal entry appears and three lines enter one after another: Bank, debit 115,000.00; Sales, credit 100,000.00; VAT payable, credit 15,000.00. Amounts count up.
+3. 2.6 s: a totals row shows Debits and Credits. A badge changes from amber Unbalanced to green Balanced with one soft pulse.
+4. 3.4 s: the Post button presses, and a stamp Posted JE-000042 scales in.
+5. 4.0 s: an audit toast slides in from the right with initials and the text Selam K. posted JE-000042, just now. A floating Trial balance card nearby counts up and shows a Balanced check.
+6. After a pause the sequence resets. Loop three times, then hold the final state.
+
+**Details**
+- Mark the mock `aria-hidden` and give the section a plain-text description for screen readers. Add a small Sample data label.
+- Pointer parallax on the floating cards (desktop only).
+- Reduced motion shows the final state with no movement.
+- Pause when off-screen or when the tab is hidden.
+
+**Done when:** the hero looks polished at 360px, 768px, 1280px, and 1920px widths, the timeline matches the above, and there is no layout shift while it plays.
+
+## Step W.3: Home sections, part 1
+
+- **Capability strip** with four icon items (use lucide-react icons).
+- **Who changed this?** A vertical timeline of five audit events that reveal one by one while scrolling, with a before and after value highlighted in each. One event shows a posted entry being reversed. Sample data label.
+- **Feature bento grid** with eight cards of varied sizes: Audit trail, Multi-company isolation, Real-time or batch posting, Receivables, Payables, VAT and withholding, Period locking, and Imports. Each card has an icon, a two-line description, and a small animated detail on hover (a glow border that follows the pointer, or a mini illustration). Two further cards, Bank reconciliation and Financial statements, carry a Coming soon badge and a muted style.
+- **How it works:** four numbered steps (Register your company, We review and approve it, Set up and invite your team, Start recording). A connecting line draws itself as the section scrolls into view.
+
+**Done when:** all sections reveal smoothly, keyboard focus order is sensible, and the layout holds from 360px to 1920px.
+
+## Step W.4: Home sections, part 2
+
+- **Product showcase:** a tabbed panel (Journal entries, Receivables, Payables, Audit log). Each tab shows a mock screen built from components (`MockJournalList`, `MockAgingTable`, `MockBillsList`, `MockAuditFeed`) with a short caption. Tab content cross-fades. Arrow-key navigation between tabs.
+- **Debits equal credits:** an animated balance scale, or two bars that grow and settle at equal height when scrolled into view, with a checklist (entries must balance, posted entries are locked, closed months stay closed).
+- **Security section (dark):** four cards with the points from the copy deck. A subtle animated lock or shield graphic made from SVG paths that draw on scroll.
+- **Peachtree and birr section:** a simple graphic of CSV files flowing into the app, plus the three bullets.
+- **Roadmap strip:** three columns (Now, Next, Later) with items and badges.
+- **FAQ accordion** (accessible, one open at a time), **call-to-action band** with the headline Ready to see your books clearly?, and a footer with links, a copyright line, and a draft legal note.
+
+**Done when:** the full home page scrolls top to bottom without jank, and every tab, accordion, and button works with the keyboard.
+
+## Step W.5: Inner pages
+
+- **Features:** one section per area (Accounting core, Receivables, Payables, Tax, Controls and audit, Team and roles, Imports and PDFs), each with a short explanation, a bullet list of capabilities, and a mock visual. Reuse the mock components.
+- **Pricing:** a single Early access card, a what-is-included list (everything in the product), a Coming soon list, and the pricing FAQ. No prices.
+- **About:** the mission in three short paragraphs, and the principles (accountability, accuracy, simplicity). Add a Built in Ethiopia note only if the owner confirms the wording.
+- **Contact:** the contact email from `brand.ts` as a mailto link, plus a form that opens a prefilled mailto. If Step W.8 is done, the form posts to the real lead endpoint instead.
+- **Privacy and Terms:** short draft texts, each with a visible banner: Draft, pending legal review.
+
+**Done when:** every page has a unique title, description, and heading structure, and no page makes a claim outside the honesty rules.
+
+## Step W.6: Polish and performance
+
+- Responsive pass at 360, 768, 1024, 1440, and 1920px. Fix overflow, tap targets (at least 44px), and navigation behavior.
+- Performance budget: first-load JS for the home route under 200 KB gzipped, no large hero images, fonts through `next/font`, heavy sections lazy-loaded with `next/dynamic`.
+- Accessibility: heading order, landmarks, labels, focus rings, contrast, alt text, skip link.
+- SEO assets: Open Graph and Twitter image generated with `next/og`, favicon and app icons, canonical URLs, structured data for the organization.
+- Style the 404 page.
+
+**Done when:** Lighthouse mobile on the production build gives at least 90 performance and 95 accessibility, best practices, and SEO for `/`, `/features`, and `/pricing`. Record the scores in `docs/DECISIONS.md`.
+
+## Step W.7: Tests and demo checklist
+
+- Playwright: each public route returns 200, shows its main heading, has no console errors, and has working internal links. Navigation works on a mobile viewport. Signed-in visitors see Open app. The Get started button leads to the sign-up page.
+- A reduced-motion test: with `prefers-reduced-motion` emulated, the hero shows its final state and nothing animates.
+- An accessibility check with `@axe-core/playwright` on `/`, `/features`, and `/pricing`, with no serious or critical violations.
+- Write `docs/DEMO_CHECKLIST.md`: run `next build && next start`, test on a phone on the same network, clear caches, prepare a 30-second screen recording as a backup, and list the pages to show in order.
+
+## Step W.8 (optional): Demo data and lead capture
+
+**Demo data.** Make `make seed` create an already-approved demo company, `Demo Trading PLC`. Refuse to run when `APP_ENV=production`, and make it idempotent. Create an Admin and a Finance user (credentials from environment variables, printed once), the trading template chart, a fiscal year, tax rates and mappings, three customers, three vendors, and about ten posted documents (invoices, a receipt with partial allocation, a bill, a payment with withholding, a credit note) plus one draft of each, so every screen has content. Seed through the same service functions the API uses, not raw SQL. Write `docs/DEMO_SCRIPT.md` with a five-minute walkthrough.
+
+**Lead capture.** Add a global table `platform.leads` (id, name, email, company, message, source, created_at), `POST /api/v1/public/leads` (no login, strict validation, per-IP rate limit, a honeypot field, and an email notification to `LEADS_NOTIFY_EMAIL`), and a platform-admin list endpoint `GET /platform/leads`. Tests for validation, rate limit, and roles.
+
+## Phase W acceptance checklist
+
+- [ ] The seven public pages are live, responsive, and consistent in design.
+- [ ] The hero demo plays the full sequence and holds its final state.
+- [ ] Every animation has a reduced-motion fallback, and nothing animates while off-screen.
+- [ ] No claim on any page goes beyond what is built, and unbuilt features say Coming soon.
+- [ ] Lighthouse and axe targets are met, with scores recorded.
+- [ ] The app's existing screens and tests are unaffected.
+- [ ] The demo checklist exists, and (if W.8 is done) `make seed` produces a complete demo company.
+
+## Phase W decisions with defaults
+
+| Decision | Default |
+|---|---|
+| Location | Same Next.js app, route group `(marketing)`. |
+| Product name | Working name `Mizan`, changed only in `brand.ts`. * |
+| Pricing | No prices. Early access page. * |
+| Animation library | `motion` plus CSS. No 3D, video, or Lottie. |
+| Imagery | Coded mock screens, no stock photos. |
+| Theme | Fixed light and dark sections, no theme toggle. |
+| Languages | English only. |
+| Contact | mailto link, real lead capture only in Step W.8. |
+| Legal pages | Drafts, flagged for legal review. * |
