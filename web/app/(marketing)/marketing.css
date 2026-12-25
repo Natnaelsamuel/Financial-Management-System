@@ -217,6 +217,56 @@
   backdrop-filter: blur(12px);
 }
 
+.mk-bento-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--mk-radius-card);
+  border: 1px solid var(--mk-border);
+  background-color: var(--mk-card);
+  box-shadow: var(--mk-shadow-sm);
+  transition:
+    transform 260ms var(--mk-ease),
+    box-shadow 260ms var(--mk-ease),
+    border-color 260ms var(--mk-ease);
+}
+
+.mk-bento-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    420px circle at var(--mk-mx, 50%) var(--mk-my, 50%),
+    rgba(14, 124, 102, 0.12),
+    transparent 60%
+  );
+  transition: opacity 260ms var(--mk-ease);
+}
+
+@media (min-width: 1024px) {
+  .mk-bento-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--mk-shadow-lg);
+    border-color: rgba(14, 124, 102, 0.35);
+  }
+
+  .mk-bento-card:hover::before {
+    opacity: 1;
+  }
+}
+
+.mk-bento-card-muted {
+  background-color: #f3f5f8;
+  border-style: dashed;
+  border-color: #d1d5db;
+  box-shadow: none;
+}
+
+.mk-bento-card-muted::before {
+  display: none;
+}
+
 .mk-skip-link {
   position: fixed;
   top: -100px;
@@ -257,5 +307,17 @@
 
   .mk-demo-balanced {
     opacity: 1 !important;
+  }
+
+  .mk-bento-card:hover {
+    transform: none !important;
+  }
+
+  .mk-bento-card::before {
+    display: none !important;
+  }
+
+  .mk-scroll-line {
+    transform: none !important;
   }
 }

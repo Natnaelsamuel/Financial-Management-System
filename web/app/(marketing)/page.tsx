@@ -1,5 +1,9 @@
 import type { Metadata } from "next";
+import { AccountabilitySection } from "@/components/marketing/accountability-section";
+import { CapabilityStrip } from "@/components/marketing/capability-strip";
+import { FeatureBentoSection } from "@/components/marketing/feature-bento-section";
 import { HeroSection } from "@/components/marketing/hero-section";
+import { HowItWorksSection } from "@/components/marketing/how-it-works-section";
 import {
   Container,
   Section,
@@ -22,18 +26,10 @@ export default function HomePage() {
   return (
     <>
       <HeroSection />
-
-      <Section id="how-it-works" tone="light">
-        <Container>
-          <Reveal>
-            <SectionHeading
-              eyebrow={marketingHome.howItWorksStub.eyebrow}
-              title={marketingHome.howItWorksStub.title}
-              description={marketingHome.howItWorksStub.description}
-            />
-          </Reveal>
-        </Container>
-      </Section>
+      <CapabilityStrip />
+      <AccountabilitySection />
+      <FeatureBentoSection />
+      <HowItWorksSection />
 
       <Section id="security" tone="dark">
         <Container>

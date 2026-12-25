@@ -171,3 +171,69 @@ test("hero renders final state immediately with reduced motion", async ({
     .evaluate((el) => getComputedStyle(el).animationName);
   expect(glowAnim).toBe("none");
 });
+
+test("renders Step W.3 sections cleanly with coming soon labels and no overflow", async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/");
+
+  // Capability strip (4 items)
+  const capStrip = page.getByRole("region", { name: "Core capabilities" });
+  await expect(capStrip.getByRole("listitem")).toHaveCount(4);
+  await expect(
+    capStrip.getByText("Audit trail on every change."),
+  ).toBeVisible();
+  await expect(
+    capStrip.getByText("Post as you go, or in batches."),
+  ).toBeVisible();
+
+  // Accountability timeline (5 events + Sample data + reversal)
+  const accountability = page.locator("#accountability");
+  await expect(
+    accountability.getByRole("heading", { name: "Who changed this number?" }),
+  ).toBeVisible();
+  await expect(accountability.getByText("Sample data")).toBeVisible();
+  const timeline = accountability.getByRole("list", {
+    name: "Sample audit timeline",
+  });
+  await expect(timeline.getByRole("listitem")).toHaveCount(5);
+  await expect(timeline.getByText("Reversed posted entry")).toBeVisible();
+  await expect(timeline.getByText("Booked to wrong month")).toBeVisible();
+
+  // Feature bento grid (8 built + 2 coming soon)
+  const bento = page.locator("#capabilities");
+  await expect(bento.getByRole("article")).toHaveCount(10);
+  await expect(bento.getByText("Coming soon")).toHaveCount(2);
+  await expect(
+    bento.getByRole("heading", { name: "Bank reconciliation" }),
+  ).toBeVisible();
+  await expect(
+    bento.getByRole("heading", { name: "Financial statements" }),
+  ).toBeVisible();
+
+  // How it works (4 numbered steps)
+  const how = page.locator("#how-it-works");
+  await expect(how.getByRole("listitem")).toHaveCount(4);
+  await expect(how.getByText("Register your company")).toBeVisible();
+  await expect(how.getByText("We review and approve it")).toBeVisible();
+  await expect(how.getByText("Set up and invite your team")).toBeVisible();
+  await expect(how.getByText("Start recording")).toBeVisible();
+
+  for (const width of [360, 768, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow, `horizontal overflow at ${width}px`).toBe(false);
+  }
+
+  expect(consoleErrors).toEqual([]);
+});

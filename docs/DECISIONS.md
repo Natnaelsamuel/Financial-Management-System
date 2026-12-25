@@ -267,3 +267,10 @@ Marketing styles are scoped under `.mk-root` in `web/app/(marketing)/marketing.c
 The home hero (`HeroSection` and `HeroProductDemo`) uses a dark gradient background with a CSS-only grid and slowly drifting emerald/indigo glows. Glow drift and timeline clocks pause whenever the hero leaves the viewport (`IntersectionObserver`) or the tab is hidden (`visibilitychange`).
 
 The mock journal entry reserves fixed heights for every line, status badge, action bar, and floating card so animating only `transform` and `opacity` (plus tabular-nums count-up amounts) causes zero layout shift across 360px–1920px viewports. It plays through three full loops before holding the final state (`Posted JE-000042`, audit toast for `Selam K.`, and balanced `Trial balance` card), applies pointer parallax only at `>= 1024px`, and renders the static final state immediately under `prefers-reduced-motion: reduce` (backed by both `useMotionOk()` and CSS overrides).
+
+
+## Home sections, part 1 (Step W.3)
+
+`CapabilityStrip`, `AccountabilitySection`, `FeatureBentoSection`, and `HowItWorksSection` follow the Phase W copy deck and honesty rules using content from `web/content/marketing.ts`. The accountability timeline labels its five events (including a posted entry reversal) as `Sample data` with highlighted before/after diffs.
+
+The 12-column feature bento grid pairs eight built cards with two dashed, muted `Coming soon` cards (`Bank reconciliation`, `Financial statements`) so every desktop row fills 12 columns with no gaps. Pointer-following glow borders run only at `>= 1024px` via CSS custom properties (`--mk-mx`, `--mk-my`) with zero React re-renders. `HowItWorksSection` draws its connecting line with `useScroll`/`useTransform` (`scaleX` on desktop, `scaleY` on mobile) and renders it statically complete under `prefers-reduced-motion: reduce`.
