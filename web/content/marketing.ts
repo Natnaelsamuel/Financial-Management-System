@@ -546,6 +546,106 @@ export const marketingPages = {
     title: "Everything built for clear, accountable books.",
     description:
       "Explore the accounting core, receivables, payables, tax controls, audit trail, and team permissions available today.",
+    sections: [
+      {
+        id: "accounting-core",
+        eyebrow: "Accounting core",
+        title: "Double-entry ledger built to stay balanced.",
+        description:
+          "Record entries in real time or in controlled batches. Posted entries are locked at the database level and corrected only through audited reversals.",
+        bullets: [
+          "Chart of accounts with headers, postable accounts, and starter templates",
+          "Fiscal years and periods with closing blockers for drafts and open batches",
+          "Gap-free JE- entry numbers assigned at posting inside a single transaction",
+          "Account ledger and trial balance reports from repeatable-read snapshots",
+        ],
+        mock: "journals" as const,
+      },
+      {
+        id: "receivables",
+        eyebrow: "Receivables",
+        title: "Track customers, invoices, and collections.",
+        description:
+          "Manage customer balances against the accounts receivable control account with receipts, credit notes, refunds, and aging.",
+        bullets: [
+          "Sales invoices, receipts, credit notes, and customer refunds",
+          "Partial or full allocations guarded against over-allocation",
+          "Customer statements, receivables aging, and GL reconciliation",
+          "Control account protection blocks manual journal lines on AR",
+        ],
+        mock: "receivables" as const,
+      },
+      {
+        id: "payables",
+        eyebrow: "Payables",
+        title: "Stay on top of vendor bills and payments.",
+        description:
+          "Track what you owe with duplicate supplier invoice checks, payment-time withholding suggestions, debit notes, and payables aging.",
+        bullets: [
+          "Purchase bills, vendor payments, debit notes, and vendor refunds",
+          "Duplicate supplier invoice numbers refused per vendor",
+          "Due-this-week bill filters, aging buckets, and vendor statements",
+          "Sub-ledger reconciliation against the accounts payable control account",
+        ],
+        mock: "payables" as const,
+      },
+      {
+        id: "tax",
+        eyebrow: "Tax",
+        title: "VAT and withholding built into the workflow.",
+        description:
+          "Configure tax rates and account mappings once, then let invoices, bills, and payments calculate VAT and suggest withholding automatically.",
+        bullets: [
+          "Sales and purchase VAT rates with dedicated output and input accounts",
+          "Vendor default withholding rates suggested at payment time",
+          "Manual settlement entries supported against withholding payable",
+          "Per-line rounding to two decimals with string-serialized amounts",
+        ],
+        mock: "payables" as const,
+      },
+      {
+        id: "controls-audit",
+        eyebrow: "Controls and audit",
+        title: "Every change on an append-only record.",
+        description:
+          "Accountability is built into the database. Every create, edit, post, reverse, void, role change, and close records who, when, and before/after values.",
+        bullets: [
+          "Append-only audit log enforced with database triggers",
+          "Optional second-poster requirement for batch posting",
+          "Closed fiscal periods reject postings with clear blockers",
+          "Forced PostgreSQL row-level security per company",
+        ],
+        mock: "audit" as const,
+      },
+      {
+        id: "team-roles",
+        eyebrow: "Team and roles",
+        title: "Server-enforced access for every member.",
+        description:
+          "Invite teammates by email and assign Admin or Finance roles. Permissions are checked on every API route.",
+        bullets: [
+          "Multiple company memberships per user with clean switching",
+          "Admin role manages settings, fiscal closing, reversals, and voids",
+          "Finance role records drafts, posts entries, and reads reports",
+          "7-day expiring invitations with audit history",
+        ],
+        mock: "audit" as const,
+      },
+      {
+        id: "imports-pdfs",
+        eyebrow: "Imports and PDFs",
+        title: "Move cleanly from CSV and export ready PDFs.",
+        description:
+          "Preview CSV imports before writing anything to your books, and download clean PDFs for documents and partner statements.",
+        bullets: [
+          "Dry-run CSV imports for chart of accounts and opening balances",
+          "Opening balance reconciliation checks for AR and AP",
+          "PDF downloads for invoices, receipts, payment vouchers, credit and debit notes, and statements",
+          "CSV export for aging reports and trial balance",
+        ],
+        mock: "journals" as const,
+      },
+    ],
   },
   pricing: {
     meta: {
@@ -557,6 +657,46 @@ export const marketingPages = {
     title: "Early access",
     description:
       "We are finalizing monthly and yearly plans. Tell us about your company and we will get in touch.",
+    card: {
+      badge: "No prices published yet",
+      title: "Early access to Mizan",
+      description:
+        "Request access for your company while we finalize monthly and yearly subscription plans.",
+      cta: "Contact us",
+    },
+    includedTitle: "What is included today",
+    included: [
+      "Double-entry ledger with locked posted entries",
+      "Fiscal years, periods, and closing blockers",
+      "Real-time and batch posting modes",
+      "Customers, sales invoices, receipts, credit notes, and refunds",
+      "Vendors, purchase bills, payments with withholding, and debit notes",
+      "VAT rates, account mappings, aging, statements, and reconciliation",
+      "CSV imports with dry-run preview and PDF document downloads",
+      "Multi-company isolation, roles, and append-only audit trail",
+    ],
+    comingSoonTitle: "Coming soon",
+    comingSoon: [
+      "Bank reconciliation",
+      "Financial statements (income statement, balance sheet, cash flow)",
+      "Subscription billing and payments",
+      "Ethiopian calendar display",
+    ],
+    faqTitle: "Pricing FAQ",
+    faq: [
+      {
+        q: "Are there published prices yet?",
+        a: "No. We are still finalizing monthly and yearly plans during early access.",
+      },
+      {
+        q: "How do billing options work once launched?",
+        a: "Plans will be offered monthly or yearly. No prices or tiers are finalized yet.",
+      },
+      {
+        q: "How do I join early access?",
+        a: "Register your company or reach out through our contact page and we will follow up.",
+      },
+    ],
   },
   about: {
     meta: {
@@ -568,6 +708,29 @@ export const marketingPages = {
     title: "Built for accountability from the first entry.",
     description:
       "Small and growing companies deserve books where every figure traces back to a balanced entry and an uneditable record of who posted it.",
+    mission: [
+      "Growing companies often outgrow desktop spreadsheets and legacy accounting tools long before they can afford heavy enterprise software. When multiple people touch the books, the first question is always the same: who changed this number, and why?",
+      "Mizan is built around one clear idea: every financial change belongs on the record. Debits must equal credits before anything posts, posted entries are locked forever, and corrections happen in the open through reversals and voids.",
+      "Our goal is to give business owners, accountants, and auditors clean double-entry books with modern role controls, multi-company isolation, and straightforward CSV migration from desktop tools.",
+    ],
+    principlesTitle: "Principles",
+    principles: [
+      {
+        title: "Accountability",
+        description:
+          "Every create, edit, post, void, role change, and period close writes an append-only audit entry with actor, time, and before/after values.",
+      },
+      {
+        title: "Accuracy",
+        description:
+          "Balances are stored with exact decimals, checked in both service and database triggers, and reconciled against sub-ledgers.",
+      },
+      {
+        title: "Simplicity",
+        description:
+          "Clear workflows, honest labels for what is built today versus coming soon, and zero unnecessary bloat.",
+      },
+    ],
   },
   contact: {
     meta: {
@@ -577,6 +740,9 @@ export const marketingPages = {
     eyebrow: "Contact",
     title: "Get in touch.",
     description: `Reach out at ${brand.contactEmail} for early access, migration questions, or product feedback.`,
+    formTitle: "Send a message",
+    formDescription:
+      "Submitting this form opens your email app with a prefilled message to our team.",
   },
   privacy: {
     meta: {
@@ -586,7 +752,20 @@ export const marketingPages = {
     eyebrow: "Legal",
     title: "Privacy policy",
     banner: "Draft, pending legal review.",
-    body: "This placeholder outlines where our finalized privacy notice will appear before public launch. It describes how account, company, and accounting records are handled and kept isolated per company.",
+    sections: [
+      {
+        heading: "Information we store",
+        body: "When you create an account or register a company, we store your account profile, company metadata, and the accounting records you enter inside your isolated company workspace.",
+      },
+      {
+        heading: "Company isolation and access",
+        body: "Company accounting data is scoped per company using database row-level security. Platform staff review company metadata and status without accessing tenant ledgers.",
+      },
+      {
+        heading: "Contact",
+        body: `Questions about this draft notice can be sent to ${brand.contactEmail}.`,
+      },
+    ],
   },
   terms: {
     meta: {
@@ -596,7 +775,20 @@ export const marketingPages = {
     eyebrow: "Legal",
     title: "Terms of service",
     banner: "Draft, pending legal review.",
-    body: "This placeholder outlines where our finalized terms of service will appear before public launch. Subscription terms, monthly and yearly billing details, and acceptable use policies will be finalized prior to general availability.",
+    sections: [
+      {
+        heading: "Early access",
+        body: "This service is currently offered in early access. Features marked Coming soon are not yet available, and subscription plans will be finalized before general availability.",
+      },
+      {
+        heading: "Account responsibility",
+        body: "Company administrators are responsible for managing team memberships, roles, and fiscal period controls within their workspace.",
+      },
+      {
+        heading: "Contact",
+        body: `Questions about these draft terms can be sent to ${brand.contactEmail}.`,
+      },
+    ],
   },
   notFound: {
     eyebrow: "404",

@@ -312,3 +312,78 @@ test("supports Step W.4 showcase keyboard tabs, FAQ accordion, and full-page lay
 
   expect(consoleErrors).toEqual([]);
 });
+
+test("renders Step W.5 inner pages with unique metadata and honest content", async ({
+  page,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const titles = new Set<string>();
+  const descriptions = new Set<string>();
+
+  for (const route of publicRoutes) {
+    await page.goto(route.path);
+    const title = await page.title();
+    const description = await page
+      .locator('meta[name="description"]')
+      .getAttribute("content");
+    expect(title).toBeTruthy();
+    expect(description).toBeTruthy();
+    titles.add(title);
+    descriptions.add(description ?? "");
+  }
+  expect(titles.size).toBe(publicRoutes.length);
+  expect(descriptions.size).toBe(publicRoutes.length);
+
+  // Features page: all 7 areas
+  await page.goto("/features");
+  for (const areaId of [
+    "#accounting-core",
+    "#receivables",
+    "#payables",
+    "#tax",
+    "#controls-audit",
+    "#team-roles",
+    "#imports-pdfs",
+  ]) {
+    await expect(page.locator(areaId)).toBeVisible();
+  }
+
+  // Pricing page: Early access, no prices, Coming soon list, FAQ
+  await page.goto("/pricing");
+  await expect(
+    page.getByRole("heading", { name: "Early access to Mizan" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "What is included today" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Coming soon" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Pricing FAQ" }),
+  ).toBeVisible();
+
+  // About page: 3 principles
+  await page.goto("/about");
+  await expect(
+    page.getByRole("heading", { name: "Accountability", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Accuracy" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Simplicity" })).toBeVisible();
+
+  // Contact page: mailto link + form
+  await page.goto("/contact");
+  await expect(page.locator('main a[href^="mailto:"]').first()).toBeVisible();
+  await expect(page.getByLabel("Your name")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Open email draft" }),
+  ).toBeVisible();
+
+  expect(consoleErrors).toEqual([]);
+});

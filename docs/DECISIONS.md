@@ -281,3 +281,8 @@ The 12-column feature bento grid pairs eight built cards with two dashed, muted 
 Reusable mock screens (`MockJournalList`, `MockAgingTable`, `MockBillsList`, `MockAuditFeed`) live in `web/components/marketing/mocks.tsx` with a shared `MockFrame` carrying the `Sample data` badge so Step W.5's `/features` page can reuse them directly.
 
 `ProductShowcaseSection` cross-fades panels with `AnimatePresence mode="wait"` and supports roving `tabIndex` plus `ArrowLeft`, `ArrowRight`, `Home`, and `End` navigation. `AccountingTrustSection` animates two `scaleY` balance bars settling at equal height; `SecuritySection` draws its SVG shield/lock paths on scroll via `pathLength`; `FaqSection` keeps one item open at a time with full `aria-expanded` / `aria-controls` wiring. All Step W.4 motion honors `useMotionOk()` and renders statically under `prefers-reduced-motion: reduce`.
+
+
+## Marketing inner pages (Step W.5)
+
+Implemented all six inner marketing pages using `web/content/marketing.ts`: `/features` (seven areas reusing `MockJournalList`, `MockAgingTable`, `MockBillsList`, and `MockAuditFeed`), `/pricing` (single Early access card, included vs. Coming soon lists, pricing FAQ, no prices), `/about` (three-paragraph mission and Accountability/Accuracy/Simplicity principles, omitting a Built in Ethiopia note until owner confirmation), `/contact` (`mailto:` link plus `ContactForm` opening a prefilled email draft), and `/privacy` & `/terms` (draft notices with visible `Draft, pending legal review.` banners).

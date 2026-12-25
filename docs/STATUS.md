@@ -1,7 +1,7 @@
 # Project status
 
-Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), Phase 4 Steps 4.1–4.12, and Phase W Steps W.1–W.4 (complete marketing home page: foundations, hero, capability strip, audit timeline, bento, how it works, showcase, balance bars, security, Peachtree, roadmap, FAQ, CTA) are implemented across `api/`, migrations `000001`–`000032`, `web/`, and [openapi.yaml](../api/openapi.yaml).
-Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, Step 4.13 (invariant test added in `partners/invariants_test.go`), and Phase W Steps W.5–W.8; see [HISTORY.md](HISTORY.md) for per-step history.
+Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), Phase 4 Steps 4.1–4.12, and Phase W Steps W.1–W.5 (complete marketing site: home page and all inner pages) are implemented across `api/`, migrations `000001`–`000032`, `web/`, and [openapi.yaml](../api/openapi.yaml).
+Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, Step 4.13 (invariant test added in `partners/invariants_test.go`), and Phase W Steps W.6–W.8; see [HISTORY.md](HISTORY.md) for per-step history.
 
 ## Modules and tables
 
@@ -11,7 +11,7 @@ Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory 
 - `audit`: `audit.audit_logs` (append-only trigger, forced tenant RLS, nullable `company_id`, `actor_is_platform`, allowlisted snapshots, `finance_can_view_all_activity`).
 - `accounting`: `accounts`, `account_templates`, `account_template_lines`, `fiscal_years`, `fiscal_periods`, `journal_entries`, `journal_lines`, `number_sequences`, `journal_batches`, `tax_rates`, `account_mappings`; triggers/indexes, `Poster`, `BatchItemProvider`.
 - `partners`: `customers`, `vendors`, `sales_invoices`, `sales_invoice_lines`, `purchase_bills`, `purchase_bill_lines`, `vendor_payments`, `payable_allocations`, `debit_notes`, `debit_note_lines`, `refunds`, `receipts`, `allocations`, `credit_notes`, `credit_note_lines`; customer/vendor/invoice/bill/receipt/payment/credit-note/debit-note/refund flows, allocations, opening balances, aging/statements/reconciliation, PDFs.
-- `web/`: Next.js App Router proxy, `(marketing)` public site (Steps W.1–W.4: full home page, reusable mocks in `mocks.tsx`, stub inner pages), auth, workspace, setup, team, COA, audit, platform queue, fiscal years/periods, journals/batches (AR+AP items), ledger/trial balance, tax/mappings, customers, vendors, sales invoices, purchase bills, receipts, vendor payments, credit notes, debit notes, refunds, opening balance wizards, AR/AP reports, Playwright specs.
+- `web/`: Next.js App Router proxy, `(marketing)` public site (Steps W.1–W.5: home page, `/features`, `/pricing`, `/about`, `/contact`, `/privacy`, `/terms`), auth, workspace, setup, team, COA, audit, platform queue, fiscal years/periods, journals/batches (AR+AP items), ledger/trial balance, tax/mappings, customers, vendors, sales invoices, purchase bills, receipts, vendor payments, credit notes, debit notes, refunds, opening balance wizards, AR/AP reports, Playwright specs.
 
 ## HTTP endpoints
 

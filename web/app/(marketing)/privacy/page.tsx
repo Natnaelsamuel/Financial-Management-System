@@ -18,13 +18,15 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPage() {
+  const page = marketingPages.privacy;
+
   return (
     <>
       <Section tone="dark" className="py-16 sm:py-20">
         <Container>
           <SectionHeading
-            eyebrow={marketingPages.privacy.eyebrow}
-            title={marketingPages.privacy.title}
+            eyebrow={page.eyebrow}
+            title={page.title}
             tone="dark"
             as="h1"
           />
@@ -39,11 +41,20 @@ export default function PrivacyPage() {
             <MkBadge variant="amber" className="mr-2">
               Draft
             </MkBadge>
-            {marketingPages.privacy.banner}
+            {page.banner}
           </div>
-          <p className="text-base leading-relaxed text-[var(--mk-text-muted)]">
-            {marketingPages.privacy.body}
-          </p>
+          <div className="space-y-8">
+            {page.sections.map((section) => (
+              <section key={section.heading}>
+                <h2 className="mk-heading text-xl font-bold text-[var(--mk-text)]">
+                  {section.heading}
+                </h2>
+                <p className="mt-2.5 text-base leading-relaxed text-[var(--mk-text-muted)]">
+                  {section.body}
+                </p>
+              </section>
+            ))}
+          </div>
         </Container>
       </Section>
     </>

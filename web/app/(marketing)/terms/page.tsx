@@ -18,13 +18,15 @@ export const metadata: Metadata = {
 };
 
 export default function TermsPage() {
+  const page = marketingPages.terms;
+
   return (
     <>
       <Section tone="dark" className="py-16 sm:py-20">
         <Container>
           <SectionHeading
-            eyebrow={marketingPages.terms.eyebrow}
-            title={marketingPages.terms.title}
+            eyebrow={page.eyebrow}
+            title={page.title}
             tone="dark"
             as="h1"
           />
@@ -39,11 +41,20 @@ export default function TermsPage() {
             <MkBadge variant="amber" className="mr-2">
               Draft
             </MkBadge>
-            {marketingPages.terms.banner}
+            {page.banner}
           </div>
-          <p className="text-base leading-relaxed text-[var(--mk-text-muted)]">
-            {marketingPages.terms.body}
-          </p>
+          <div className="space-y-8">
+            {page.sections.map((section) => (
+              <section key={section.heading}>
+                <h2 className="mk-heading text-xl font-bold text-[var(--mk-text)]">
+                  {section.heading}
+                </h2>
+                <p className="mt-2.5 text-base leading-relaxed text-[var(--mk-text-muted)]">
+                  {section.body}
+                </p>
+              </section>
+            ))}
+          </div>
         </Container>
       </Section>
     </>
