@@ -99,17 +99,6 @@
   background-position: center top;
 }
 
-/* Quiet dark ink stage that anchors the crisp white ledger demo */
-.mk-demo-stage {
-  background-color: var(--mk-ink);
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
-    linear-gradient(180deg, #0e1726 0%, #0b1220 100%);
-  background-size:
-    120px 100%,
-    100% 100%;
-}
-
 .mk-section-dark {
   background-color: var(--mk-ink);
   color: var(--mk-dark-text);
@@ -158,20 +147,268 @@
   outline-offset: 2px;
 }
 
-.mk-demo-paper {
+/* Quiet studio desk halo behind the Space Black MacBook on the light canvas */
+.mk-mac-stage {
+  position: relative;
+}
+
+.mk-mac-stage::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -24px;
+  height: 58%;
+  pointer-events: none;
+  background: radial-gradient(
+    55% 65% at 50% 82%,
+    rgba(11, 18, 32, 0.055) 0%,
+    rgba(11, 18, 32, 0.015) 45%,
+    transparent 74%
+  );
+}
+
+/* Space Black / anodized graphite MacBook Pro hardware shell */
+.mk-mac-lid {
+  position: relative;
+  border-radius: 16px 16px 4px 4px;
+  padding: 2px;
+  background: linear-gradient(
+    180deg,
+    #4c5666 0%,
+    #252c37 18%,
+    #12161d 55%,
+    #0b0e14 100%
+  );
+  box-shadow:
+    0 0 0 1px rgba(11, 18, 32, 0.85),
+    0 32px 70px -28px rgba(11, 18, 32, 0.34),
+    0 12px 26px -14px rgba(11, 18, 32, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+@media (min-width: 640px) {
+  .mk-mac-lid {
+    border-radius: 22px 22px 5px 5px;
+    padding: 2.5px;
+  }
+}
+
+.mk-mac-bezel {
+  position: relative;
+  border-radius: 14px 14px 2px 2px;
+  background: linear-gradient(180deg, #06080c 0%, #090c12 100%);
+  padding: 7px;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+@media (min-width: 640px) {
+  .mk-mac-bezel {
+    border-radius: 20px 20px 2px 2px;
+    padding: 11px 12px 0 12px;
+  }
+}
+
+.mk-mac-screen {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
   background-color: #ffffff;
   color: var(--mk-text);
-  border: 1px solid rgba(11, 18, 32, 0.12);
-  box-shadow: var(--mk-shadow-frame);
+  box-shadow:
+    inset 0 0 0 1px rgba(11, 18, 32, 0.08),
+    0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+@media (min-width: 640px) {
+  .mk-mac-screen {
+    border-radius: 10px 10px 4px 4px;
+  }
+}
+
+/* Signature centered camera notch dipping cleanly into the top chrome bar */
+.mk-mac-notch {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 20;
+  transform: translateX(-50%);
+  width: 116px;
+  height: 20px;
+  border-radius: 0 0 10px 10px;
+  background-color: #06080c;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow:
+    inset -1px 0 0 rgba(255, 255, 255, 0.04),
+    inset 1px 0 0 rgba(255, 255, 255, 0.04);
+}
+
+.mk-mac-lens {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 35% 32%,
+    #3b82a6 0%,
+    #162a3a 36%,
+    #070a0f 76%
+  );
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.09),
+    inset 0 0 1px rgba(147, 197, 253, 0.45);
+}
+
+.mk-mac-sensor {
+  width: 3px;
+  height: 3px;
+  border-radius: 9999px;
+  background-color: #161c26;
+}
+
+/* Delicate diagonal glass specular reflection over the display */
+.mk-mac-glare {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  background: linear-gradient(
+    116deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.03) 28%,
+    rgba(255, 255, 255, 0) 28.4%,
+    transparent 100%
+  );
+}
+
+/* Recessed display hinge */
+.mk-mac-hinge {
+  height: 5px;
+  margin: 0 auto;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #05070a 0%, #161b24 68%, #28303d 100%);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.9),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Brushed Space Black aluminum lower deck / chassis lip */
+.mk-mac-base {
+  position: relative;
+  height: 11px;
+  border-radius: 2px 2px 10px 10px;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.24) 0%,
+      rgba(255, 255, 255, 0.05) 2.2%,
+      transparent 7%,
+      transparent 93%,
+      rgba(255, 255, 255, 0.05) 97.8%,
+      rgba(255, 255, 255, 0.22) 100%
+    ),
+    linear-gradient(
+      180deg,
+      #596373 0%,
+      #333b48 16%,
+      #1f2530 48%,
+      #141922 82%,
+      #0a0d13 100%
+    );
+  box-shadow:
+    0 0 0 0.5px rgba(11, 18, 32, 0.7),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    inset 0 -1.5px 2px rgba(0, 0, 0, 0.55);
+}
+
+@media (min-width: 640px) {
+  .mk-mac-base {
+    height: 20px;
+    border-radius: 3px 3px 16px 16px;
+  }
+}
+
+.mk-mac-thumb {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 14%;
+  min-width: 64px;
+  max-width: 132px;
+  height: 5px;
+  border-radius: 0 0 6px 6px;
+  background: linear-gradient(180deg, #070a0f 0%, #1c222d 72%, #313946 100%);
+  box-shadow:
+    inset 0 1.5px 2.5px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+@media (min-width: 640px) {
+  .mk-mac-thumb {
+    height: 7px;
+    border-radius: 0 0 8px 8px;
+  }
+}
+
+.mk-mac-foot {
+  width: 40px;
+  height: 2.5px;
+  margin-top: -0.5px;
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #07090d 0%, #1b2029 100%);
+  box-shadow: 0 2px 4px rgba(11, 18, 32, 0.45);
+}
+
+/* Two-layer physical contact + studio desk shadow */
+.mk-mac-shadow {
+  position: relative;
+  margin: -1px auto 0;
+  height: 22px;
+  width: 96%;
+  pointer-events: none;
+}
+
+.mk-mac-shadow::before {
+  content: "";
+  position: absolute;
+  inset: 0 3% auto;
+  height: 7px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    50% 100% at 50% 35%,
+    rgba(11, 18, 32, 0.48) 0%,
+    rgba(11, 18, 32, 0.18) 58%,
+    transparent 100%
+  );
+  filter: blur(2.5px);
+}
+
+.mk-mac-shadow::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0 auto;
+  height: 26px;
+  border-radius: 9999px;
+  background: radial-gradient(
+    50% 80% at 50% 35%,
+    rgba(11, 18, 32, 0.2) 0%,
+    rgba(11, 18, 32, 0.08) 52%,
+    transparent 82%
+  );
+  filter: blur(11px);
 }
 
 .mk-demo-float-paper {
-  background-color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
   color: var(--mk-text);
-  border: 1px solid rgba(11, 18, 32, 0.12);
+  border: 1px solid rgba(11, 18, 32, 0.11);
   box-shadow:
-    0 18px 40px -18px rgba(0, 0, 0, 0.45),
-    0 2px 6px rgba(0, 0, 0, 0.12);
+    0 20px 44px -18px rgba(11, 18, 32, 0.3),
+    0 4px 12px -4px rgba(11, 18, 32, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 @keyframes mk-balanced-pulse {

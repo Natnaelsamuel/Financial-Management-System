@@ -16,7 +16,7 @@ migrate-version:
 	@$(COMPOSE) exec -T db sh -s < deploy/postgres/migration-version.sh
 
 test:
-	cd api && go test -count=1 ./...
+	cd api && go test =p 1 -count=1 ./...
 	npm --prefix web test
 
 lint:

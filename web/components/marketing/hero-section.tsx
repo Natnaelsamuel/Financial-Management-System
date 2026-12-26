@@ -42,7 +42,7 @@ export function HeroSection() {
     <section
       ref={sectionRef}
       data-mk-paused={paused ? "true" : "false"}
-      className="mk-hero-canvas border-b border-[var(--mk-border)] pt-14 pb-16 sm:pt-20 sm:pb-24"
+      className="mk-hero-canvas overflow-x-clip border-b border-[var(--mk-border)] pt-10 pb-14 sm:pt-14 sm:pb-20"
     >
       <Container>
         {/* Editorial typographic header — calm, authoritative, zero blobs */}
@@ -75,8 +75,8 @@ export function HeroSection() {
           </p>
         </Reveal>
 
-        {/* High-contrast ink desk stage framing the crisp white ledger demo */}
-        <div className="mk-demo-stage mx-auto mt-12 max-w-[960px] rounded-[20px] border border-[var(--mk-ink)]/15 p-4 sm:mt-16 sm:p-8 lg:p-10">
+        {/* Space Black MacBook Pro resting directly on the light ledger canvas */}
+        <div className="mk-mac-stage mx-auto mt-10 max-w-[960px] sm:mt-12">
           <p className="sr-only">{hero.demo.srDescription}</p>
           <HeroProductDemo paused={paused} />
         </div>
