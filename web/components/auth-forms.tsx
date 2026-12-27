@@ -8,18 +8,23 @@ import {
   type ComponentProps,
   type ReactNode,
 } from "react";
-import { useForm, type UseFormRegisterReturn } from "react-hook-form";
+import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@tanstack/react-query";
 import { z } from "zod";
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
   Check,
   Eye,
   EyeOff,
   Inbox,
+  KeyRound,
   LoaderCircle,
+  Lock,
+  Mail,
+  User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
@@ -82,16 +87,23 @@ function AuthForm({ onSubmit, children }: ComponentProps<"form">) {
 export function FormHeading({
   title,
   description,
+  eyebrow,
 }: {
   title: string;
   description: string;
+  eyebrow?: string;
 }) {
   return (
-    <div className="mb-[30px] space-y-2.5">
-      <h1 className="text-[clamp(2rem,4vw,2.75rem)] leading-[1.08] font-semibold tracking-[-0.055em]">
+    <div className="mb-7 space-y-2">
+      {eyebrow && (
+        <p className="font-mono text-[11px] font-semibold tracking-[0.14em] text-[#0e7c66] uppercase dark:text-primary">
+          {eyebrow}
+        </p>
+      )}
+      <h1 className="text-[clamp(1.85rem,3vw,2.15rem)] leading-[1.1] font-semibold tracking-[-0.04em] text-foreground">
         {title}
       </h1>
-      <p className="max-w-md text-[15px] leading-relaxed text-muted-foreground">
+      <p className="text-[14.5px] leading-relaxed text-muted-foreground">
         {description}
       </p>
     </div>
@@ -119,8 +131,13 @@ function Field({
       </div>
       {children}
       {error && (
-        <p id={`${id}-error`} className="text-xs text-destructive" role="alert">
-          {error}
+        <p
+          id={`${id}-error`}
+          className="flex items-center gap-1.5 text-xs font-medium text-destructive"
+          role="alert"
+        >
+          <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+          <span>{error}</span>
         </p>
       )}
     </div>
@@ -136,16 +153,63 @@ function EmailField({
 }) {
   return (
     <Field id="email" label={text.auth.email} error={error}>
-      <Input
-        id="email"
-        type="email"
-        autoComplete="email"
-        placeholder={text.auth.emailExample}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? "email-error" : undefined}
-        {...field}
-      />
+      <div className="relative">
+        <Mail
+          className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground/70"
+          aria-hidden="true"
+        />
+        <Input
+          id="email"
+          type="email"
+          autoComplete="email"
+          placeholder={text.auth.emailExample}
+          className="rounded-lg pl-10"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "email-error" : undefined}
+          {...field}
+        />
+      </div>
     </Field>
+  );
+}
+
+function PasswordMeter({ value }: { value: string }) {
+  const length = Array.from(value).length;
+  const filled =
+    length === 0 ? 0 : length < 4 ? 1 : length < 8 ? 2 : length < 10 ? 3 : 4;
+  const ready = length >= 10 && length <= 128;
+  const tooLong = length > 128;
+
+  return (
+    <div className="flex items-center gap-3 pt-1" aria-hidden="true">
+      <div className="grid flex-1 grid-cols-4 gap-1.5">
+        {[1, 2, 3, 4].map((segment) => (
+          <span
+            key={segment}
+            className={
+              segment <= filled
+                ? tooLong
+                  ? "h-1 rounded-full bg-destructive transition-colors duration-200"
+                  : ready
+                    ? "h-1 rounded-full bg-[#0e7c66] transition-colors duration-200 dark:bg-[#34d399]"
+                    : "h-1 rounded-full bg-amber-500 transition-colors duration-200"
+                : "h-1 rounded-full bg-muted transition-colors duration-200"
+            }
+          />
+        ))}
+      </div>
+      <span
+        className={
+          tooLong
+            ? "font-mono text-[10.5px] font-medium text-destructive tabular-nums"
+            : ready
+              ? "font-mono text-[10.5px] font-medium text-[#0e7c66] tabular-nums dark:text-[#34d399]"
+              : "font-mono text-[10.5px] text-muted-foreground tabular-nums"
+        }
+      >
+        {length}/10+
+      </span>
+    </div>
   );
 }
 
@@ -154,11 +218,13 @@ function PasswordField({
   error,
   newPassword = false,
   forgot = false,
+  watchedValue = "",
 }: {
   field: UseFormRegisterReturn;
   error?: string;
   newPassword?: boolean;
   forgot?: boolean;
+  watchedValue?: string;
 }) {
   const [visible, setVisible] = useState(false);
   return (
@@ -170,7 +236,7 @@ function PasswordField({
         forgot && (
           <Link
             href={routes.forgot}
-            className="text-[13px] font-semibold text-primary hover:underline"
+            className="text-[12.5px] font-semibold text-[#0e7c66] transition-colors hover:underline dark:text-primary"
           >
             {text.auth.forgot}
           </Link>
@@ -178,11 +244,15 @@ function PasswordField({
       }
     >
       <div className="relative">
+        <Lock
+          className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground/70"
+          aria-hidden="true"
+        />
         <Input
           id="password"
           type={visible ? "text" : "password"}
           autoComplete={newPassword ? "new-password" : "current-password"}
-          className="pr-11"
+          className="rounded-lg pr-11 pl-10"
           aria-invalid={Boolean(error)}
           aria-describedby={
             error ? "password-error" : newPassword ? "password-hint" : undefined
@@ -191,7 +261,7 @@ function PasswordField({
         />
         <button
           type="button"
-          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-r-lg text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           aria-label={visible ? text.auth.hidePassword : text.auth.showPassword}
           onClick={() => setVisible(!visible)}
         >
@@ -203,9 +273,12 @@ function PasswordField({
         </button>
       </div>
       {newPassword && (
-        <p id="password-hint" className="text-xs text-muted-foreground">
-          {text.auth.passwordHint}
-        </p>
+        <div className="space-y-1">
+          <PasswordMeter value={watchedValue} />
+          <p id="password-hint" className="text-xs text-muted-foreground">
+            {text.auth.passwordHint}
+          </p>
+        </div>
       )}
     </Field>
   );
@@ -222,15 +295,22 @@ function TokenField({
 }) {
   return (
     <Field id="token" label={label} error={error}>
-      <Input
-        id="token"
-        autoComplete="one-time-code"
-        autoCapitalize="none"
-        spellCheck={false}
-        aria-invalid={Boolean(error)}
-        aria-describedby={error ? "token-error" : undefined}
-        {...field}
-      />
+      <div className="relative">
+        <KeyRound
+          className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground/70"
+          aria-hidden="true"
+        />
+        <Input
+          id="token"
+          autoComplete="one-time-code"
+          autoCapitalize="none"
+          spellCheck={false}
+          className="rounded-lg pl-10 font-mono text-[13px]"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? "token-error" : undefined}
+          {...field}
+        />
+      </div>
     </Field>
   );
 }
@@ -245,7 +325,7 @@ function Submit({
   return (
     <Button
       type="submit"
-      className="h-11 w-full justify-center"
+      className="mt-1 h-11 w-full justify-center rounded-lg bg-[#0b1220] text-white shadow-sm transition-colors hover:bg-[#1a2538] dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
       disabled={pending}
       aria-busy={pending}
     >
@@ -261,10 +341,10 @@ function Submit({
 
 function AuthFooter({ signup = false }: { signup?: boolean }) {
   return (
-    <p className="mt-8 border-t border-border pt-6 text-center text-sm text-muted-foreground">
+    <p className="mt-7 border-t border-border/80 pt-5 text-center text-sm text-muted-foreground">
       {signup ? text.auth.existingAccount : text.auth.newAccount}{" "}
       <Link
-        className="font-semibold text-primary hover:underline"
+        className="font-semibold text-[#0e7c66] transition-colors hover:underline dark:text-primary"
         href={signup ? routes.login : routes.signup}
       >
         {signup ? text.auth.login : text.auth.signup}
@@ -277,7 +357,7 @@ function BackToLogin() {
   return (
     <Link
       href={routes.login}
-      className="mt-7 inline-flex w-fit items-center gap-2 text-sm font-semibold text-primary hover:underline"
+      className="mt-6 inline-flex w-fit items-center gap-2 text-sm font-semibold text-[#0e7c66] transition-colors hover:underline dark:text-primary"
     >
       <ArrowLeft className="size-4" aria-hidden="true" />
       {text.auth.back}
@@ -301,11 +381,18 @@ function Confirmation({
   const Icon = success ? Check : Inbox;
   return (
     <div>
-      <div className="mb-6 grid size-12 place-items-center rounded-xl bg-accent text-accent-foreground">
+      <div className="mb-5 grid size-12 place-items-center rounded-xl border border-[#0e7c66]/20 bg-accent text-[#0e7c66] dark:border-primary/25 dark:text-primary">
         <Icon className="size-[22px]" aria-hidden="true" />
       </div>
-      <FormHeading title={title} description={description} />
-      <Button asChild className="w-full">
+      <FormHeading
+        eyebrow={success ? "All set" : "Next step"}
+        title={title}
+        description={description}
+      />
+      <Button
+        asChild
+        className="w-full rounded-lg bg-[#0b1220] text-white hover:bg-[#1a2538] dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90"
+      >
         <Link href={next}>
           {label}
           <ArrowRight aria-hidden="true" />
@@ -337,15 +424,17 @@ export function LoginForm({
   return (
     <>
       <FormHeading
+        eyebrow="Workspace access"
         title={text.auth.login}
         description={text.auth.loginDescription}
       />
       {connectionNotice && (
         <p
           role="alert"
-          className="mb-5 rounded-md bg-warning p-3 text-sm text-warning-foreground"
+          className="mb-5 flex items-start gap-2 rounded-lg border border-warning-foreground/15 bg-warning p-3 text-sm text-warning-foreground"
         >
-          {text.errors.connection_unavailable}
+          <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <span>{text.errors.connection_unavailable}</span>
         </p>
       )}
       <AuthForm onSubmit={form.handleSubmit((value) => mutation.mutate(value))}>
@@ -366,7 +455,7 @@ export function LoginForm({
         mutation.error.code === "email_not_verified" && (
           <Link
             href={routes.verify}
-            className="mt-4 block text-sm font-semibold text-primary hover:underline"
+            className="mt-4 block text-sm font-semibold text-[#0e7c66] hover:underline dark:text-primary"
           >
             {text.auth.haveCode}
           </Link>
@@ -380,6 +469,10 @@ export function SignupForm() {
   const form = useForm<z.infer<typeof signupSchema>>({
     resolver: zodResolver(signupSchema),
     defaultValues: { name: "", email: "", password: "" },
+  });
+  const passwordValue = useWatch({
+    control: form.control,
+    name: "password",
   });
   const mutation = useMutation({ mutationFn: api.signup });
   if (mutation.isSuccess)
@@ -395,18 +488,26 @@ export function SignupForm() {
   return (
     <>
       <FormHeading
+        eyebrow="Get started"
         title={text.auth.signup}
         description={text.auth.signupDescription}
       />
       <AuthForm onSubmit={form.handleSubmit((value) => mutation.mutate(value))}>
         <Field id="name" label={text.auth.name} error={error}>
-          <Input
-            id="name"
-            autoComplete="name"
-            aria-invalid={Boolean(error)}
-            aria-describedby={error ? "name-error" : undefined}
-            {...form.register("name")}
-          />
+          <div className="relative">
+            <User
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground/70"
+              aria-hidden="true"
+            />
+            <Input
+              id="name"
+              autoComplete="name"
+              className="rounded-lg pl-10"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "name-error" : undefined}
+              {...form.register("name")}
+            />
+          </div>
         </Field>
         <EmailField
           field={form.register("email")}
@@ -416,6 +517,7 @@ export function SignupForm() {
           field={form.register("password")}
           error={form.formState.errors.password?.message}
           newPassword
+          watchedValue={passwordValue}
         />
         <Submit pending={mutation.isPending}>{text.auth.signup}</Submit>
       </AuthForm>
@@ -460,6 +562,7 @@ export function VerifyForm() {
   return (
     <>
       <FormHeading
+        eyebrow="Verification"
         title={text.auth.verify}
         description={text.auth.verifyDescription}
       />
@@ -496,6 +599,7 @@ export function ForgotForm() {
   return (
     <>
       <FormHeading
+        eyebrow="Account recovery"
         title={text.auth.forgotTitle}
         description={text.auth.forgotDescription}
       />
@@ -518,6 +622,10 @@ export function ResetForm() {
     resolver: zodResolver(resetSchema),
     defaultValues: { token: "", password: "" },
   });
+  const passwordValue = useWatch({
+    control: form.control,
+    name: "password",
+  });
   useEmailToken((value) => form.setValue("token", value));
   const mutation = useMutation({
     mutationFn: api.reset,
@@ -536,6 +644,7 @@ export function ResetForm() {
   return (
     <>
       <FormHeading
+        eyebrow="Account recovery"
         title={text.auth.reset}
         description={text.auth.resetDescription}
       />
@@ -549,6 +658,7 @@ export function ResetForm() {
           field={form.register("password")}
           error={form.formState.errors.password?.message}
           newPassword
+          watchedValue={passwordValue}
         />
         <Submit pending={mutation.isPending}>{text.auth.resetButton}</Submit>
       </AuthForm>

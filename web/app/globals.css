@@ -65,19 +65,40 @@
   color-scheme: dark;
 }
 
-.auth-art {
-  background: #123b31;
-  isolation: isolate;
+.auth-canvas {
+  background-color: var(--canvas);
+  background-image: linear-gradient(
+    to right,
+    rgba(11, 18, 32, 0.032) 1px,
+    transparent 1px
+  );
+  background-size: 25% 100%;
+  background-position: center top;
 }
 
-.auth-art::after {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  background:
-    linear-gradient(160deg, #113b32 3%, transparent 50%),
-    linear-gradient(180deg, #103d34aa 0%, #0f453047 37%, #102f27 100%);
-  content: "";
+.dark .auth-canvas {
+  background-image: linear-gradient(
+    to right,
+    rgba(229, 236, 230, 0.032) 1px,
+    transparent 1px
+  );
+}
+
+.auth-art {
+  background-color: #0b1220;
+  background-image:
+    radial-gradient(
+      62% 50% at 88% 12%,
+      rgba(14, 124, 102, 0.22) 0%,
+      transparent 68%
+    ),
+    linear-gradient(to right, rgba(255, 255, 255, 0.038) 1px, transparent 1px),
+    linear-gradient(165deg, #10192b 0%, #0b1220 58%, #091519 100%);
+  background-size:
+    100% 100%,
+    25% 100%,
+    100% 100%;
+  isolation: isolate;
 }
 
 .workspace-banner {
