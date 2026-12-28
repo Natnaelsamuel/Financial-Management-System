@@ -114,6 +114,10 @@ var allowedFields = map[string][]string{
 	"bank_transaction": {"id", "company_id", "kind", "bank_account_id", "counter_account_id", "to_bank_account_id",
 		"txn_date", "amount", "reference", "description", "number", "number_seq", "status",
 		"journal_entry_id", "batch_id", "version", "void_reason", "void_entry_id"},
+	"bank_statement": {"id", "company_id", "bank_account_id", "period_from", "period_to",
+		"opening_balance", "closing_balance", "file_name", "file_hash", "line_count", "skipped_duplicates"},
+	"bank_statement_line": {"id", "company_id", "statement_id", "bank_account_id",
+		"line_number", "txn_date", "amount", "status"},
 	"session":     {"active_company_id", "expires_at", "revoked"},
 	"email_token": {"purpose", "expires_at"},
 }

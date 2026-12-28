@@ -1,7 +1,9 @@
 package banking
 
 import (
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -53,6 +55,13 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	memberWrites.Delete("/api/v1/bank-transactions/{id}", h.deleteBankTransaction)
 	memberWrites.Post("/api/v1/bank-transactions/{id}/post", h.postBankTransaction)
 	adminWrites.Post("/api/v1/bank-transactions/{id}/void", h.voidBankTransaction)
+
+	memberWrites.Put("/api/v1/bank-accounts/{id}/import-profile", h.saveImportProfile)
+	memberWrites.Post("/api/v1/bank-accounts/{id}/statements/import", h.importBankStatement)
+	members.Get("/api/v1/bank-accounts/{id}/statements", h.listBankStatements)
+	members.Get("/api/v1/bank-statements/{id}", h.getBankStatement)
+	memberWrites.Patch("/api/v1/bank-statement-lines/{id}", h.updateStatementLineStatus)
+	memberWrites.Delete("/api/v1/bank-statements/{id}", h.deleteBankStatement)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -293,6 +302,128 @@ func (h *Handler) voidBankTransaction(w http.ResponseWriter, r *http.Request) {
 	identity, _ := auth.IdentityFrom(r.Context())
 	result, err := h.service.VoidBankTransaction(r.Context(), identity, id, input)
 	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) saveImportProfile(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var mapping StatementMapping
+	if err := httpapi.DecodeJSON(w, r, &mapping); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide a valid import profile mapping"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.SaveImportProfile(r.Context(), identity, id, mapping)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) importBankStatement(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxStatementBytes+128*1024)
+	if err := r.ParseMultipartForm(maxStatementBytes + 64*1024); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide a valid multipart CSV upload (max 5 MB)"))
+		return
+	}
+	file, header, err := r.FormFile("file")
+	if err != nil {
+		h.fail(w, r, fieldProblem("validation_failed", "Provide a CSV file", "file"))
+		return
+	}
+	defer func() { _ = file.Close() }()
+	rawBytes, err := io.ReadAll(io.LimitReader(file, maxStatementBytes+1))
+	if err != nil {
+		h.fail(w, r, problem("validation_failed", "Could not read CSV file"))
+		return
+	}
+	var mapping StatementMapping
+	rawMapping := strings.TrimSpace(r.FormValue("mapping"))
+	if rawMapping == "" {
+		h.fail(w, r, fieldProblem("validation_failed", "Provide a column mapping", "mapping"))
+		return
+	}
+	if err := json.Unmarshal([]byte(rawMapping), &mapping); err != nil {
+		h.fail(w, r, fieldProblem("validation_failed", "mapping must be valid JSON", "mapping"))
+		return
+	}
+	dryRun := strings.EqualFold(strings.TrimSpace(r.FormValue("dry_run")), "true")
+	openingRaw := r.FormValue("opening_balance")
+	closingRaw := r.FormValue("closing_balance")
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.ImportBankStatement(r.Context(), identity, id, header.Filename, rawBytes, mapping, dryRun, openingRaw, closingRaw)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	status := http.StatusCreated
+	if dryRun {
+		status = http.StatusOK
+	}
+	httpapi.WriteJSON(w, status, result)
+}
+
+func (h *Handler) listBankStatements(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	page, size, err := httpapi.Pagination(r.URL.Query())
+	if err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid pagination parameters"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.ListBankStatements(r.Context(), identity, id, page, size)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) getBankStatement(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	page, size, err := httpapi.Pagination(r.URL.Query())
+	if err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid pagination parameters"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetBankStatement(r.Context(), identity, id, page, size)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) updateStatementLineStatus(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Status string `json:"status"`
+	}
+	if err := httpapi.DecodeJSON(w, r, &body); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide a valid status"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.UpdateStatementLineStatus(r.Context(), identity, id, body.Status)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) deleteBankStatement(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	if err := h.service.DeleteBankStatement(r.Context(), identity, id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func (h *Handler) id(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {

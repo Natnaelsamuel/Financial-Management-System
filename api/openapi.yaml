@@ -1725,6 +1725,220 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/import-profile:
+    put:
+      tags: [Banking]
+      operationId: saveBankImportProfile
+      summary: Save the CSV column mapping import profile for a bank account
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/StatementMapping"}
+      responses:
+        "200":
+          description: Saved import profile
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StatementMapping"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/statements/import:
+    post:
+      tags: [Banking]
+      operationId: importBankStatement
+      summary: Preview (dry_run) or import a UTF-8 CSV bank statement
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, mapping]
+              properties:
+                file: {type: string, format: binary}
+                mapping: {type: string, description: "JSON-encoded StatementMapping"}
+                dry_run: {type: boolean, default: false}
+                opening_balance: {type: string}
+                closing_balance: {type: string}
+      responses:
+        "200":
+          description: Dry-run preview result
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StatementImportResult"}
+        "201":
+          description: Imported statement result
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/StatementImportResult"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Duplicate file already imported
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/statements:
+    get:
+      tags: [Banking]
+      operationId: listBankStatements
+      summary: List imported statements for a bank account
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated bank statements
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/BankStatement"}
+                  page: {type: integer, minimum: 1}
+                  page_size: {type: integer, minimum: 1, maximum: 100}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-statements/{id}:
+    get:
+      tags: [Banking]
+      operationId: getBankStatement
+      summary: Get a bank statement with paginated lines
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Statement and paginated lines
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankStatementDetail"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    delete:
+      tags: [Banking]
+      operationId: deleteBankStatement
+      summary: Delete a bank statement with no matched lines
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Statement deleted
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Statement has matched lines
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-statement-lines/{id}:
+    patch:
+      tags: [Banking]
+      operationId: updateBankStatementLineStatus
+      summary: Toggle a statement line between unmatched and ignored
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: {type: string, enum: [unmatched, ignored]}
+      responses:
+        "200":
+          description: Updated statement line
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankStatementLine"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Matched statement lines cannot be changed
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/reports/payables-reconciliation:
     get:
       tags: [Partners]
@@ -7220,3 +7434,80 @@ components:
       properties:
         reason: {type: string, minLength: 1, maxLength: 500}
         void_date: {type: string, format: date}
+    StatementMapping:
+      type: object
+      required: [date_column, date_format, description_column]
+      properties:
+        date_column: {type: string}
+        date_format: {type: string, enum: [YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY]}
+        description_column: {type: string}
+        reference_column: {type: string}
+        amount_column: {type: string}
+        debit_column: {type: string}
+        credit_column: {type: string}
+        balance_column: {type: string}
+        decimal_separator: {type: string, enum: [".", ","]}
+        thousands_separator: {type: string}
+    BankStatement:
+      type: object
+      required: [id, company_id, bank_account_id, period_from, period_to, file_name, file_hash, line_count, imported_by, imported_at]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        bank_account_id: {type: string, format: uuid}
+        period_from: {type: string, format: date}
+        period_to: {type: string, format: date}
+        opening_balance: {type: string, nullable: true}
+        closing_balance: {type: string, nullable: true}
+        file_name: {type: string}
+        file_hash: {type: string}
+        line_count: {type: integer}
+        imported_by: {type: string, format: uuid}
+        imported_at: {type: string, format: date-time}
+    BankStatementLine:
+      type: object
+      required: [id, company_id, statement_id, bank_account_id, line_number, txn_date, description, reference, amount, status]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        statement_id: {type: string, format: uuid}
+        bank_account_id: {type: string, format: uuid}
+        line_number: {type: integer}
+        txn_date: {type: string, format: date}
+        description: {type: string}
+        reference: {type: string}
+        amount: {type: string}
+        balance_after: {type: string, nullable: true}
+        status: {type: string, enum: [unmatched, matched, ignored]}
+    BankStatementDetail:
+      type: object
+      required: [statement, items, page, page_size]
+      properties:
+        statement: {$ref: "#/components/schemas/BankStatement"}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/BankStatementLine"}
+        page: {type: integer, minimum: 1}
+        page_size: {type: integer, minimum: 1, maximum: 100}
+    StatementImportResult:
+      type: object
+      required: [dry_run, preview_lines, imported_count, skipped_duplicates, row_errors, warnings]
+      properties:
+        dry_run: {type: boolean}
+        statement: {$ref: "#/components/schemas/BankStatement"}
+        preview_lines:
+          type: array
+          items: {$ref: "#/components/schemas/BankStatementLine"}
+        imported_count: {type: integer}
+        skipped_duplicates: {type: integer}
+        row_errors:
+          type: array
+          items:
+            type: object
+            required: [row, message]
+            properties:
+              row: {type: integer}
+              message: {type: string}
+        warnings:
+          type: array
+          items: {type: string}
