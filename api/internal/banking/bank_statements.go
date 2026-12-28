@@ -585,7 +585,7 @@ func parseStatementCSV(data []byte, m StatementMapping, openingRat, closingRat *
 		dateStr := txnDate.Format(time.DateOnly)
 		baseKey := dateStr + "|" + amtStr + "|" + desc + "|" + ref + "|" + balKey
 		seenCount[baseKey]++
-		h := sha256.Sum256([]byte(fmt.Sprintf("%s|%d", baseKey, seenCount[baseKey])))
+		h := sha256.Sum256(fmt.Appendf(nil, "%s|%d", baseKey, seenCount[baseKey]))
 		lineHash := hex.EncodeToString(h[:])
 
 		sumRat.Add(sumRat, amtRat)

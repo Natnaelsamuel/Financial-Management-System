@@ -61,6 +61,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		companies,
 		accounting.WithTaxRateUsageChecker(partners.IsTaxRateUsed),
 		accounting.WithLinkedAccountChecker(banking.IsAccountLinked),
+		accounting.WithBankPostingGuard(banking.CheckBankPostingDate),
 	)
 	accounting.NewHandler(acctService, logger).Register(router, sessions.Authenticate, companyHandler)
 	partnerService := partners.NewService(pool, companies, acctService)

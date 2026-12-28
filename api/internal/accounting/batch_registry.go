@@ -203,7 +203,7 @@ func (p *journalEntryBatchProvider) ValidateBatchItem(ctx context.Context, tx pg
 	if err != nil {
 		return nil, err
 	}
-	_, issues, err := validatePosting(ctx, q, entry, lock)
+	_, issues, err := validatePosting(ctx, tx, q, entry, lock)
 	return issues, err
 }
 
@@ -213,7 +213,7 @@ func (p *journalEntryBatchProvider) PostBatchItem(ctx context.Context, tx pgx.Tx
 	if err != nil {
 		return BatchItemPostResult{}, err
 	}
-	periodID, issues, err := validatePosting(ctx, q, entry, true)
+	periodID, issues, err := validatePosting(ctx, tx, q, entry, true)
 	if err != nil {
 		return BatchItemPostResult{}, err
 	}

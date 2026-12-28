@@ -1939,6 +1939,173 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/reconciliation-setup:
+    get:
+      tags: [Banking]
+      operationId: getBankReconciliationSetup
+      summary: Get reconciliation start point, opening items, and proof difference (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Reconciliation setup state and proof figures
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationSetup"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    put:
+      tags: [Banking]
+      operationId: setBankReconciliationSetup
+      summary: Set or update reconciliation start_date and start_balance before activation (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start_date, start_balance]
+              properties:
+                start_date: {type: string, format: date}
+                start_balance: {type: string}
+      responses:
+        "200":
+          description: Updated reconciliation setup
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationSetup"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Setup is locked after activation
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/opening-items:
+    post:
+      tags: [Banking]
+      operationId: createBankOpeningItem
+      summary: Add a deposit in transit or outstanding payment before activation (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateOpeningItemRequest"}
+      responses:
+        "201":
+          description: Created opening item
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/OpeningItem"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Setup is locked after activation
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/opening-items/{id}:
+    delete:
+      tags: [Banking]
+      operationId: deleteBankOpeningItem
+      summary: Delete an opening item before activation (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Opening item deleted
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Setup is locked after activation
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/reconciliation-setup/activate:
+    post:
+      tags: [Banking]
+      operationId: activateBankReconciliationSetup
+      summary: Activate reconciliation for a bank account once difference is exactly 0.00 (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Activated reconciliation setup
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationSetup"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Already activated, missing start point, or difference is non-zero
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/reports/payables-reconciliation:
     get:
       tags: [Partners]
@@ -7511,3 +7678,43 @@ components:
         warnings:
           type: array
           items: {type: string}
+    OpeningItem:
+      type: object
+      required: [id, company_id, bank_account_id, kind, item_date, reference, description, amount, created_by, created_at]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        bank_account_id: {type: string, format: uuid}
+        kind: {type: string, enum: [deposit_in_transit, outstanding_payment]}
+        item_date: {type: string, format: date}
+        reference: {type: string}
+        description: {type: string}
+        amount: {type: string}
+        cleared_in_reconciliation_id: {type: string, format: uuid, nullable: true}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+    CreateOpeningItemRequest:
+      type: object
+      required: [kind, item_date, amount]
+      properties:
+        kind: {type: string, enum: [deposit_in_transit, outstanding_payment]}
+        item_date: {type: string, format: date}
+        reference: {type: string, maxLength: 120}
+        description: {type: string, maxLength: 500}
+        amount: {type: string}
+    ReconciliationSetup:
+      type: object
+      required: [bank_account_id, is_activated, ledger_balance, opening_items_total, difference, items]
+      properties:
+        bank_account_id: {type: string, format: uuid}
+        is_activated: {type: boolean}
+        reconcile_start_date: {type: string, format: date, nullable: true}
+        reconcile_start_balance: {type: string, nullable: true}
+        reconcile_activated_by: {type: string, format: uuid, nullable: true}
+        reconcile_activated_at: {type: string, format: date-time, nullable: true}
+        ledger_balance: {type: string}
+        opening_items_total: {type: string}
+        difference: {type: string}
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/OpeningItem"}

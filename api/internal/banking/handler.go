@@ -62,6 +62,12 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	members.Get("/api/v1/bank-statements/{id}", h.getBankStatement)
 	memberWrites.Patch("/api/v1/bank-statement-lines/{id}", h.updateStatementLineStatus)
 	memberWrites.Delete("/api/v1/bank-statements/{id}", h.deleteBankStatement)
+
+	admins.Get("/api/v1/bank-accounts/{id}/reconciliation-setup", h.getReconciliationSetup)
+	adminWrites.Put("/api/v1/bank-accounts/{id}/reconciliation-setup", h.setReconciliationSetup)
+	adminWrites.Post("/api/v1/bank-accounts/{id}/opening-items", h.createOpeningItem)
+	adminWrites.Delete("/api/v1/opening-items/{id}", h.deleteOpeningItem)
+	adminWrites.Post("/api/v1/bank-accounts/{id}/reconciliation-setup/activate", h.activateReconciliationSetup)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -426,6 +432,69 @@ func (h *Handler) deleteBankStatement(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (h *Handler) getReconciliationSetup(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetReconciliationSetup(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) setReconciliationSetup(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input ReconciliationSetupInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid reconciliation setup fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.SetReconciliationSetup(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) createOpeningItem(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input NewOpeningItem
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid opening item fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.CreateOpeningItem(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusCreated, result, err)
+}
+
+func (h *Handler) deleteOpeningItem(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	if err := h.service.DeleteOpeningItem(r.Context(), identity, id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) activateReconciliationSetup(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.ActivateReconciliationSetup(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
 func (h *Handler) id(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -454,7 +523,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status = http.StatusForbidden
 		case "not_found":
 			status = http.StatusNotFound
-		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "managed_by_document", "has_cleared_bank_lines":
+		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "managed_by_document", "has_cleared_bank_lines", "before_reconciliation_start":
 			status = http.StatusConflict
 		}
 		var details []map[string]any

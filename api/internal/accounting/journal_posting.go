@@ -112,7 +112,7 @@ func (p Poster) postDraft(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUI
 	if (before.BatchID != nil && !isDocumentSourceType(before.SourceType)) || (mode == company.PostingBatch && before.SourceType == "manual") {
 		return JournalEntryDetail{}, errBatchRequired
 	}
-	periodID, issues, err := validatePosting(ctx, q, before, true)
+	periodID, issues, err := validatePosting(ctx, tx, q, before, true)
 	if err != nil {
 		return JournalEntryDetail{}, err
 	}
@@ -122,7 +122,7 @@ func (p Poster) postDraft(ctx context.Context, tx pgx.Tx, companyID, id uuid.UUI
 	return p.postValidated(ctx, tx, before, periodID)
 }
 
-func validatePosting(ctx context.Context, q *accountingsql.Queries, entry JournalEntryDetail, lockAccounts bool) (uuid.UUID, []Error, error) {
+func validatePosting(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, entry JournalEntryDetail, lockAccounts bool) (uuid.UUID, []Error, error) {
 	issues := []Error{}
 	if entry.Status != "draft" {
 		return uuid.Nil, append(issues, errPostingNotDraft), nil
@@ -139,6 +139,11 @@ func validatePosting(ctx context.Context, q *accountingsql.Queries, entry Journa
 		return uuid.Nil, nil, err
 	}
 	issues = append(issues, accountIssues...)
+	bankIssues, err := checkBankPostingGuard(ctx, tx, entry.CompanyID, entry.EntryDate, accountIDs)
+	if err != nil {
+		return uuid.Nil, nil, err
+	}
+	issues = append(issues, bankIssues...)
 	date, err := parseGregorianDate(entry.EntryDate, "entry_date")
 	if err != nil {
 		return uuid.Nil, nil, err
@@ -168,6 +173,11 @@ func (s *Service) ValidateDraftJournalLinesInTx(ctx context.Context, tx pgx.Tx, 
 		return nil, err
 	}
 	issues = append(issues, accountIssues...)
+	bankIssues, err := checkBankPostingGuard(ctx, tx, companyID, entryDate, accountIDs)
+	if err != nil {
+		return nil, err
+	}
+	issues = append(issues, bankIssues...)
 	date, err := parseGregorianDate(entryDate, "entry_date")
 	if err != nil {
 		issues = append(issues, fieldProblem("validation_failed", "Provide a valid document date", "entry_date"))

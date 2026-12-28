@@ -66,7 +66,10 @@ func newFixture(t *testing.T, bankOpts ...banking.ServiceOption) fixture {
 	companyHandler.Register(router)
 	companyHandler.RegisterAudit(router, audit.NewHandler(pool, logger))
 
-	acctSvc := accounting.NewService(pool, companies, accounting.WithLinkedAccountChecker(banking.IsAccountLinked))
+	acctSvc := accounting.NewService(pool, companies,
+		accounting.WithLinkedAccountChecker(banking.IsAccountLinked),
+		accounting.WithBankPostingGuard(banking.CheckBankPostingDate),
+	)
 	accounting.NewHandler(acctSvc, logger).Register(router, sessions.Authenticate, companyHandler)
 
 	bankSvc := banking.NewService(pool, companies, acctSvc, bankOpts...)

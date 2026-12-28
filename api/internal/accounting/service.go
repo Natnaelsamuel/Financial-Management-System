@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync/atomic"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -54,6 +55,11 @@ type LinkedAccountChecker func(ctx context.Context, tx pgx.Tx, companyID, accoun
 // ClearedLineChecker reports reconciliation numbers for any actively cleared bank line on a journal entry.
 type ClearedLineChecker func(ctx context.Context, tx pgx.Tx, companyID, entryID uuid.UUID) ([]string, error)
 
+// BankPostingGuard checks whether posting to a ledger account on entryDate is permitted.
+type BankPostingGuard func(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID, entryDate string) error
+
+var globalBankPostingGuard atomic.Pointer[BankPostingGuard]
+
 // ServiceOption configures optional dependencies for the accounting service.
 type ServiceOption func(*Service)
 
@@ -70,6 +76,43 @@ func WithLinkedAccountChecker(checker LinkedAccountChecker) ServiceOption {
 // WithClearedLineChecker configures how the service checks whether a journal entry has actively cleared bank lines.
 func WithClearedLineChecker(checker ClearedLineChecker) ServiceOption {
 	return func(s *Service) { s.clearedLines = checker }
+}
+
+// WithBankPostingGuard registers a guard called by Poster for each line's account and entry date.
+func WithBankPostingGuard(guard BankPostingGuard) ServiceOption {
+	return func(s *Service) {
+		if guard == nil {
+			globalBankPostingGuard.Store(nil)
+			return
+		}
+		g := guard
+		globalBankPostingGuard.Store(&g)
+	}
+}
+
+func checkBankPostingGuard(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, entryDate string, accountIDs []uuid.UUID) ([]Error, error) {
+	gp := globalBankPostingGuard.Load()
+	if gp == nil || *gp == nil {
+		return nil, nil
+	}
+	guard := *gp
+	seen := make(map[uuid.UUID]struct{}, len(accountIDs))
+	var issues []Error
+	for _, id := range accountIDs {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		if err := guard(ctx, tx, companyID, id, entryDate); err != nil {
+			var issue Error
+			if errors.As(err, &issue) {
+				issues = append(issues, issue)
+				continue
+			}
+			return nil, err
+		}
+	}
+	return issues, nil
 }
 
 type Service struct {
