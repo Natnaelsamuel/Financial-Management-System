@@ -360,6 +360,38 @@ func (s *Service) GetAccountInTx(ctx context.Context, tx pgx.Tx, companyID, id u
 	return getAccount(ctx, accountingsql.New(tx), companyID, id)
 }
 
+// IsControlAccountInTx reports whether the given account is mapped as a control account (AR or AP).
+func (s *Service) IsControlAccountInTx(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID) (bool, error) {
+	found, err := accountingsql.New(tx).FindControlAccounts(ctx, accountingsql.FindControlAccountsParams{
+		CompanyID: companyID, AccountIds: []uuid.UUID{accountID},
+	})
+	return len(found) > 0, err
+}
+
+// GetAccountBalanceInTx returns the posted ledger balance for an account, optionally capped inclusively at asOf.
+func (s *Service) GetAccountBalanceInTx(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID, asOf *time.Time) (string, error) {
+	q := accountingsql.New(tx)
+	account, err := getAccount(ctx, q, companyID, accountID)
+	if err != nil {
+		return "", err
+	}
+	direction := int32(1)
+	if account.NormalBalance == "credit" {
+		direction = -1
+	}
+	var toDate pgtype.Date
+	if asOf != nil {
+		toDate = pgtype.Date{Time: *asOf, Valid: true}
+	}
+	balances, err := q.GetAccountLedgerBalances(ctx, accountingsql.GetAccountLedgerBalancesParams{
+		CompanyID: companyID, AccountID: accountID, FromDate: pgtype.Date{}, ToDate: toDate, Direction: direction,
+	})
+	if err != nil {
+		return "", err
+	}
+	return balances.ClosingBalance, nil
+}
+
 // GetAccountMappingInTx returns a configured account mapping in the caller's transaction.
 func (s *Service) GetAccountMappingInTx(ctx context.Context, tx pgx.Tx, companyID uuid.UUID, key string) (AccountMapping, error) {
 	row, err := accountingsql.New(tx).GetAccountMapping(ctx, accountingsql.GetAccountMappingParams{

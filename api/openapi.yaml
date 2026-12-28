@@ -1268,6 +1268,223 @@ paths:
         "401": {$ref: "#/components/responses/AuthUnauthorized"}
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts:
+    get:
+      tags: [Banking]
+      operationId: listBankAccounts
+      summary: List bank and cash accounts as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: kind
+          in: query
+          schema: {type: string, enum: [bank, cash]}
+        - name: is_active
+          in: query
+          schema: {type: boolean}
+        - name: q
+          in: query
+          schema: {type: string}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated bank and cash accounts
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/BankAccount"}
+                  page: {type: integer, minimum: 1}
+                  page_size: {type: integer, minimum: 1, maximum: 100}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Banking]
+      operationId: createBankAccount
+      summary: Register a bank or cash account linked to an asset ledger account (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateBankAccountRequest"}
+      responses:
+        "201":
+          description: Created bank account
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankAccount"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "409":
+          description: Duplicate name or ledger account already linked (conflict)
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}:
+    get:
+      tags: [Banking]
+      operationId: getBankAccount
+      summary: Get a bank or cash account as a company admin or finance member
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Bank account details
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankAccount"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    patch:
+      tags: [Banking]
+      operationId: updateBankAccount
+      summary: Update a bank or cash account with optimistic version check (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateBankAccountRequest"}
+      responses:
+        "200":
+          description: Updated bank account
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankAccount"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Version conflict or duplicate name
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/deactivate:
+    post:
+      tags: [Banking]
+      operationId: deactivateBankAccount
+      summary: Deactivate a bank or cash account (Admin only; requires zero balance and no drafts)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Deactivated bank account
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankAccount"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Non-zero ledger balance or draft transactions block deactivation (conflict)
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/reactivate:
+    post:
+      tags: [Banking]
+      operationId: reactivateBankAccount
+      summary: Reactivate a deactivated bank or cash account (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Reactivated bank account
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankAccount"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/balance:
+    get:
+      tags: [Banking]
+      operationId: getBankAccountBalance
+      summary: Read the ledger balance for a bank or cash account as of a date
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: as_of
+          in: query
+          schema: {type: string, format: date}
+      responses:
+        "200":
+          description: Ledger balance as of the requested date (defaults to today UTC)
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankAccountBalance"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/reports/payables-reconciliation:
     get:
       tags: [Partners]
@@ -6649,3 +6866,56 @@ components:
         items:
           type: array
           items: {$ref: "#/components/schemas/ReconciliationVendorRow"}
+    BankAccount:
+      type: object
+      required: [id, company_id, name, kind, account_id, bank_name, account_number, is_active, notes, version, created_by, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        name: {type: string}
+        kind: {type: string, enum: [bank, cash]}
+        account_id: {type: string, format: uuid}
+        bank_name: {type: string}
+        account_number: {type: string}
+        default_fee_account_id: {type: string, format: uuid, nullable: true}
+        default_interest_account_id: {type: string, format: uuid, nullable: true}
+        reconcile_start_date: {type: string, format: date, nullable: true}
+        reconcile_start_balance: {type: string, nullable: true}
+        reconcile_activated_by: {type: string, format: uuid, nullable: true}
+        reconcile_activated_at: {type: string, format: date-time, nullable: true}
+        is_active: {type: boolean}
+        notes: {type: string}
+        version: {type: integer, minimum: 1}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    CreateBankAccountRequest:
+      type: object
+      required: [name, kind, account_id]
+      properties:
+        name: {type: string, minLength: 1, maxLength: 120}
+        kind: {type: string, enum: [bank, cash]}
+        account_id: {type: string, format: uuid}
+        bank_name: {type: string, maxLength: 120}
+        account_number: {type: string, maxLength: 80}
+        default_fee_account_id: {type: string, format: uuid, nullable: true}
+        default_interest_account_id: {type: string, format: uuid, nullable: true}
+        notes: {type: string, maxLength: 2000}
+    UpdateBankAccountRequest:
+      type: object
+      required: [version]
+      properties:
+        version: {type: integer, minimum: 1}
+        name: {type: string, minLength: 1, maxLength: 120}
+        bank_name: {type: string, maxLength: 120}
+        account_number: {type: string, maxLength: 80}
+        default_fee_account_id: {type: string, format: uuid, nullable: true}
+        default_interest_account_id: {type: string, format: uuid, nullable: true}
+        notes: {type: string, maxLength: 2000}
+    BankAccountBalance:
+      type: object
+      required: [bank_account_id, as_of, balance]
+      properties:
+        bank_account_id: {type: string, format: uuid}
+        as_of: {type: string, format: date}
+        balance: {type: string}

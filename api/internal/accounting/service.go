@@ -48,6 +48,12 @@ type CompanyTransactions interface {
 // TaxRateUsageChecker reports whether a tax rate has been used on a posted document.
 type TaxRateUsageChecker func(ctx context.Context, tx pgx.Tx, companyID, taxRateID uuid.UUID) (bool, error)
 
+// LinkedAccountChecker reports whether a ledger account is linked to a bank or cash account.
+type LinkedAccountChecker func(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID) (bool, error)
+
+// ClearedLineChecker reports reconciliation numbers for any actively cleared bank line on a journal entry.
+type ClearedLineChecker func(ctx context.Context, tx pgx.Tx, companyID, entryID uuid.UUID) ([]string, error)
+
 // ServiceOption configures optional dependencies for the accounting service.
 type ServiceOption func(*Service)
 
@@ -56,17 +62,34 @@ func WithTaxRateUsageChecker(checker TaxRateUsageChecker) ServiceOption {
 	return func(s *Service) { s.taxRateUsed = checker }
 }
 
+// WithLinkedAccountChecker configures how the service checks whether a ledger account is linked to a bank account.
+func WithLinkedAccountChecker(checker LinkedAccountChecker) ServiceOption {
+	return func(s *Service) { s.linkedAccount = checker }
+}
+
+// WithClearedLineChecker configures how the service checks whether a journal entry has actively cleared bank lines.
+func WithClearedLineChecker(checker ClearedLineChecker) ServiceOption {
+	return func(s *Service) { s.clearedLines = checker }
+}
+
 type Service struct {
 	db             *db.Pool
 	companies      CompanyTransactions
 	taxRateUsed    TaxRateUsageChecker
+	linkedAccount  LinkedAccountChecker
+	clearedLines   ClearedLineChecker
 	batchProviders map[string]BatchItemProvider
+}
+
+func defaultClearedLineChecker(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) ([]string, error) {
+	return nil, nil
 }
 
 func NewService(pool *db.Pool, companies CompanyTransactions, opts ...ServiceOption) *Service {
 	s := &Service{
 		db:             pool,
 		companies:      companies,
+		clearedLines:   defaultClearedLineChecker,
 		batchProviders: map[string]BatchItemProvider{"journal_entry": &journalEntryBatchProvider{}},
 	}
 	for _, opt := range opts {
@@ -183,7 +206,7 @@ func (s *Service) Update(ctx context.Context, identity auth.Identity, id uuid.UU
 		if err := validate(after); err != nil {
 			return err
 		}
-		if err := validateUpdate(ctx, q, before, after); err != nil {
+		if err := validateUpdate(ctx, tx, q, s.linkedAccount, before, after); err != nil {
 			return err
 		}
 		row, err := q.UpdateAccount(ctx, accountingsql.UpdateAccountParams{
@@ -218,6 +241,15 @@ func (s *Service) SetActive(ctx context.Context, identity auth.Identity, id uuid
 			if mapped {
 				return problem("conflict", "Mapped accounts cannot be deactivated")
 			}
+			if s.linkedAccount != nil {
+				linked, err := s.linkedAccount(ctx, tx, before.CompanyID, id)
+				if err != nil {
+					return err
+				}
+				if linked {
+					return problem("conflict", "Bank-linked accounts cannot be deactivated")
+				}
+			}
 		}
 		result, err = setActive(ctx, tx, q, identity, before, active)
 		return err
@@ -241,6 +273,15 @@ func (s *Service) Delete(ctx context.Context, identity auth.Identity, id uuid.UU
 		}
 		if mapped {
 			return problem("conflict", "Mapped accounts cannot be deleted or deactivated")
+		}
+		if s.linkedAccount != nil {
+			linked, err := s.linkedAccount(ctx, tx, before.CompanyID, id)
+			if err != nil {
+				return err
+			}
+			if linked {
+				return problem("conflict", "Bank-linked accounts cannot be deleted or deactivated")
+			}
 		}
 		hasChildren, err := q.HasChildren(ctx, accountingsql.HasChildrenParams{CompanyID: before.CompanyID, ParentID: id})
 		if err != nil {

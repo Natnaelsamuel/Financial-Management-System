@@ -13,6 +13,7 @@ import (
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/audit"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/auth"
+	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/banking"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/company"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/partners"
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/platform/config"
@@ -55,11 +56,18 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	logs := audit.NewHandler(pool, logger)
 	companyHandler.RegisterAudit(router, logs)
 	companyHandler.RegisterPlatform(router, logs)
-	acctService := accounting.NewService(pool, companies, accounting.WithTaxRateUsageChecker(partners.IsTaxRateUsed))
+	acctService := accounting.NewService(
+		pool,
+		companies,
+		accounting.WithTaxRateUsageChecker(partners.IsTaxRateUsed),
+		accounting.WithLinkedAccountChecker(banking.IsAccountLinked),
+	)
 	accounting.NewHandler(acctService, logger).Register(router, sessions.Authenticate, companyHandler)
 	partnerService := partners.NewService(pool, companies, acctService)
 	partners.RegisterBatchItemTypes(acctService, partnerService)
 	partners.NewHandler(partnerService, logger).Register(router, sessions.Authenticate, companyHandler)
+	bankingService := banking.NewService(pool, companies, acctService)
+	banking.NewHandler(bankingService, logger).Register(router, sessions.Authenticate, companyHandler)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,
 		Handler:           router,

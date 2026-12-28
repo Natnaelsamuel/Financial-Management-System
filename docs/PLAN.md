@@ -1101,3 +1101,242 @@ Use this copy. Do not invent statistics.
 | Languages | English only. |
 | Contact | mailto link, real lead capture only in Step W.8. |
 | Legal pages | Drafts, flagged for legal review. * |
+
+---
+
+# Phase 5: Banking and Cash (Steps 5.1 to 5.11)
+
+**Goal:** know what is in every bank and cash account and prove it against the bank. A finance user can register bank accounts, record deposits, withdrawals, and transfers, import bank statements, and reconcile each month until the difference is zero.
+
+**Done when:** every bank transaction posts a balanced journal entry, a completed reconciliation proves that the ledger balance equals the statement balance plus outstanding deposits minus outstanding payments, a ledger line can be cleared only once, a transaction that has been reconciled cannot be voided without first undoing the reconciliation, and bank transaction numbers have no gaps.
+
+Step numbers use the phase first (Step 5.1, 5.2, and so on). The rules for this phase are in `AGENTS.md`. Before each step, read `docs/STATUS.md`, and read `docs/DECISIONS.md` only where it applies. If the existing code differs from what this plan assumes, adapt to the code and log the difference in `docs/DECISIONS.md`.
+
+## New module
+
+A new module `banking` (schema `banking`). It posts only through `accounting.Poster` and the document reverser. It reads ledger data only through exported `accounting` functions (list posted lines for an account, balance as of a date). It never writes accounting tables. It calls `audit` for every change. `accounting` learns about banking only through small interfaces that `banking` implements and `main.go` wires (the same pattern as the tax rate usage checker).
+
+## How reconciliation works here
+
+All money movements on a bank account already reach the ledger: receipts, vendor payments, refunds, bank transactions, manual entries, and the opening balance. Reconciliation matches those **ledger lines on the bank's ledger account** against the bank statement. It never needs to know which document created a line.
+
+- **Signed amount of a ledger line** = debit minus credit on the bank account. Money in is positive, money out is negative.
+- **Starting point.** Each bank account is activated for reconciliation with a start date and the bank statement balance at that date. Deposits in transit and outstanding payments at that date are entered as opening items. The system proves the start: statement balance plus signed opening items must equal the ledger balance at the start date.
+- **Session.** For a statement date and ending balance, the user ticks the items that appear on the statement. Cleared balance = beginning balance + sum of ticked items. Difference = statement ending balance minus cleared balance. Completion requires a difference of zero.
+- **Beginning balance** = the previous completed reconciliation's statement ending balance, or the starting statement balance for the first one.
+- **Proof.** For any completed reconciliation: ledger balance as of the statement date = statement ending balance + uncleared items as of that date (deposits positive, payments negative).
+- Cleared status lives only in banking tables. Ledger lines never change.
+
+## Roles for Phase 5
+
+| Action | Admin | Finance |
+|---|:---:|:---:|
+| View bank accounts, transactions, statements, reconciliations, reports | Yes | Yes |
+| Create, edit, deactivate bank accounts | Yes | No |
+| Set up and activate reconciliation (start point, opening items) | Yes | No |
+| Create and edit draft bank transactions, post them | Yes | Yes |
+| Void a bank transaction | Yes | No |
+| Import statements, delete an unmatched statement | Yes | Yes |
+| Create, tick, and complete a reconciliation | Yes | Yes |
+| Undo a completed reconciliation | Yes | No |
+
+## Step 5.1: Bank accounts
+
+**Table** `banking.bank_accounts` (tenant table: RLS in the same migration, isolation tests, unique `(company_id, id)`): id, company_id, name, kind (`bank` or `cash`), account_id (the ledger account, composite foreign key), bank_name, account_number, default_fee_account_id (nullable), default_interest_account_id (nullable), import_profile (JSONB, nullable), reconcile_start_date, reconcile_start_balance, reconcile_activated_by, reconcile_activated_at (all nullable), is_active, notes, version, created_by, created_at, updated_at. Unique on (company_id, account_id) and (company_id, name).
+
+**Endpoints:** `GET /bank-accounts`, `POST /bank-accounts`, `GET /bank-accounts/{id}`, `PATCH /bank-accounts/{id}` (needs `version`), `POST /bank-accounts/{id}/deactivate`, `POST /bank-accounts/{id}/reactivate`, `GET /bank-accounts/{id}/balance?as_of=`.
+
+**Rules**
+- Admin writes, Finance reads.
+- The ledger account must be active, postable, of type asset, not mapped as a control account, and not linked to another bank account. Suggest accounts with subtype `bank` or `cash` in the create form.
+- A linked ledger account cannot be deactivated, deleted, retyped, or made a header. Add this to the existing mapped-account guard through a `LinkedAccountChecker` interface that `banking` implements.
+- Default fee accounts must be active postable expense accounts. Default interest accounts must be active postable revenue accounts.
+- Cash accounts (`kind = cash`) cannot have statements or reconciliations. They can be used in transactions and transfers.
+- Deactivation requires a zero ledger balance and no draft transactions. Return the blocking reason.
+- `balance` returns the ledger balance as of the date (default today) from the ledger, never stored.
+- Add the `ClearedLineChecker` interface to `accounting` with a default that always answers no. It is implemented in Step 5.5.
+
+**Tests:** CRUD and roles; account type and control account rules; linked account guard; duplicate links refused; deactivation rules; balance as of dates; isolation; RLS guard; audit rows.
+
+## Step 5.2: Bank transactions (deposits, withdrawals, transfers)
+
+**Table** `banking.bank_transactions` (tenant table): id, company_id, kind (`deposit`, `withdrawal`, `transfer`), bank_account_id, counter_account_id (nullable), to_bank_account_id (nullable), txn_date, amount (above zero), reference, description, number (nullable until posted), number_seq, status (`draft`, `posted`, `void`), journal_entry_id, batch_id (nullable, composite foreign key to journal batches), version, created_by, created_at, updated_at, posted_by, posted_at, voided_by, voided_at, void_reason, void_entry_id. Check constraints per kind: deposit and withdrawal need `counter_account_id` and no `to_bank_account_id`; transfer needs `to_bank_account_id`, a different account, and no counter account.
+
+**Endpoints:** `GET /bank-transactions` (filters: kind, status, bank account, date range, text; paginated), `POST /bank-transactions` (draft), `GET /bank-transactions/{id}`, `PUT /bank-transactions/{id}` (drafts only, needs `version`), `DELETE /bank-transactions/{id}` (drafts only), `POST /bank-transactions/{id}/post`, `POST /bank-transactions/{id}/void` (Admin, body: `reason`).
+
+**Posting** (one transaction): lock the bank accounts (by id), then the transaction, validate, take a number (`DEP-000001`, `WDL-000001`, `TRF-000001`, keys `bank_deposit`, `bank_withdrawal`, `bank_transfer`), and post through `Poster` with `source_type = bank_transaction`:
+- Deposit: debit the bank account's ledger account, credit the counter account.
+- Withdrawal: debit the counter account, credit the bank account's ledger account.
+- Transfer: debit the destination bank account's ledger account, credit the source's.
+
+**Rules**
+- Bank accounts must be active. The counter account must be active and postable, must not be a control account (use receipts and payments for those), and must not be linked to a bank account (use a transfer).
+- The date must fall in an open period. Amounts are strings.
+- Void (Admin only) reverses the entry through the document reverser and keeps the number. Once Step 5.5 exists, it is refused with `has_cleared_bank_lines` when the line is cleared.
+- Reverse and copy on these journal entries are refused with `managed_by_document`. Add `bank_transaction` to the document source types.
+- Batch mode: register `bank_transaction` as a batch item type. In batch mode a single post is refused with `batch_mode_requires_batch`. Voids post immediately.
+- Bank charges and VAT on charges are posted gross to the counter account. No tax split.
+- No balance check. An overdrawn account is allowed.
+
+**Tests:** create, edit, delete drafts; posting entries for each kind; invalid counter accounts; same-account transfer refused; closed period; numbering gap-free under 20 concurrent posts; failed post consumes no number; void keeps the number; batch mode refusal and mixed batch posting; roles; isolation; audit rows; reverse and copy refused.
+
+## Step 5.3: Bank statements
+
+**Tables** (tenant tables):
+- `banking.bank_statements`: id, company_id, bank_account_id, period_from, period_to, opening_balance (nullable), closing_balance (nullable), file_name, file_hash, line_count, imported_by, imported_at. Unique on (bank_account_id, file_hash).
+- `banking.bank_statement_lines`: id, company_id, statement_id, bank_account_id, line_number, txn_date, description, reference, amount (signed: in positive, out negative), balance_after (nullable), line_hash, status (`unmatched`, `matched`, `ignored`). Unique on (bank_account_id, line_hash) to avoid duplicates across overlapping files. The hash covers date, amount, description, reference, balance, and an occurrence counter, so identical lines inside one file are kept.
+
+**Endpoints:** `PUT /bank-accounts/{id}/import-profile`, `POST /bank-accounts/{id}/statements/import` (multipart: `file`, `mapping`, `dry_run`), `GET /bank-accounts/{id}/statements`, `GET /bank-statements/{id}` (paginated lines), `PATCH /bank-statement-lines/{id}` (set `ignored` or `unmatched`), `DELETE /bank-statements/{id}`.
+
+**Rules**
+- Bank accounts of kind `bank` only. File: UTF-8 CSV (a byte order mark is allowed), at most 5 MB and 5,000 lines.
+- The mapping names the columns: date (with a format such as `DD/MM/YYYY`, `YYYY-MM-DD`, or `MM/DD/YYYY`), description, reference (optional), balance (optional), and either one amount column (signed) or separate debit (money out) and credit (money in) columns. It sets the decimal and thousands separators. The mapping is saved as the account's import profile.
+- Dry run returns the first 20 parsed lines, row errors, the number of lines that would be skipped as duplicates, and a check of opening balance plus sum of amounts against the closing balance (a warning only).
+- A real import is all-or-nothing. Lines whose hash already exists are skipped and counted, not errors.
+- Statement lines are reference data. They never change the ledger and are never edited, except for the ignored flag.
+- A statement can be deleted only when none of its lines are matched in a completed reconciliation. The deletion is audited.
+- Both roles can import. All dates are Gregorian.
+
+**Tests:** signed amounts and separate debit and credit columns; date formats; separators; byte order mark; duplicate file refused; overlapping files skip duplicate lines; identical lines in one file kept; dry run saves nothing; bad rows reported; balance check warning; delete rules; cash account refused; roles; isolation; audit rows.
+
+## Step 5.4: Reconciliation setup
+
+**Table** `banking.opening_items` (tenant table): id, company_id, bank_account_id, kind (`deposit_in_transit` or `outstanding_payment`), item_date, reference, description, amount (above zero; the signed value is positive for deposits and negative for payments), cleared_in_reconciliation_id (nullable), created_by, created_at.
+
+**Endpoints:** `GET /bank-accounts/{id}/reconciliation-setup`, `PUT /bank-accounts/{id}/reconciliation-setup` (start_date, start_balance), `POST /bank-accounts/{id}/opening-items`, `DELETE /opening-items/{id}`, `POST /bank-accounts/{id}/reconciliation-setup/activate`.
+
+**Rules**
+- Admin only. Bank accounts of kind `bank` only.
+- The setup response shows the ledger balance as of the start date, the start statement balance, the signed total of opening items, and `difference = start_balance + opening items total - ledger balance`.
+- Activation requires a difference of exactly zero, and then sets the activation fields. After activation the start date, start balance, and opening items can no longer change, and ledger lines dated on or before the start date count as cleared.
+- Opening items must be dated on or before the start date and can be deleted only before activation.
+- **Back-dating guard.** After activation, posting a journal line to the bank's ledger account dated on or before the start date is refused with `before_reconciliation_start`. Add a `BankPostingGuard` interface to `accounting` that `Poster` calls for each line, implemented by `banking`.
+- Activation is audited, with the proof figures in the audit entry.
+
+**Tests:** difference calculation; activation refused when not zero and allowed when zero; locked after activation; back-dated posting refused after activation and allowed before; item validation; roles; isolation; audit rows.
+
+## Step 5.5: Reconciliation sessions
+
+**Tables** (tenant tables):
+- `banking.reconciliations`: id, company_id, bank_account_id, reconciliation_number (nullable until completed, `REC-000001`, key `reconciliation`), statement_id (nullable), statement_date, statement_ending_balance, beginning_balance, status (`draft`, `completed`, `undone`), version, created_by, created_at, updated_at, completed_by, completed_at, undone_by, undone_at, undo_reason.
+- `banking.reconciliation_items`: id, company_id, reconciliation_id, bank_account_id, journal_line_id (nullable), opening_item_id (nullable), signed_amount, statement_line_id (nullable), is_active (true while the reconciliation is draft or completed). Exactly one of `journal_line_id` and `opening_item_id` is set.
+- Partial unique indexes: one active item per (company_id, journal_line_id) and per (company_id, opening_item_id), and only one draft reconciliation per bank account.
+
+**Endpoints:** `POST /bank-accounts/{id}/reconciliations` (statement_date, statement_ending_balance, optional statement_id), `GET /bank-accounts/{id}/reconciliations`, `GET /reconciliations/{id}`, `PUT /reconciliations/{id}` (statement_date, ending balance; drafts only, needs `version`), `POST /reconciliations/{id}/items` (body: `tick` and `untick` lists of `{type, id}`), `POST /reconciliations/{id}/complete`, `DELETE /reconciliations/{id}` (drafts only), `POST /reconciliations/{id}/undo` (Admin, body: `reason`).
+
+**Candidate items:** posted ledger lines on the bank's ledger account with an entry date after the start date and on or before the statement date, that are not cleared in another active reconciliation, plus uncleared opening items dated on or before the statement date. The response gives each item's date, number, description, source, signed amount, and ticked state, and the totals: beginning balance, cleared total, cleared balance, difference, and counts of ticked and unticked items.
+
+**Rules**
+- The statement date must be after the previous completed reconciliation's date and not before the start date.
+- A draft is created with **reversal pairs** pre-ticked: when an entry and its reversal both qualify, they net to zero and are ticked together (the user can untick).
+- Ticking a line already cleared elsewhere fails with `already_cleared`. When two sessions tick the same line at once, exactly one wins, enforced by the unique index.
+- **Complete** (Admin or Finance) requires `difference = 0.00`. In one transaction it locks the bank account, the reconciliation, and the ticked lines (ordered by id), rechecks the sums, assigns `REC-000001`, marks the items final, sets `cleared_in_reconciliation_id` on ticked opening items, and writes the audit record with the totals.
+- **Undo** (Admin only, reason required) works only on the latest completed reconciliation of the bank account. It frees its items and marks it `undone`. Completed reconciliations are otherwise immutable.
+- **Void guard.** Implement `ClearedLineChecker`: reversing or voiding any entry that has an actively cleared bank line is refused with 409 `has_cleared_bank_lines`, with the reconciliation numbers in `details`. This covers manual reversal and the void endpoints of invoices, bills, receipts, vendor payments, refunds, credit notes, debit notes, and bank transactions.
+- **Database backstops:** a trigger refuses moving a reconciliation to `completed` unless `statement_ending_balance = beginning_balance + sum of its active item amounts`; a trigger refuses any change to items of a completed reconciliation; a trigger on `accounting.journal_entries` refuses setting `reversed_by_entry_id` when any line of the entry is actively cleared.
+- Lock order: bank account, then reconciliation, then ledger lines ordered by id, then number sequences.
+
+**Tests**
+- Draft creation, candidate list, ticking, difference arithmetic, completion refused with a nonzero difference and allowed at zero.
+- Reversal pairs pre-ticked.
+- A cleared line cannot be ticked in a second reconciliation.
+- **Concurrency:** two sessions ticking the same line; two completions of the same reconciliation; a completion racing a void of a ticked entry. Exactly one outcome wins and no state is inconsistent.
+- Voids of a receipt, a vendor payment, and a bank transaction are refused once cleared, and allowed again after undo.
+- Undo only on the latest; completed items immutable; trigger backstops through raw SQL.
+- Proof: for a completed reconciliation, the ledger balance as of the date equals the statement balance plus uncleared items.
+- Numbering; roles (Finance cannot undo); isolation; audit rows.
+
+## Step 5.6: Auto-match and statement shortcuts
+
+**Endpoints:** `GET /reconciliations/{id}/suggestions`, `POST /reconciliations/{id}/suggestions/accept` (body: list of `{statement_line_id, item}` pairs), `POST /reconciliations/{id}/match` (manual: one statement line to one or more items whose signed total equals the line amount), `POST /bank-statement-lines/{id}/create-transaction` (body: `counter_account_id`, optional `description`).
+
+**Rules**
+- Suggestions pair one statement line with one ledger item, within the reconciliation window. Score: exact amount and the reference appears in the ledger description or reference (high); exact amount and date within 3 days (medium); exact amount and date within 10 days (low). Each ledger item and each statement line is suggested at most once, best score first. Nothing is applied until the user accepts.
+- Accepting ticks the item, links the statement line to it, and marks the line `matched`. Unticking clears the link.
+- Manual matching supports several ledger items against one statement line. The signed totals must be equal.
+- `create-transaction` creates a **draft** bank transaction from an unmatched statement line (money in becomes a deposit, money out a withdrawal), dated on the line. It suggests the bank account's default fee or interest account when the description contains a fee or interest keyword (a short list kept in code). The user reviews and posts it, and it then appears as a candidate item.
+- A statement line is `matched` only while its reconciliation is active.
+
+**Tests:** scoring and ordering fixtures; one-to-one exclusivity; accept and unaccept; manual many-to-one; unequal totals refused; create-transaction produces the right draft and counter suggestion; a completed reconciliation marks lines matched and undo reverts them; roles; isolation; audit rows.
+
+## Step 5.7: Banking reports
+
+**Endpoints**
+- `GET /bank-accounts/{id}/register?from=&to=&status=`: ledger lines on the account with date, number, description, source, signed amount, running balance, cleared state, and the reconciliation number. `status` is `all`, `cleared`, or `uncleared`.
+- `GET /reports/outstanding-items?bank_account_id=&as_of=`: uncleared deposits and payments as of a date, with totals.
+- `GET /reconciliations/{id}/report`: statement date and ending balance, cleared deposits and payments (with counts and totals), outstanding items as of the statement date, the adjusted ledger balance, and a `proof_difference` that must be 0.00.
+- `GET /reports/cash-position?as_of=`: for every bank and cash account, the ledger balance, the last reconciled date and statement balance, the number and total of outstanding items, and grand totals.
+
+**Rules:** all reads use one repeatable-read snapshot. Historical results are correct: a line counts as cleared as of a date only if its reconciliation was completed on or before that date and not undone on or before it. Finance and Admin can read all.
+
+**Tests:** hand-calculated fixtures; as-of cases around completion and undo; proof difference zero after any sequence; cash position totals match the ledger; isolation.
+
+## Step 5.8: PDF output
+
+**Endpoints:** `GET /reconciliations/{id}/pdf`, `GET /bank-transactions/{id}/pdf` (a voucher), `GET /bank-accounts/{id}/register/pdf?from=&to=`.
+
+**Rules:** same PDF approach as before. The reconciliation PDF follows the report layout and ends with prepared by, reviewed by, and date lines. Vouchers show the number, kind, accounts, amount, reference, and signature lines. Drafts and voids carry watermarks. Latin text only.
+
+**Tests:** each PDF generates and is non-empty; watermarks; filenames; roles; cross-tenant access denied; text extraction of the number and amounts.
+
+## Step 5.9: Frontend, bank accounts and transactions
+
+- Bank accounts list and form (Admin): ledger account picker with suggestions, kind, bank details, default fee and interest accounts, and a balance column. Deactivate and reactivate, with the blocking reason shown.
+- Transactions list with filters (kind, status, account, date, text) and status badges. New transaction form with kind tabs (Deposit, Withdrawal, Transfer), account pickers that exclude invalid choices, and real-time or batch behavior (Save and post, or Add to batch). Detail page with the linked journal entry, PDF, Post, Void (Admin, reason dialog), and Delete draft. Show the `has_cleared_bank_lines` error clearly, with a link to the reconciliation.
+- Batch screens list bank transactions with the other item types.
+- Update the receipt, vendor payment, and refund forms so the cash or bank account picker lists registered bank accounts first.
+
+**Tests:** Playwright flow covering create a bank account, post a deposit, a withdrawal, and a transfer, void one as Admin, and confirm Finance cannot see Void.
+
+## Step 5.10: Frontend, statements, reconciliation, reports
+
+- Statement import wizard: upload, column mapping with a live preview and a saved profile, the dry-run result (errors, duplicates, balance check), then confirm.
+- Reconciliation setup (Admin): start date and balance, opening items table, the live difference with a clear explanation, then Activate.
+- **Reconciliation workspace:** a header with statement date, ending balance, beginning balance, cleared balance, and a prominent difference that turns green at zero. Two panels: statement lines on the left (matched, unmatched, ignored) and ledger items on the right with checkboxes, sortable and searchable. Buttons: Suggest matches (with a confidence badge, Accept selected, and Accept all high), Match selected, Create transaction from this line, Tick all visible, and Complete (enabled at zero difference). Keyboard-friendly ticking. Autosave of ticks.
+- Reconciliation list and detail pages with the report, PDF, and Undo (Admin, reason dialog).
+- Reports: bank register, outstanding items, and cash position (also as a card on the workspace home).
+
+**Tests:** Playwright flow covering import a statement, activate reconciliation, accept suggestions, complete at zero, try to void a cleared receipt and see the error, undo as Admin, and view the cash position.
+
+## Step 5.11: Hardening and manual tests
+
+- **Invariant test:** random sequences of receipts, vendor payments, refunds, bank transactions (all kinds), manual entries on the bank account, voids, reconciliation ticking, completion, and undo. After every operation assert: each bank account's ledger balance equals the sum of its lines; for every completed reconciliation the proof difference is zero; no ledger line is cleared twice; no entry with an active cleared line has been reversed; the trial balance is balanced; bank transaction and reconciliation numbers have no gaps.
+- **Concurrency suite:** simultaneous ticks, simultaneous completions, a completion racing a void, and a batch post racing single posts, with no deadlocks.
+- **Performance:** seed about 50,000 ledger lines on one bank account and 5,000 statement lines. The candidate list, register, and reports should each take under one second. Record query plans in `docs/DECISIONS.md`.
+- Write `docs/PHASE_5_MANUAL_TESTS.md` in the style of the earlier guides, including a full cutover scenario (an outstanding payment at the start date) and a month-end reconciliation.
+- Update the OpenAPI file, `docs/STATUS.md`, and the README. If Step W.8 was done, extend `make seed` with a bank account, a statement, and a completed reconciliation.
+
+## Phase 5 acceptance checklist
+
+- [ ] Bank and cash accounts link one-to-one to ledger accounts, and linked accounts are protected.
+- [ ] Deposits, withdrawals, and transfers post balanced entries and have gap-free numbers. Reverse and copy are refused for them.
+- [ ] Statements import from CSV with a saved mapping, without duplicates.
+- [ ] The reconciliation start point is proven before activation.
+- [ ] A reconciliation completes only at zero difference, and the proof difference of every completed reconciliation is zero.
+- [ ] A ledger line can be cleared only once, even under concurrency.
+- [ ] A reconciled transaction cannot be voided or reversed until the reconciliation is undone.
+- [ ] Only the latest reconciliation can be undone, by an Admin with a reason.
+- [ ] Back-dated posting before the start date is refused.
+- [ ] Reports and PDFs are correct for historical dates.
+- [ ] Every new action is audited, and every new table has RLS and an isolation test.
+
+## Phase 5 decisions with defaults
+
+Use these defaults and log any change in `docs/DECISIONS.md`. Take the starred items to the finance specialist before building the step they affect.
+
+| Decision | Default |
+|---|---|
+| Reconciliation method | Tick ledger items against the statement, difference must be zero. * |
+| Cutover | Starting statement balance plus opening items, proven against the ledger. * |
+| Cheque register and post-dated cheques | Not built. Outstanding cheques appear as uncleared items. * |
+| Bank charges and interest | Entered as bank transactions to default accounts, no VAT split. * |
+| Transfers | Immediate. Transfers in transit are not modeled. |
+| Who can reconcile | Admin and Finance. Undo is Admin only. * |
+| Who posts and who reconciles | No separation rule. |
+| Statement format | CSV with a saved column mapping. Bank-specific formats and PDF statements are not parsed. * |
+| Statement dates | Gregorian. |
+| Many-to-one matching | Manual only. Automatic matching is one-to-one. |
+| Cash accounts | Transactions and transfers only, no reconciliation. |
+| Foreign currency accounts | Not supported. Base currency only. |
+| Bank feeds and online banking | Not built. |
+| Attachments (scanned statements) | Not in Phase 5. |

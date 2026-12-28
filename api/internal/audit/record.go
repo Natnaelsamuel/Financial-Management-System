@@ -108,7 +108,9 @@ var allowedFields = map[string][]string{
 		"withholding_amount", "total_settled", "force_withholding", "status", "journal_entry_id", "batch_id", "void_reason", "void_entry_id"},
 	"credit_note": {"customer_id", "original_invoice_id", "credit_note_number", "credit_note_date", "reason",
 		"status", "subtotal", "vat_total", "total", "journal_entry_id", "batch_id", "void_reason", "void_entry_id"},
-	"allocation":  {"customer_id", "invoice_id", "receipt_id", "credit_note_id", "amount", "status", "applied_on", "reversed_on"},
+	"allocation": {"customer_id", "invoice_id", "receipt_id", "credit_note_id", "amount", "status", "applied_on", "reversed_on"},
+	"bank_account": {"id", "company_id", "name", "kind", "account_id", "bank_name", "account_number",
+		"default_fee_account_id", "default_interest_account_id", "is_active", "notes", "version"},
 	"session":     {"active_company_id", "expires_at", "revoked"},
 	"email_token": {"purpose", "expires_at"},
 }

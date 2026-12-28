@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/Natnaelsamuel/Financial-Management-System/api/internal/accounting/accountingsql"
 )
 
@@ -45,7 +47,7 @@ func validateParentType(parent, account Account) error {
 	return nil
 }
 
-func validateUpdate(ctx context.Context, q *accountingsql.Queries, before, after Account) error {
+func validateUpdate(ctx context.Context, tx pgx.Tx, q *accountingsql.Queries, linkedAccount LinkedAccountChecker, before, after Account) error {
 	typeChanged := before.Type != after.Type
 	if before.IsSystem && typeChanged {
 		return fieldProblem("conflict", "System accounts cannot be retyped", "type")
@@ -58,6 +60,15 @@ func validateUpdate(ctx context.Context, q *accountingsql.Queries, before, after
 			}
 			if mapped {
 				return problem("conflict", "Mapped accounts cannot change type or become headers")
+			}
+			if linkedAccount != nil {
+				linked, err := linkedAccount(ctx, tx, before.CompanyID, before.ID)
+				if err != nil {
+					return err
+				}
+				if linked {
+					return problem("conflict", "Bank-linked accounts cannot change type or become headers")
+				}
 			}
 		}
 		posted, err := q.AccountHasPostings(ctx, accountingsql.AccountHasPostingsParams{CompanyID: before.CompanyID, AccountID: before.ID})
