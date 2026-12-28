@@ -60,7 +60,8 @@ type JournalLine struct {
 func isDocumentSourceType(sourceType string) bool {
 	switch sourceType {
 	case "sales_invoice", "receipt", "credit_note",
-		"purchase_bill", "vendor_payment", "debit_note", "refund":
+		"purchase_bill", "vendor_payment", "debit_note", "refund",
+		"bank_transaction":
 		return true
 	default:
 		return false

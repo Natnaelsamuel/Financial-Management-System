@@ -34,6 +34,7 @@ func NewHandler(service *Service, logger *slog.Logger) *Handler {
 func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) http.Handler, companies CompanyMiddleware) {
 	tenant := router.With(authenticate, requireTenantUser, companies.LoadMembership, companies.RequireUsableCompany)
 	members := tenant.With(companies.RequireRole(company.Admin, company.Finance))
+	memberWrites := members.With(auth.RequireCSRF)
 	admins := tenant.With(companies.RequireRole(company.Admin))
 	adminWrites := admins.With(auth.RequireCSRF)
 
@@ -44,6 +45,14 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	adminWrites.Patch("/api/v1/bank-accounts/{id}", h.updateBankAccount)
 	adminWrites.Post("/api/v1/bank-accounts/{id}/deactivate", h.setBankAccountActive(false))
 	adminWrites.Post("/api/v1/bank-accounts/{id}/reactivate", h.setBankAccountActive(true))
+
+	members.Get("/api/v1/bank-transactions", h.listBankTransactions)
+	members.Get("/api/v1/bank-transactions/{id}", h.getBankTransaction)
+	memberWrites.Post("/api/v1/bank-transactions", h.createBankTransaction)
+	memberWrites.Put("/api/v1/bank-transactions/{id}", h.updateBankTransaction)
+	memberWrites.Delete("/api/v1/bank-transactions/{id}", h.deleteBankTransaction)
+	memberWrites.Post("/api/v1/bank-transactions/{id}/post", h.postBankTransaction)
+	adminWrites.Post("/api/v1/bank-transactions/{id}/void", h.voidBankTransaction)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -159,6 +168,133 @@ func (h *Handler) getBankAccountBalance(w http.ResponseWriter, r *http.Request) 
 	h.respond(w, r, http.StatusOK, result, err)
 }
 
+func (h *Handler) listBankTransactions(w http.ResponseWriter, r *http.Request) {
+	query := r.URL.Query()
+	page, size, err := httpapi.Pagination(query)
+	if err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid pagination parameters"))
+		return
+	}
+	filters := bankTxnFilters{
+		kind:   query.Get("kind"),
+		status: query.Get("status"),
+		search: strings.TrimSpace(query.Get("q")),
+	}
+	if filters.kind != "" && filters.kind != "deposit" && filters.kind != "withdrawal" && filters.kind != "transfer" {
+		h.fail(w, r, fieldProblem("validation_failed", "kind must be deposit, withdrawal, or transfer", "kind"))
+		return
+	}
+	if filters.status != "" && filters.status != "draft" && filters.status != "posted" && filters.status != "void" {
+		h.fail(w, r, fieldProblem("validation_failed", "status must be draft, posted, or void", "status"))
+		return
+	}
+	if raw := strings.TrimSpace(query.Get("bank_account_id")); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil || id == uuid.Nil {
+			h.fail(w, r, fieldProblem("validation_failed", "Provide a valid bank_account_id", "bank_account_id"))
+			return
+		}
+		filters.bankAccountID = &id
+	}
+	if raw := strings.TrimSpace(query.Get("from")); raw != "" {
+		d, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			h.fail(w, r, fieldProblem("validation_failed", "from must be a valid YYYY-MM-DD date", "from"))
+			return
+		}
+		filters.fromDate = &d
+	}
+	if raw := strings.TrimSpace(query.Get("to")); raw != "" {
+		d, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			h.fail(w, r, fieldProblem("validation_failed", "to must be a valid YYYY-MM-DD date", "to"))
+			return
+		}
+		filters.toDate = &d
+	}
+	if strings.ContainsRune(filters.search, 0) {
+		h.fail(w, r, fieldProblem("validation_failed", "Search must be valid text", "q"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.ListBankTransactions(r.Context(), identity, filters, page, size)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) getBankTransaction(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetBankTransaction(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) createBankTransaction(w http.ResponseWriter, r *http.Request) {
+	var input NewBankTransaction
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid bank transaction fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.CreateBankTransaction(r.Context(), identity, input)
+	h.respond(w, r, http.StatusCreated, result, err)
+}
+
+func (h *Handler) updateBankTransaction(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input UpdateBankTransactionInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid bank transaction fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.UpdateBankTransaction(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) deleteBankTransaction(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	if err := h.service.DeleteBankTransaction(r.Context(), identity, id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) postBankTransaction(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.PostBankTransaction(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) voidBankTransaction(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input VoidBankTransactionInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid void fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.VoidBankTransaction(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
 func (h *Handler) id(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -187,7 +323,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status = http.StatusForbidden
 		case "not_found":
 			status = http.StatusNotFound
-		case "conflict", "version_conflict":
+		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "managed_by_document", "has_cleared_bank_lines":
 			status = http.StatusConflict
 		}
 		var details []map[string]any

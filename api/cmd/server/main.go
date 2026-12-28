@@ -67,6 +67,7 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	partners.RegisterBatchItemTypes(acctService, partnerService)
 	partners.NewHandler(partnerService, logger).Register(router, sessions.Authenticate, companyHandler)
 	bankingService := banking.NewService(pool, companies, acctService)
+	banking.RegisterBatchItemTypes(acctService, bankingService)
 	banking.NewHandler(bankingService, logger).Register(router, sessions.Authenticate, companyHandler)
 	server := &http.Server{
 		Addr:              cfg.HTTPAddr,

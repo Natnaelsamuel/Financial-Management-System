@@ -1485,6 +1485,246 @@ paths:
         "403": {$ref: "#/components/responses/CompanyForbidden"}
         "404": {$ref: "#/components/responses/ResourceNotFound"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-transactions:
+    get:
+      tags: [Banking]
+      operationId: listBankTransactions
+      summary: List bank transactions (deposits, withdrawals, transfers)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: kind
+          in: query
+          schema: {type: string, enum: [deposit, withdrawal, transfer]}
+        - name: status
+          in: query
+          schema: {type: string, enum: [draft, posted, void]}
+        - name: bank_account_id
+          in: query
+          schema: {type: string, format: uuid}
+        - name: from
+          in: query
+          schema: {type: string, format: date}
+        - name: to
+          in: query
+          schema: {type: string, format: date}
+        - name: q
+          in: query
+          schema: {type: string}
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/PageSize"
+      responses:
+        "200":
+          description: Paginated bank transactions
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, page, page_size]
+                properties:
+                  items:
+                    type: array
+                    items: {$ref: "#/components/schemas/BankTransaction"}
+                  page: {type: integer, minimum: 1}
+                  page_size: {type: integer, minimum: 1, maximum: 100}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Banking]
+      operationId: createBankTransaction
+      summary: Create a draft bank transaction (deposit, withdrawal, or transfer)
+      security:
+        - AccessCookie: []
+      parameters:
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/CreateBankTransactionRequest"}
+      responses:
+        "201":
+          description: Created draft bank transaction
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankTransaction"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "409":
+          description: Conflict (inactive bank account or closed batch)
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-transactions/{id}:
+    get:
+      tags: [Banking]
+      operationId: getBankTransaction
+      summary: Get a bank transaction
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Bank transaction details
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankTransaction"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    put:
+      tags: [Banking]
+      operationId: updateBankTransaction
+      summary: Update a draft bank transaction with optimistic version check
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/UpdateBankTransactionRequest"}
+      responses:
+        "200":
+          description: Updated draft bank transaction
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankTransaction"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Version conflict or transaction is not a draft
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    delete:
+      tags: [Banking]
+      operationId: deleteBankTransaction
+      summary: Delete a draft bank transaction
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Draft bank transaction deleted
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Only draft bank transactions can be deleted
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-transactions/{id}/post:
+    post:
+      tags: [Banking]
+      operationId: postBankTransaction
+      summary: Post a draft bank transaction (realtime mode only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Posted bank transaction with gap-free number (DEP-/WDL-/TRF-)
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankTransaction"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Closed period, batch mode requires batch, or not a draft
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-transactions/{id}/void:
+    post:
+      tags: [Banking]
+      operationId: voidBankTransaction
+      summary: Void a posted bank transaction by reversing its journal entry (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: "#/components/schemas/VoidBankTransactionRequest"}
+      responses:
+        "200":
+          description: Voided bank transaction (original number preserved)
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/BankTransaction"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Closed period, already void, or has cleared bank lines
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/reports/payables-reconciliation:
     get:
       tags: [Partners]
@@ -6919,3 +7159,64 @@ components:
         bank_account_id: {type: string, format: uuid}
         as_of: {type: string, format: date}
         balance: {type: string}
+    BankTransaction:
+      type: object
+      required: [id, company_id, kind, bank_account_id, txn_date, amount, reference, description, status, version, created_by, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        kind: {type: string, enum: [deposit, withdrawal, transfer]}
+        bank_account_id: {type: string, format: uuid}
+        counter_account_id: {type: string, format: uuid, nullable: true}
+        to_bank_account_id: {type: string, format: uuid, nullable: true}
+        txn_date: {type: string, format: date}
+        amount: {type: string}
+        reference: {type: string}
+        description: {type: string}
+        number: {type: string, nullable: true}
+        number_seq: {type: integer, nullable: true}
+        status: {type: string, enum: [draft, posted, void]}
+        journal_entry_id: {type: string, format: uuid, nullable: true}
+        batch_id: {type: string, format: uuid, nullable: true}
+        version: {type: integer, minimum: 1}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        posted_by: {type: string, format: uuid, nullable: true}
+        posted_at: {type: string, format: date-time, nullable: true}
+        voided_by: {type: string, format: uuid, nullable: true}
+        voided_at: {type: string, format: date-time, nullable: true}
+        void_reason: {type: string, nullable: true}
+        void_entry_id: {type: string, format: uuid, nullable: true}
+    CreateBankTransactionRequest:
+      type: object
+      required: [kind, bank_account_id, txn_date, amount]
+      properties:
+        kind: {type: string, enum: [deposit, withdrawal, transfer]}
+        bank_account_id: {type: string, format: uuid}
+        counter_account_id: {type: string, format: uuid, nullable: true}
+        to_bank_account_id: {type: string, format: uuid, nullable: true}
+        txn_date: {type: string, format: date}
+        amount: {type: string}
+        reference: {type: string, maxLength: 120}
+        description: {type: string, maxLength: 500}
+        batch_id: {type: string, format: uuid, nullable: true}
+    UpdateBankTransactionRequest:
+      type: object
+      required: [version, kind, bank_account_id, txn_date, amount]
+      properties:
+        version: {type: integer, minimum: 1}
+        kind: {type: string, enum: [deposit, withdrawal, transfer]}
+        bank_account_id: {type: string, format: uuid}
+        counter_account_id: {type: string, format: uuid, nullable: true}
+        to_bank_account_id: {type: string, format: uuid, nullable: true}
+        txn_date: {type: string, format: date}
+        amount: {type: string}
+        reference: {type: string, maxLength: 120}
+        description: {type: string, maxLength: 500}
+    VoidBankTransactionRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason: {type: string, minLength: 1, maxLength: 500}
+        void_date: {type: string, format: date}

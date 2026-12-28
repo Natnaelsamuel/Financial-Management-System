@@ -62,16 +62,12 @@ type Service struct {
 	hasDraftTxns DraftTransactionChecker
 }
 
-func defaultDraftTxnChecker(context.Context, pgx.Tx, uuid.UUID, uuid.UUID) (bool, error) {
-	return false, nil
-}
-
 func NewService(pool *db.Pool, companies CompanyTransactions, acct *accounting.Service, opts ...ServiceOption) *Service {
 	s := &Service{
 		db:           pool,
 		companies:    companies,
 		accounting:   acct,
-		hasDraftTxns: defaultDraftTxnChecker,
+		hasDraftTxns: HasDraftTransactions,
 	}
 	for _, opt := range opts {
 		if opt != nil {

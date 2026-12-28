@@ -70,6 +70,7 @@ func newFixture(t *testing.T, bankOpts ...banking.ServiceOption) fixture {
 	accounting.NewHandler(acctSvc, logger).Register(router, sessions.Authenticate, companyHandler)
 
 	bankSvc := banking.NewService(pool, companies, acctSvc, bankOpts...)
+	banking.RegisterBatchItemTypes(acctSvc, bankSvc)
 	banking.NewHandler(bankSvc, logger).Register(router, sessions.Authenticate, companyHandler)
 
 	return fixture{pool: pool, owner: owner, router: router, mail: mail, acctSvc: acctSvc, bankSvc: bankSvc}
@@ -168,6 +169,10 @@ func (c *client) failure(t *testing.T, method, path string, body any, wantStatus
 	}
 	require.NoError(t, json.Unmarshal(res.Body.Bytes(), &envelope))
 	require.Equal(t, wantCode, envelope.Error.Code, "body: %s", res.Body.String())
+}
+
+func decodeJSON(data []byte, out any) error {
+	return json.Unmarshal(data, out)
 }
 
 func decode[T any](t *testing.T, res *httptest.ResponseRecorder) T {
