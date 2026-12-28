@@ -459,13 +459,13 @@ test("meets Step W.6 SEO, icon, OG image, 404, and 1024/1440 responsive checks",
     expect(response.status(), parsedUrl.pathname).toBe(200);
   }
 
-  // Styled 404 page
+  expect(consoleErrors).toEqual([]);
+
+  // Styled 404 page (navigation intentionally logs a browser 404 console error)
   const missing = await page.goto("/this-page-does-not-exist");
   expect(missing?.status()).toBe(404);
   await expect(
     page.getByRole("heading", { level: 1, name: "Page not found" }),
   ).toBeVisible();
   await expect(page.getByRole("link", { name: "Back to home" })).toBeVisible();
-
-  expect(consoleErrors).toEqual([]);
 });
