@@ -10,6 +10,7 @@ import { marketingPages } from "@/content/marketing";
 export const metadata: Metadata = {
   title: marketingPages.terms.meta.title,
   description: marketingPages.terms.meta.description,
+  alternates: { canonical: "/terms" },
   openGraph: {
     title: marketingPages.terms.meta.title,
     description: marketingPages.terms.meta.description,

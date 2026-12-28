@@ -13,7 +13,7 @@ export function MarketingFooter() {
           <div className="max-w-xs">
             <Link
               href={brand.links.home}
-              className="mk-heading mk-focus-light inline-flex items-center gap-2.5 rounded-md text-[19px] font-bold tracking-[-0.025em] text-[var(--mk-ink)]"
+              className="mk-heading mk-focus-light inline-flex min-h-[44px] items-center gap-2.5 rounded-md text-[19px] font-bold tracking-[-0.025em] text-[var(--mk-ink)]"
             >
               <BrandMark tone="dark" />
               <span>{brand.name}</span>

@@ -395,3 +395,77 @@ test("renders Step W.5 inner pages with unique metadata and honest content", asy
 
   expect(consoleErrors).toEqual([]);
 });
+
+test("meets Step W.6 SEO, icon, OG image, 404, and 1024/1440 responsive checks", async ({
+  page,
+  request,
+}) => {
+  const consoleErrors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") consoleErrors.push(msg.text());
+  });
+  page.on("pageerror", (err) => consoleErrors.push(err.message));
+
+  await page.emulateMedia({ reducedMotion: "reduce" });
+
+  // Canonical links across all public routes
+  for (const route of publicRoutes) {
+    await page.goto(route.path);
+    const canonical = await page
+      .locator('link[rel="canonical"]')
+      .getAttribute("href");
+    expect(canonical, `canonical for ${route.path}`).toBeTruthy();
+    if (route.path !== "/") {
+      expect(canonical).toContain(route.path);
+    }
+  }
+
+  // Organization structured data on /
+  await page.goto("/");
+  const ldJson = await page
+    .locator('script[type="application/ld+json"]')
+    .first()
+    .textContent();
+  expect(ldJson).toBeTruthy();
+  const parsed = JSON.parse(ldJson ?? "{}");
+  expect(parsed["@type"]).toBe("Organization");
+  expect(parsed.name).toBe("Mizan");
+
+  // Responsive overflow pass at 360, 768, 1024, 1440, 1920
+  for (const width of [360, 768, 1024, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(overflow, `horizontal overflow at ${width}px`).toBe(false);
+  }
+
+  // SEO assets: icon, apple-icon, and resolved OG/Twitter images
+  for (const assetPath of ["/icon.svg", "/apple-icon"]) {
+    const response = await request.get(assetPath);
+    expect(response.status(), assetPath).toBe(200);
+  }
+  const ogImage = await page
+    .locator('meta[property="og:image"]')
+    .getAttribute("content");
+  const twitterImage = await page
+    .locator('meta[name="twitter:image"]')
+    .getAttribute("content");
+  expect(ogImage).toBeTruthy();
+  expect(twitterImage).toBeTruthy();
+  for (const imageUrl of [ogImage!, twitterImage!]) {
+    const parsedUrl = new URL(imageUrl);
+    const response = await request.get(parsedUrl.pathname);
+    expect(response.status(), parsedUrl.pathname).toBe(200);
+  }
+
+  // Styled 404 page
+  const missing = await page.goto("/this-page-does-not-exist");
+  expect(missing?.status()).toBe(404);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Page not found" }),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: "Back to home" })).toBeVisible();
+
+  expect(consoleErrors).toEqual([]);
+});

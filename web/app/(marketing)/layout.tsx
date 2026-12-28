@@ -33,12 +33,20 @@ export const metadata: Metadata = {
     template: `%s | ${brand.name}`,
   },
   description: brand.description,
+  alternates: {
+    canonical: "/",
+  },
   openGraph: {
     type: "website",
     siteName: brand.name,
     title: `${brand.name} — ${brand.tagline}`,
     description: brand.description,
     url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: `${brand.name} — ${brand.tagline}`,
+    description: brand.description,
   },
 };
 
@@ -51,10 +59,25 @@ export default async function MarketingLayout({
   const signedIn =
     cookieStore.has("access_token") || cookieStore.has("refresh_token");
 
+  const organizationLd = {
+    "@context": "https://schema.org",
+    "@type": "Organization",
+    name: brand.name,
+    url: brand.siteUrl,
+    description: brand.description,
+    email: brand.contactEmail,
+  };
+
   return (
     <div
       className={`mk-root ${plusJakartaSans.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(organizationLd).replace(/</g, "\\u003c"),
+        }}
+      />
       <MarketingProvider>
         <div className="flex min-h-svh flex-col">
           <MarketingNavbar signedIn={signedIn} />

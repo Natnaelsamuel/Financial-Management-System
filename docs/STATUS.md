@@ -1,7 +1,7 @@
 # Project status
 
-Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), Phase 4 Steps 4.1–4.12, and Phase W Steps W.1–W.5 (complete marketing site: home page and all inner pages) are implemented across `api/`, migrations `000001`–`000032`, `web/`, and [openapi.yaml](../api/openapi.yaml).
-Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, Step 4.13 (invariant test added in `partners/invariants_test.go`), and Phase W Steps W.6–W.8; see [HISTORY.md](HISTORY.md) for per-step history.
+Phase 1 (auth, tenancy, team, audit, COA), Phase 2 (Steps 2.1–2.9), Phase 3 (Steps 3.1–3.11), Phase 4 Steps 4.1–4.12, and Phase W Steps W.1–W.6 (marketing site polish, SEO/OG/icon assets, canonicals, JSON-LD, dynamic imports, global 404) are implemented across `api/`, migrations `000001`–`000032`, `web/`, and [openapi.yaml](../api/openapi.yaml).
+Remaining: Step 2.10 hardening/demo items (200k-line benchmark, route-inventory test, `make seed`, README ledger section), Step 3.12, Step 4.13 (invariant test added in `partners/invariants_test.go`), and Phase W Steps W.7–W.8 (plus Lighthouse/Playwright re-run with Docker Desktop); see [HISTORY.md](HISTORY.md) for per-step history.
 
 ## Modules and tables
 
