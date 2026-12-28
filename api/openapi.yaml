@@ -2106,6 +2106,295 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-accounts/{id}/reconciliations:
+    get:
+      tags: [Banking]
+      operationId: listBankReconciliations
+      summary: List reconciliations for a bank account
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - name: page
+          in: query
+          schema: {type: integer, minimum: 1, default: 1}
+        - name: page_size
+          in: query
+          schema: {type: integer, minimum: 1, maximum: 100, default: 25}
+      responses:
+        "200":
+          description: Paginated list of reconciliations
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationListResponse"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    post:
+      tags: [Banking]
+      operationId: createBankReconciliation
+      summary: Create a draft reconciliation with qualifying reversal pairs pre-ticked
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statement_date, statement_ending_balance]
+              properties:
+                statement_date: {type: string, format: date}
+                statement_ending_balance: {type: string}
+                statement_id: {type: string, format: uuid, nullable: true}
+      responses:
+        "201":
+          description: Created draft reconciliation
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationDetail"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Setup not activated or draft reconciliation already exists
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reconciliations/{id}:
+    get:
+      tags: [Banking]
+      operationId: getBankReconciliation
+      summary: Get reconciliation detail, candidate items, and totals
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Reconciliation detail
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationDetail"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    put:
+      tags: [Banking]
+      operationId: updateBankReconciliation
+      summary: Update draft reconciliation statement_date and statement_ending_balance
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, statement_date, statement_ending_balance]
+              properties:
+                version: {type: integer, minimum: 1}
+                statement_date: {type: string, format: date}
+                statement_ending_balance: {type: string}
+      responses:
+        "200":
+          description: Updated draft reconciliation
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationDetail"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Not draft, version conflict, or ticked items after new date
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+    delete:
+      tags: [Banking]
+      operationId: deleteBankReconciliation
+      summary: Delete a draft reconciliation
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "204":
+          description: Draft reconciliation deleted
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Only draft reconciliations can be deleted
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reconciliations/{id}/items:
+    post:
+      tags: [Banking]
+      operationId: updateBankReconciliationItems
+      summary: Tick or untick candidate items on a draft reconciliation
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tick:
+                  type: array
+                  items: {$ref: "#/components/schemas/ReconciliationItemRef"}
+                untick:
+                  type: array
+                  items: {$ref: "#/components/schemas/ReconciliationItemRef"}
+      responses:
+        "200":
+          description: Updated reconciliation detail
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationDetail"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Not draft or item already cleared in another reconciliation
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reconciliations/{id}/complete:
+    post:
+      tags: [Banking]
+      operationId: completeBankReconciliation
+      summary: Complete a draft reconciliation when difference is exactly 0.00
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      responses:
+        "200":
+          description: Completed reconciliation detail
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationDetail"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Not draft or difference is non-zero
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reconciliations/{id}/undo:
+    post:
+      tags: [Banking]
+      operationId: undoBankReconciliation
+      summary: Undo the latest completed reconciliation (Admin only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: {type: string, maxLength: 500}
+      responses:
+        "200":
+          description: Undone reconciliation detail
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationDetail"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Not completed or not the latest completed reconciliation
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/reports/payables-reconciliation:
     get:
       tags: [Partners]
@@ -7718,3 +8007,68 @@ components:
         items:
           type: array
           items: {$ref: "#/components/schemas/OpeningItem"}
+    Reconciliation:
+      type: object
+      required: [id, company_id, bank_account_id, statement_date, statement_ending_balance, beginning_balance, status, version, created_by, created_at, updated_at, undo_reason]
+      properties:
+        id: {type: string, format: uuid}
+        company_id: {type: string, format: uuid}
+        bank_account_id: {type: string, format: uuid}
+        reconciliation_number: {type: string, nullable: true}
+        number_seq: {type: integer, nullable: true}
+        statement_id: {type: string, format: uuid, nullable: true}
+        statement_date: {type: string, format: date}
+        statement_ending_balance: {type: string}
+        beginning_balance: {type: string}
+        status: {type: string, enum: [draft, completed, undone]}
+        version: {type: integer}
+        created_by: {type: string, format: uuid}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+        completed_by: {type: string, format: uuid, nullable: true}
+        completed_at: {type: string, format: date-time, nullable: true}
+        undone_by: {type: string, format: uuid, nullable: true}
+        undone_at: {type: string, format: date-time, nullable: true}
+        undo_reason: {type: string}
+    ReconciliationCandidate:
+      type: object
+      required: [type, id, date, number, description, source, signed_amount, ticked]
+      properties:
+        type: {type: string, enum: [journal_line, opening_item]}
+        id: {type: string, format: uuid}
+        date: {type: string, format: date}
+        number: {type: string}
+        description: {type: string}
+        source: {type: string}
+        signed_amount: {type: string}
+        ticked: {type: boolean}
+        statement_line_id: {type: string, format: uuid, nullable: true}
+    ReconciliationDetail:
+      allOf:
+        - {$ref: "#/components/schemas/Reconciliation"}
+        - type: object
+          required: [cleared_total, cleared_balance, difference, ticked_count, unticked_count, candidates]
+          properties:
+            cleared_total: {type: string}
+            cleared_balance: {type: string}
+            difference: {type: string}
+            ticked_count: {type: integer}
+            unticked_count: {type: integer}
+            candidates:
+              type: array
+              items: {$ref: "#/components/schemas/ReconciliationCandidate"}
+    ReconciliationListResponse:
+      type: object
+      required: [items, page, page_size]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/Reconciliation"}
+        page: {type: integer, minimum: 1}
+        page_size: {type: integer, minimum: 1, maximum: 100}
+    ReconciliationItemRef:
+      type: object
+      required: [type, id]
+      properties:
+        type: {type: string, enum: [journal_line, opening_item]}
+        id: {type: string, format: uuid}

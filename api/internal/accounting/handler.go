@@ -212,7 +212,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &issue) {
 		status := http.StatusBadRequest
 		switch issue.Code {
-		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "control_account_manual_entry", "managed_by_document", "before_reconciliation_start":
+		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "control_account_manual_entry", "managed_by_document", "before_reconciliation_start", "has_cleared_bank_lines":
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound

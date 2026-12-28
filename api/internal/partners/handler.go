@@ -254,7 +254,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.As(err, &issue) {
 		status := http.StatusBadRequest
 		switch issue.Code {
-		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "duplicate_vendor_invoice", "has_refunds", "before_reconciliation_start":
+		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "duplicate_vendor_invoice", "has_refunds", "before_reconciliation_start", "has_cleared_bank_lines":
 			status = http.StatusConflict
 		case "not_found":
 			status = http.StatusNotFound
@@ -262,7 +262,10 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status = http.StatusForbidden
 		}
 		var details []map[string]any
-		if issue.Field != "" {
+		var detailed detailedError
+		if errors.As(err, &detailed) {
+			details = detailed.details
+		} else if issue.Field != "" {
 			details = []map[string]any{{"field": issue.Field, "message": issue.Message}}
 		}
 		httpapi.WriteErrorDetails(w, r, status, issue.Code, issue.Message, details)

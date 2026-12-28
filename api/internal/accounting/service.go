@@ -58,7 +58,19 @@ type ClearedLineChecker func(ctx context.Context, tx pgx.Tx, companyID, entryID 
 // BankPostingGuard checks whether posting to a ledger account on entryDate is permitted.
 type BankPostingGuard func(ctx context.Context, tx pgx.Tx, companyID, accountID uuid.UUID, entryDate string) error
 
-var globalBankPostingGuard atomic.Pointer[BankPostingGuard]
+var (
+	globalBankPostingGuard   atomic.Pointer[BankPostingGuard]
+	globalClearedLineChecker atomic.Pointer[ClearedLineChecker]
+)
+
+// ErrorDetails returns structured error details attached to an accounting error, if any.
+func ErrorDetails(err error) []map[string]any {
+	var detailed detailedError
+	if errors.As(err, &detailed) {
+		return detailed.details
+	}
+	return nil
+}
 
 // ServiceOption configures optional dependencies for the accounting service.
 type ServiceOption func(*Service)
@@ -75,7 +87,34 @@ func WithLinkedAccountChecker(checker LinkedAccountChecker) ServiceOption {
 
 // WithClearedLineChecker configures how the service checks whether a journal entry has actively cleared bank lines.
 func WithClearedLineChecker(checker ClearedLineChecker) ServiceOption {
-	return func(s *Service) { s.clearedLines = checker }
+	return func(s *Service) {
+		if checker == nil {
+			s.clearedLines = defaultClearedLineChecker
+			globalClearedLineChecker.Store(nil)
+			return
+		}
+		s.clearedLines = checker
+		c := checker
+		globalClearedLineChecker.Store(&c)
+	}
+}
+
+func checkClearedBankLines(ctx context.Context, tx pgx.Tx, companyID, entryID uuid.UUID) error {
+	cp := globalClearedLineChecker.Load()
+	if cp == nil || *cp == nil {
+		return nil
+	}
+	refs, err := (*cp)(ctx, tx, companyID, entryID)
+	if err != nil {
+		return err
+	}
+	if len(refs) == 0 {
+		return nil
+	}
+	return detailedError{
+		issue:   problem("has_cleared_bank_lines", "Cannot reverse or void a journal entry with actively cleared bank lines"),
+		details: []map[string]any{{"reconciliation_numbers": refs}},
+	}
 }
 
 // WithBankPostingGuard registers a guard called by Poster for each line's account and entry date.

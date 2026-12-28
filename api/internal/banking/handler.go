@@ -68,6 +68,15 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	adminWrites.Post("/api/v1/bank-accounts/{id}/opening-items", h.createOpeningItem)
 	adminWrites.Delete("/api/v1/opening-items/{id}", h.deleteOpeningItem)
 	adminWrites.Post("/api/v1/bank-accounts/{id}/reconciliation-setup/activate", h.activateReconciliationSetup)
+
+	memberWrites.Post("/api/v1/bank-accounts/{id}/reconciliations", h.createReconciliation)
+	members.Get("/api/v1/bank-accounts/{id}/reconciliations", h.listReconciliations)
+	members.Get("/api/v1/reconciliations/{id}", h.getReconciliation)
+	memberWrites.Put("/api/v1/reconciliations/{id}", h.updateReconciliation)
+	memberWrites.Post("/api/v1/reconciliations/{id}/items", h.updateReconciliationItems)
+	memberWrites.Post("/api/v1/reconciliations/{id}/complete", h.completeReconciliation)
+	memberWrites.Delete("/api/v1/reconciliations/{id}", h.deleteReconciliation)
+	adminWrites.Post("/api/v1/reconciliations/{id}/undo", h.undoReconciliation)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -495,6 +504,114 @@ func (h *Handler) activateReconciliationSetup(w http.ResponseWriter, r *http.Req
 	h.respond(w, r, http.StatusOK, result, err)
 }
 
+func (h *Handler) createReconciliation(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input NewReconciliationInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid reconciliation fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.CreateReconciliation(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusCreated, result, err)
+}
+
+func (h *Handler) listReconciliations(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	page, size, err := httpapi.Pagination(r.URL.Query())
+	if err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid pagination parameters"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.ListReconciliations(r.Context(), identity, id, page, size)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) getReconciliation(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetReconciliation(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) updateReconciliation(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input UpdateReconciliationInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid reconciliation fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.UpdateReconciliation(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) updateReconciliationItems(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input UpdateReconciliationItemsInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid reconciliation item updates"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.UpdateReconciliationItems(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) completeReconciliation(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.CompleteReconciliation(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) deleteReconciliation(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	if err := h.service.DeleteReconciliation(r.Context(), identity, id); err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) undoReconciliation(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input UndoReconciliationInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid undo fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.UndoReconciliation(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
 func (h *Handler) id(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
 	id, err := uuid.Parse(chi.URLParam(r, "id"))
 	if err != nil {
@@ -523,11 +640,14 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status = http.StatusForbidden
 		case "not_found":
 			status = http.StatusNotFound
-		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "managed_by_document", "has_cleared_bank_lines", "before_reconciliation_start":
+		case "conflict", "version_conflict", "period_closed", "batch_mode_requires_batch", "managed_by_document", "has_cleared_bank_lines", "before_reconciliation_start", "already_cleared":
 			status = http.StatusConflict
 		}
 		var details []map[string]any
-		if issue.Field != "" {
+		var detailed detailedError
+		if errors.As(err, &detailed) {
+			details = detailed.details
+		} else if issue.Field != "" {
 			details = []map[string]any{{"field": issue.Field, "message": issue.Message}}
 		}
 		httpapi.WriteErrorDetails(w, r, status, issue.Code, issue.Message, details)

@@ -34,6 +34,14 @@ func fieldProblem(code, message, field string) Error {
 	return Error{Code: code, Message: message, Field: field}
 }
 
+type detailedError struct {
+	issue   Error
+	details []map[string]any
+}
+
+func (e detailedError) Error() string { return e.issue.Message }
+func (e detailedError) Unwrap() error { return e.issue }
+
 var (
 	errBankAccountNotFound = problem("not_found", "Bank account not found")
 	errBankAccountVersion  = fieldProblem("version_conflict", "Bank account has changed. Reload it before saving", "version")

@@ -647,7 +647,11 @@ func ensureOpenBatch(ctx context.Context, tx pgx.Tx, companyID, batchID uuid.UUI
 func mapAccountingError(err error) error {
 	var issue accounting.Error
 	if errors.As(err, &issue) {
-		return Error{Code: issue.Code, Message: issue.Message, Field: issue.Field}
+		mapped := Error{Code: issue.Code, Message: issue.Message, Field: issue.Field}
+		if details := accounting.ErrorDetails(err); len(details) > 0 {
+			return detailedError{issue: mapped, details: details}
+		}
+		return mapped
 	}
 	return err
 }

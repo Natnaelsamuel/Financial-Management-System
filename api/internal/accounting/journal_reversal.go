@@ -82,6 +82,9 @@ func (p Poster) reverseEntry(ctx context.Context, tx pgx.Tx, companyID uuid.UUID
 	if original.ReversedByEntryID != nil {
 		return JournalEntryDetail{}, errAlreadyReversed
 	}
+	if err := checkClearedBankLines(ctx, tx, companyID, id); err != nil {
+		return JournalEntryDetail{}, err
+	}
 
 	lines := journalLineInputs(original.Lines)
 	for i := range lines {
@@ -105,6 +108,10 @@ func (p Poster) reverseEntry(ctx context.Context, tx pgx.Tx, companyID uuid.UUID
 	}
 	updated, err := q.LinkJournalReversal(ctx, accountingsql.LinkJournalReversalParams{CompanyID: companyID, ID: id, ReversalID: reversal.ID})
 	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "55000" && pgErr.ConstraintName == "journal_entry_cleared_bank_lines" {
+			return JournalEntryDetail{}, problem("has_cleared_bank_lines", "Cannot reverse or void a journal entry with actively cleared bank lines")
+		}
 		return JournalEntryDetail{}, err
 	}
 	if updated != 1 {

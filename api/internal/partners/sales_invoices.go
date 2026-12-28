@@ -766,7 +766,11 @@ func buildInvoiceJournalLines(arAccountID, customerID uuid.UUID, invNumber strin
 func mapAccountingError(err error) error {
 	var acctErr accounting.Error
 	if errors.As(err, &acctErr) {
-		return Error{Code: acctErr.Code, Message: acctErr.Message, Field: acctErr.Field}
+		issue := Error{Code: acctErr.Code, Message: acctErr.Message, Field: acctErr.Field}
+		if details := accounting.ErrorDetails(err); len(details) > 0 {
+			return detailedError{issue: issue, details: details}
+		}
+		return issue
 	}
 	return err
 }
