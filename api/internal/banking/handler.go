@@ -82,6 +82,11 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	memberWrites.Post("/api/v1/reconciliations/{id}/suggestions/accept", h.acceptMatchSuggestions)
 	memberWrites.Post("/api/v1/reconciliations/{id}/match", h.manualMatchStatementLine)
 	memberWrites.Post("/api/v1/bank-statement-lines/{id}/create-transaction", h.createTransactionFromStatementLine)
+
+	members.Get("/api/v1/bank-accounts/{id}/register", h.getBankRegister)
+	members.Get("/api/v1/reports/outstanding-items", h.getOutstandingItemsReport)
+	members.Get("/api/v1/reconciliations/{id}/report", h.getReconciliationReport)
+	members.Get("/api/v1/reports/cash-position", h.getCashPositionReport)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -670,6 +675,94 @@ func (h *Handler) createTransactionFromStatementLine(w http.ResponseWriter, r *h
 	identity, _ := auth.IdentityFrom(r.Context())
 	result, err := h.service.CreateTransactionFromStatementLine(r.Context(), identity, id, input)
 	h.respond(w, r, http.StatusCreated, result, err)
+}
+
+func (h *Handler) getBankRegister(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	page, size, err := httpapi.Pagination(q)
+	if err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid pagination parameters"))
+		return
+	}
+	status := strings.TrimSpace(q.Get("status"))
+	if status == "" {
+		status = "all"
+	}
+	if status != "all" && status != "cleared" && status != "uncleared" {
+		h.fail(w, r, fieldProblem("validation_failed", "status must be all, cleared, or uncleared", "status"))
+		return
+	}
+	var fromDate, toDate *time.Time
+	if raw := strings.TrimSpace(q.Get("from")); raw != "" {
+		d, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			h.fail(w, r, fieldProblem("validation_failed", "from must be a valid YYYY-MM-DD date", "from"))
+			return
+		}
+		fromDate = &d
+	}
+	if raw := strings.TrimSpace(q.Get("to")); raw != "" {
+		d, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			h.fail(w, r, fieldProblem("validation_failed", "to must be a valid YYYY-MM-DD date", "to"))
+			return
+		}
+		toDate = &d
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetBankRegister(r.Context(), identity, id, fromDate, toDate, status, page, size)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) getOutstandingItemsReport(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	rawID := strings.TrimSpace(q.Get("bank_account_id"))
+	bankAccountID, err := uuid.Parse(rawID)
+	if err != nil || bankAccountID == uuid.Nil {
+		h.fail(w, r, fieldProblem("validation_failed", "Provide a valid bank_account_id", "bank_account_id"))
+		return
+	}
+	asOf := time.Now().UTC().Truncate(24 * time.Hour)
+	if raw := strings.TrimSpace(q.Get("as_of")); raw != "" {
+		parsed, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			h.fail(w, r, fieldProblem("validation_failed", "as_of must be a valid YYYY-MM-DD date", "as_of"))
+			return
+		}
+		asOf = parsed
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetOutstandingItemsReport(r.Context(), identity, bankAccountID, asOf)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) getReconciliationReport(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetReconciliationReport(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) getCashPositionReport(w http.ResponseWriter, r *http.Request) {
+	asOf := time.Now().UTC().Truncate(24 * time.Hour)
+	if raw := strings.TrimSpace(r.URL.Query().Get("as_of")); raw != "" {
+		parsed, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			h.fail(w, r, fieldProblem("validation_failed", "as_of must be a valid YYYY-MM-DD date", "as_of"))
+			return
+		}
+		asOf = parsed
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetCashPositionReport(r.Context(), identity, asOf)
+	h.respond(w, r, http.StatusOK, result, err)
 }
 
 func (h *Handler) id(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
