@@ -405,25 +405,35 @@ func (s *Service) UpdateReconciliationItems(ctx context.Context, identity auth.I
 		}
 		sortUUIDs(lineIDs)
 
-		// Process unticks first
+		// Process unticks first and track any linked statement lines to release if no longer referenced.
+		var releasedLineIDs []uuid.UUID
 		for _, ref := range input.Untick {
+			var stmtLineID *uuid.UUID
+			var err error
 			if ref.Type == "journal_line" {
-				if _, err := tx.Exec(ctx, `
+				err = tx.QueryRow(ctx, `
 					DELETE FROM banking.reconciliation_items
-					WHERE company_id = $1 AND reconciliation_id = $2 AND journal_line_id = $3`,
+					WHERE company_id = $1 AND reconciliation_id = $2 AND journal_line_id = $3
+					RETURNING statement_line_id`,
 					identity.CompanyID, rec.ID, ref.ID,
-				); err != nil {
-					return err
-				}
+				).Scan(&stmtLineID)
 			} else {
-				if _, err := tx.Exec(ctx, `
+				err = tx.QueryRow(ctx, `
 					DELETE FROM banking.reconciliation_items
-					WHERE company_id = $1 AND reconciliation_id = $2 AND opening_item_id = $3`,
+					WHERE company_id = $1 AND reconciliation_id = $2 AND opening_item_id = $3
+					RETURNING statement_line_id`,
 					identity.CompanyID, rec.ID, ref.ID,
-				); err != nil {
-					return err
-				}
+				).Scan(&stmtLineID)
 			}
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if stmtLineID != nil {
+				releasedLineIDs = append(releasedLineIDs, *stmtLineID)
+			}
+		}
+		if err := releaseUnlinkedStatementLines(ctx, tx, identity.CompanyID, identity.UserID, role, releasedLineIDs); err != nil {
+			return err
 		}
 
 		// Process ticks
@@ -557,7 +567,16 @@ func (s *Service) DeleteReconciliation(ctx context.Context, identity auth.Identi
 		if err != nil {
 			return err
 		}
+		var linkedLineIDs []uuid.UUID
+		for _, c := range beforeDetail.Candidates {
+			if c.Ticked && c.StatementLineID != nil {
+				linkedLineIDs = append(linkedLineIDs, *c.StatementLineID)
+			}
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM banking.reconciliations WHERE company_id = $1 AND id = $2`, identity.CompanyID, id); err != nil {
+			return err
+		}
+		if err := releaseUnlinkedStatementLines(ctx, tx, identity.CompanyID, identity.UserID, role, linkedLineIDs); err != nil {
 			return err
 		}
 		return recordReconciliationAudit(ctx, tx, identity.CompanyID, identity.UserID, role, before.ID, "reconciliation_deleted", reconciliationSnapshot(beforeDetail), nil)
@@ -633,6 +652,15 @@ func (s *Service) UndoReconciliation(ctx context.Context, identity auth.Identity
 			WHERE company_id = $1 AND cleared_in_reconciliation_id = $2`,
 			identity.CompanyID, before.ID,
 		); err != nil {
+			return err
+		}
+		var linkedLineIDs []uuid.UUID
+		for _, c := range beforeDetail.Candidates {
+			if c.StatementLineID != nil {
+				linkedLineIDs = append(linkedLineIDs, *c.StatementLineID)
+			}
+		}
+		if err := releaseUnlinkedStatementLines(ctx, tx, identity.CompanyID, identity.UserID, company.Admin, linkedLineIDs); err != nil {
 			return err
 		}
 

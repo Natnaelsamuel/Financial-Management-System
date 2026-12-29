@@ -2395,6 +2395,168 @@ paths:
             application/json:
               schema: {$ref: "#/components/schemas/ErrorResponse"}
         default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reconciliations/{id}/suggestions:
+    get:
+      tags: [Banking]
+      operationId: getBankReconciliationSuggestions
+      summary: Suggest one-to-one statement line to candidate item matches (read-only)
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+      responses:
+        "200":
+          description: Scored match suggestions ordered best first
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MatchSuggestionsResponse"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Only draft reconciliations provide match suggestions
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reconciliations/{id}/suggestions/accept:
+    post:
+      tags: [Banking]
+      operationId: acceptBankReconciliationSuggestions
+      summary: Accept suggested pairs, ticking items and marking statement lines matched
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pairs]
+              properties:
+                pairs:
+                  type: array
+                  items: {$ref: "#/components/schemas/AcceptSuggestionPair"}
+      responses:
+        "200":
+          description: Updated reconciliation detail
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationDetail"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Not draft, line not unmatched, or item already cleared
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/reconciliations/{id}/match:
+    post:
+      tags: [Banking]
+      operationId: manualMatchBankStatementLine
+      summary: Manually match one statement line to one or more candidate items with equal signed total
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [statement_line_id, items]
+              properties:
+                statement_line_id: {type: string, format: uuid}
+                items:
+                  type: array
+                  items: {$ref: "#/components/schemas/ReconciliationItemRef"}
+      responses:
+        "200":
+          description: Updated reconciliation detail
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ReconciliationDetail"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Not draft, line not unmatched, or item already cleared
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
+  /api/v1/bank-statement-lines/{id}/create-transaction:
+    post:
+      tags: [Banking]
+      operationId: createBankTransactionFromStatementLine
+      summary: Create a draft bank transaction from an unmatched statement line with fee/interest counter suggestions
+      security:
+        - AccessCookie: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: string, format: uuid}
+        - $ref: "#/components/parameters/CSRF"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                counter_account_id: {type: string, format: uuid, nullable: true}
+                description: {type: string, maxLength: 500, nullable: true}
+      responses:
+        "201":
+          description: Draft bank transaction created from the statement line
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/CreateTransactionFromLineResult"}
+        "400": {$ref: "#/components/responses/ValidationFailed"}
+        "401": {$ref: "#/components/responses/AuthUnauthorized"}
+        "403": {$ref: "#/components/responses/CompanyForbidden"}
+        "404": {$ref: "#/components/responses/ResourceNotFound"}
+        "409":
+          description: Statement line is not unmatched
+          headers:
+            X-Request-ID: {$ref: "#/components/headers/RequestID"}
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/ErrorResponse"}
+        default: {$ref: "#/components/responses/AuthUnexpected"}
   /api/v1/reports/payables-reconciliation:
     get:
       tags: [Partners]
@@ -8072,3 +8234,30 @@ components:
       properties:
         type: {type: string, enum: [journal_line, opening_item]}
         id: {type: string, format: uuid}
+    MatchSuggestion:
+      type: object
+      required: [score, date_diff_days, statement_line, item]
+      properties:
+        score: {type: string, enum: [high, medium, low]}
+        date_diff_days: {type: integer}
+        statement_line: {$ref: "#/components/schemas/BankStatementLine"}
+        item: {$ref: "#/components/schemas/ReconciliationCandidate"}
+    MatchSuggestionsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: {$ref: "#/components/schemas/MatchSuggestion"}
+    AcceptSuggestionPair:
+      type: object
+      required: [statement_line_id, item]
+      properties:
+        statement_line_id: {type: string, format: uuid}
+        item: {$ref: "#/components/schemas/ReconciliationItemRef"}
+    CreateTransactionFromLineResult:
+      type: object
+      required: [transaction]
+      properties:
+        transaction: {$ref: "#/components/schemas/BankTransaction"}
+        suggested_counter_account_id: {type: string, format: uuid, nullable: true}

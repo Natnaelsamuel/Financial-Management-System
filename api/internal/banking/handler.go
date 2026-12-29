@@ -77,6 +77,11 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	memberWrites.Post("/api/v1/reconciliations/{id}/complete", h.completeReconciliation)
 	memberWrites.Delete("/api/v1/reconciliations/{id}", h.deleteReconciliation)
 	adminWrites.Post("/api/v1/reconciliations/{id}/undo", h.undoReconciliation)
+
+	members.Get("/api/v1/reconciliations/{id}/suggestions", h.getMatchSuggestions)
+	memberWrites.Post("/api/v1/reconciliations/{id}/suggestions/accept", h.acceptMatchSuggestions)
+	memberWrites.Post("/api/v1/reconciliations/{id}/match", h.manualMatchStatementLine)
+	memberWrites.Post("/api/v1/bank-statement-lines/{id}/create-transaction", h.createTransactionFromStatementLine)
 }
 
 func requireTenantUser(next http.Handler) http.Handler {
@@ -610,6 +615,61 @@ func (h *Handler) undoReconciliation(w http.ResponseWriter, r *http.Request) {
 	identity, _ := auth.IdentityFrom(r.Context())
 	result, err := h.service.UndoReconciliation(r.Context(), identity, id, input)
 	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) getMatchSuggestions(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.GetMatchSuggestions(r.Context(), identity, id)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) acceptMatchSuggestions(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input AcceptSuggestionsInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid suggestion pairs"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.AcceptMatchSuggestions(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) manualMatchStatementLine(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input ManualMatchInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid match fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.ManualMatchStatementLine(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) createTransactionFromStatementLine(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	var input CreateTransactionFromLineInput
+	if err := httpapi.DecodeJSON(w, r, &input); err != nil {
+		h.fail(w, r, problem("validation_failed", "Provide valid transaction fields"))
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	result, err := h.service.CreateTransactionFromStatementLine(r.Context(), identity, id, input)
+	h.respond(w, r, http.StatusCreated, result, err)
 }
 
 func (h *Handler) id(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
