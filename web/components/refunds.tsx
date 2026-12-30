@@ -30,6 +30,7 @@ import { ErrorState, useWorkspace } from "@/components/workspace";
 import { PageHeading } from "@/components/workspace-pages";
 import { amountInputHint, decimalCents, parseAmount } from "@/lib/accounting";
 import { api } from "@/lib/api";
+import { orderCashAccounts } from "@/lib/banking";
 import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
 import type { Refund, RefundFilters } from "@/lib/partners";
@@ -387,15 +388,18 @@ function RefundEditor({
     staleTime: 0,
   });
 
+  const bankAccountsQuery = useQuery({
+    queryKey: ["tenant", companyId, "bank-accounts", "all"],
+    queryFn: ({ signal }) => api.allBankAccounts(signal),
+  });
   const cashAccounts = useMemo(
     () =>
-      (accountsQuery.data ?? []).filter(
-        (a) =>
-          a.is_active &&
-          a.is_postable &&
-          (a.subtype === "cash" || a.subtype === "bank" || a.type === "asset"),
+      orderCashAccounts(
+        accountsQuery.data ?? [],
+        bankAccountsQuery.data ?? [],
+        { requirePostable: true },
       ),
-    [accountsQuery.data],
+    [accountsQuery.data, bankAccountsQuery.data],
   );
 
   const sources: SourceOption[] = useMemo(() => {
@@ -613,7 +617,7 @@ function RefundEditor({
               <option value="">Select account</option>
               {cashAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.code} · {a.name}
+                  {a.label}
                 </option>
               ))}
             </Select>

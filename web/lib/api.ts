@@ -1,4 +1,16 @@
 import type {
+  BankAccount,
+  BankAccountBalance,
+  BankAccountFilters,
+  BankTransaction,
+  BankTxnFilters,
+  NewBankAccount,
+  NewBankTransaction,
+  ReconciliationSummary,
+  UpdateBankAccountInput,
+  UpdateBankTransactionInput,
+} from "./banking";
+import type {
   FiscalPeriod,
   FiscalTransition,
   FiscalYear,
@@ -78,6 +90,21 @@ import type {
   VendorStatement,
 } from "./partners";
 
+export type {
+  BankAccount,
+  BankAccountBalance,
+  BankAccountFilters,
+  BankAccountKind,
+  BankTransaction,
+  BankTransactionKind,
+  BankTransactionStatus,
+  BankTxnFilters,
+  NewBankAccount,
+  NewBankTransaction,
+  ReconciliationSummary,
+  UpdateBankAccountInput,
+  UpdateBankTransactionInput,
+} from "./banking";
 export type {
   AccountMapping,
   AccountMappingsList,
@@ -287,6 +314,7 @@ type ApiErrorDetail = {
   line?: number;
   account_code?: string;
   errors?: JournalIssue[];
+  reconciliation_numbers?: string[];
 };
 
 export class ApiError extends Error {
@@ -696,6 +724,7 @@ export const api = {
       vendorPayments,
       debitNotes,
       refunds,
+      bankTransactions,
       openBatches,
     ] = await Promise.all([
       allPaginated<JournalEntry>("/journal-entries", signal, {
@@ -714,6 +743,9 @@ export const api = {
       }),
       allPaginated<DebitNote>("/debit-notes", signal, { status: "draft" }),
       allPaginated<Refund>("/refunds", signal, { status: "draft" }),
+      allPaginated<BankTransaction>("/bank-transactions", signal, {
+        status: "draft",
+      }),
       allPaginated<JournalBatch>("/journal-batches", signal, {
         status: "open",
       }),
@@ -728,7 +760,8 @@ export const api = {
         bills.length > 0 ||
         vendorPayments.length > 0 ||
         debitNotes.length > 0 ||
-        refunds.length > 0)
+        refunds.length > 0 ||
+        bankTransactions.length > 0)
     ) {
       const details = await Promise.all(
         openBatches.map((batch) => api.journalBatch(batch.id, signal)),
@@ -829,6 +862,17 @@ export const api = {
           date: rf.refund_date,
           amount: rf.amount,
         })),
+      ...bankTransactions
+        .filter((bt) => !bt.batch_id && !assignedIds.has(bt.id))
+        .map((bt) => ({
+          key: `bank_transaction:${bt.id}`,
+          item_type: "bank_transaction" as const,
+          id: bt.id,
+          kind: "Bank transaction",
+          summary: bt.description || bt.reference || bt.kind,
+          date: bt.txn_date,
+          amount: bt.amount,
+        })),
     ];
   },
   addJournalBatchEntry: (id: string, entryId: string) =>
@@ -853,7 +897,8 @@ export const api = {
       | "purchase_bill"
       | "vendor_payment"
       | "debit_note"
-      | "refund",
+      | "refund"
+      | "bank_transaction",
     itemId: string,
   ) =>
     authenticated<void>(`/journal-batches/${id}/items`, {
@@ -869,7 +914,8 @@ export const api = {
       | "purchase_bill"
       | "vendor_payment"
       | "debit_note"
-      | "refund",
+      | "refund"
+      | "bank_transaction",
     itemId: string,
   ) =>
     authenticated<void>(
@@ -1366,6 +1412,84 @@ export const api = {
       { signal },
     );
   },
+  bankAccounts: (
+    page: number,
+    signal?: AbortSignal,
+    filters?: BankAccountFilters,
+  ) => paginated<BankAccount>("/bank-accounts", page, signal, filters),
+  allBankAccounts: (signal?: AbortSignal) =>
+    allPaginated<BankAccount>("/bank-accounts", signal),
+  bankAccount: (id: string, signal?: AbortSignal) =>
+    authenticated<BankAccount>(`/bank-accounts/${encodeURIComponent(id)}`, {
+      signal,
+    }),
+  bankAccountBalance: (id: string, asOf?: string, signal?: AbortSignal) => {
+    const qs = asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
+    return authenticated<BankAccountBalance>(
+      `/bank-accounts/${encodeURIComponent(id)}/balance${qs}`,
+      { signal },
+    );
+  },
+  createBankAccount: (body: NewBankAccount) =>
+    authenticated<BankAccount>("/bank-accounts", { method: "POST", body }),
+  updateBankAccount: (id: string, body: UpdateBankAccountInput) =>
+    authenticated<BankAccount>(`/bank-accounts/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body,
+    }),
+  changeBankAccountActive: (id: string, active: boolean) =>
+    authenticated<BankAccount>(
+      `/bank-accounts/${encodeURIComponent(id)}/${active ? "reactivate" : "deactivate"}`,
+      { method: "POST" },
+    ),
+  bankTransactions: (
+    page: number,
+    signal?: AbortSignal,
+    filters?: BankTxnFilters,
+  ) => paginated<BankTransaction>("/bank-transactions", page, signal, filters),
+  bankTransaction: (id: string, signal?: AbortSignal) =>
+    authenticated<BankTransaction>(
+      `/bank-transactions/${encodeURIComponent(id)}`,
+      { signal },
+    ),
+  createBankTransaction: (body: NewBankTransaction) =>
+    authenticated<BankTransaction>("/bank-transactions", {
+      method: "POST",
+      body,
+    }),
+  updateBankTransaction: (id: string, body: UpdateBankTransactionInput) =>
+    authenticated<BankTransaction>(
+      `/bank-transactions/${encodeURIComponent(id)}`,
+      { method: "PUT", body },
+    ),
+  deleteBankTransaction: (id: string) =>
+    authenticated<void>(`/bank-transactions/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  postBankTransaction: (id: string) =>
+    authenticated<BankTransaction>(
+      `/bank-transactions/${encodeURIComponent(id)}/post`,
+      { method: "POST" },
+    ),
+  voidBankTransaction: (
+    id: string,
+    body: { reason: string; void_date?: string },
+  ) =>
+    authenticated<BankTransaction>(
+      `/bank-transactions/${encodeURIComponent(id)}/void`,
+      { method: "POST", body },
+    ),
+  bankTransactionPdf: (id: string) =>
+    authenticated(
+      `/bank-transactions/${encodeURIComponent(id)}/pdf`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    ),
+  bankAccountReconciliations: (bankAccountId: string, signal?: AbortSignal) =>
+    allPaginated<ReconciliationSummary>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/reconciliations`,
+      signal,
+    ),
   team: (page: number, signal?: AbortSignal) =>
     paginated<TeamMember>("/company/users", page, signal),
   invitations: (page: number, signal?: AbortSignal) =>

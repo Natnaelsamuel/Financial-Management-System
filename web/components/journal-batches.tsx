@@ -46,6 +46,7 @@ import { api, ApiError, type Company } from "@/lib/api";
 import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
 import {
+  bankTransactionPath,
   creditNotePath,
   debitNotePath,
   journalBatchPath,
@@ -65,7 +66,8 @@ type BatchDocType =
   | "purchase_bill"
   | "vendor_payment"
   | "debit_note"
-  | "refund";
+  | "refund"
+  | "bank_transaction";
 
 function batchItemHref(itemType: string, itemId: string) {
   switch (itemType) {
@@ -83,6 +85,8 @@ function batchItemHref(itemType: string, itemId: string) {
       return debitNotePath(itemId);
     case "refund":
       return refundPath(itemId);
+    case "bank_transaction":
+      return bankTransactionPath(itemId);
     default:
       return journalEntryPath(itemId);
   }
@@ -816,16 +820,16 @@ function BatchFailure({
             );
             const label = entry
               ? journalReference(entry)
-              : documentItem?.item_type === "sales_invoice"
-                ? (documentItem.document_number ?? "Draft sales invoice")
+              : documentItem
+                ? (documentItem.document_number ??
+                  `Draft ${documentItem.item_type.replaceAll("_", " ")}`)
                 : entry_id;
-            const href =
-              documentItem?.item_type === "sales_invoice"
-                ? salesInvoicePath(entry_id)
-                : journalEntryPath(entry_id);
+            const href = documentItem
+              ? batchItemHref(documentItem.item_type, entry_id)
+              : journalEntryPath(entry_id);
             return (
               <li key={entry_id}>
-                {entry || documentItem?.item_type === "sales_invoice" ? (
+                {entry || documentItem ? (
                   <Link
                     href={href}
                     className="text-sm font-semibold underline underline-offset-2"

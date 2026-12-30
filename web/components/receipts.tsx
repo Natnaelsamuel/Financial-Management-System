@@ -35,6 +35,7 @@ import {
   parseAmount,
 } from "@/lib/accounting";
 import { api } from "@/lib/api";
+import { orderCashAccounts } from "@/lib/banking";
 import { formatDate } from "@/lib/dates";
 import { text } from "@/lib/i18n";
 import type {
@@ -353,15 +354,18 @@ function ReceiptEditorBody({
 
   const customers = customersQuery.data?.items ?? [];
   const selectedCustomer = customers.find((c) => c.id === customerId);
-  const cashAccounts = useMemo(() => {
-    const all = (accountsQuery.data?.items ?? []).filter(
-      (a) => a.is_active && a.type === "asset",
-    );
-    const tagged = all.filter(
-      (a) => a.subtype === "cash" || a.subtype === "bank",
-    );
-    return tagged.length > 0 ? tagged : all;
-  }, [accountsQuery.data]);
+  const bankAccountsQuery = useQuery({
+    queryKey: ["tenant", companyId, "bank-accounts", "all"],
+    queryFn: ({ signal }) => api.allBankAccounts(signal),
+  });
+  const cashAccounts = useMemo(
+    () =>
+      orderCashAccounts(
+        accountsQuery.data?.items ?? [],
+        bankAccountsQuery.data ?? [],
+      ),
+    [accountsQuery.data, bankAccountsQuery.data],
+  );
   const whtRates = useMemo(
     () =>
       (taxRatesQuery.data?.items ?? []).filter(
@@ -534,7 +538,7 @@ function ReceiptEditorBody({
               <option value="">Select cash or bank account</option>
               {cashAccounts.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.code} · {a.name}
+                  {a.label}
                 </option>
               ))}
             </Select>

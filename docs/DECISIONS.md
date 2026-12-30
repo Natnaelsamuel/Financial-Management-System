@@ -346,3 +346,9 @@ All four reports (`register`, `outstanding-items`, `reconciliations/{id}/report`
 ## Banking PDF output (Step 5.8)
 
 `GET /reconciliations/{id}/pdf`, `GET /bank-transactions/{id}/pdf`, and `GET /bank-accounts/{id}/register/pdf` reuse `github.com/go-pdf/fpdf` with Helvetica Latin-only fonts (non-ASCII replaced with spaces), safe `Content-Disposition` filenames, diagonal watermarks (`DRAFT`, `VOID`, `UNDONE`), and signature lines (`Prepared by` / `Reviewed by` / `Date` on reconciliations; `Prepared by` / `Approved by` / `Received by` on vouchers). All three endpoints are readable by Admin and Finance with full tenant isolation.
+
+## Frontend, bank accounts and transactions (Step 5.9)
+
+Bank accounts live at `/bank-accounts` and transactions at `/bank-transactions` under a `Banking` navigation group. `orderCashAccounts` in `web/lib/banking.ts` sorts registered bank accounts ahead of other cash/bank GL accounts in receipt, vendor payment, and refund pickers, while keeping `kind`/`account_id` immutable on edit and excluding control and linked accounts from bank transaction counter pickers.
+
+Real-time **Save and post** creates a draft via `POST /bank-transactions` and posts it via `/bank-transactions/{id}/post`; batch mode attaches `bank_transaction` items via `POST /journal-batches/{id}/items`, with `bank_transaction` integrated into `journal-batches.tsx`, `unassignedBatchDrafts`, and `refreshJournal`. On `409 has_cleared_bank_lines`, `BankTransactionDetail` reads `details[].reconciliation_numbers`, resolves completed `REC-...` numbers via `GET /bank-accounts/{id}/reconciliations` (handling `draft:` prefixes directly), and links to `/reconciliations/{id}` (built in Step 5.10).

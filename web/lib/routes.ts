@@ -31,6 +31,9 @@ export const routes = {
   newRefund: "/refunds/new",
   payablesAging: "/reports/payables-aging",
   payablesReconciliation: "/reports/payables-reconciliation",
+  bankAccounts: "/bank-accounts",
+  bankTransactions: "/bank-transactions",
+  newBankTransaction: "/bank-transactions/new",
   salesInvoices: "/sales-invoices",
   newSalesInvoice: "/sales-invoices/new",
   receipts: "/receipts",
@@ -81,6 +84,14 @@ export function refundPath(id: string) {
   return `${routes.refunds}/${encodeURIComponent(id)}`;
 }
 
+export function bankTransactionPath(id: string) {
+  return `${routes.bankTransactions}/${encodeURIComponent(id)}`;
+}
+
+export function reconciliationPath(id: string) {
+  return `/reconciliations/${encodeURIComponent(id)}`;
+}
+
 export function salesInvoicePath(id: string) {
   return `${routes.salesInvoices}/${encodeURIComponent(id)}`;
 }
@@ -99,7 +110,7 @@ export function accountLedgerPath(id: string) {
 
 const idPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const accountingDetailPath = new RegExp(
-  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger|${routes.customers}/${idPattern}(?:/edit)?|${routes.vendors}/${idPattern}(?:/edit)?|${routes.purchaseBills}/${idPattern}(?:/edit)?|${routes.vendorPayments}/${idPattern}(?:/edit)?|${routes.debitNotes}/${idPattern}(?:/edit)?|${routes.refunds}/${idPattern}(?:/edit)?|${routes.salesInvoices}/${idPattern}(?:/edit)?|${routes.receipts}/${idPattern}(?:/edit)?|${routes.creditNotes}/${idPattern}(?:/edit)?)$`,
+  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger|${routes.customers}/${idPattern}(?:/edit)?|${routes.vendors}/${idPattern}(?:/edit)?|${routes.purchaseBills}/${idPattern}(?:/edit)?|${routes.vendorPayments}/${idPattern}(?:/edit)?|${routes.debitNotes}/${idPattern}(?:/edit)?|${routes.refunds}/${idPattern}(?:/edit)?|${routes.bankTransactions}/${idPattern}(?:/edit)?|/reconciliations/${idPattern}|${routes.salesInvoices}/${idPattern}(?:/edit)?|${routes.receipts}/${idPattern}(?:/edit)?|${routes.creditNotes}/${idPattern}(?:/edit)?)$`,
   "i",
 );
 
@@ -135,6 +146,9 @@ export function returnPath(value: string | null) {
         routes.newRefund,
         routes.payablesAging,
         routes.payablesReconciliation,
+        routes.bankAccounts,
+        routes.bankTransactions,
+        routes.newBankTransaction,
         routes.salesInvoices,
         routes.newSalesInvoice,
         routes.receipts,

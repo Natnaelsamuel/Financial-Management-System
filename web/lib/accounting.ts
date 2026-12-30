@@ -74,7 +74,16 @@ export type BatchItemPreviewLine = {
   partner_id?: string;
 };
 export type BatchItemSummary = {
-  item_type: "journal_entry" | "sales_invoice" | "receipt" | "credit_note";
+  item_type:
+    | "journal_entry"
+    | "sales_invoice"
+    | "receipt"
+    | "credit_note"
+    | "purchase_bill"
+    | "vendor_payment"
+    | "debit_note"
+    | "refund"
+    | "bank_transaction";
   item_id: string;
   document_number: string | null;
   date: string;

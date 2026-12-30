@@ -137,6 +137,10 @@ export function refundKey(companyId: string, refundId: string) {
   return ["tenant", companyId, "refunds", "detail", refundId] as const;
 }
 
+export function bankTransactionKey(companyId: string, id: string) {
+  return ["tenant", companyId, "bank-transactions", "detail", id] as const;
+}
+
 export function salesInvoiceKey(companyId: string, invoiceId: string) {
   return ["tenant", companyId, "sales-invoices", "detail", invoiceId] as const;
 }
@@ -166,6 +170,8 @@ export async function refreshJournal(
       "vendor-payments",
       "debit-notes",
       "refunds",
+      "bank-accounts",
+      "bank-transactions",
       "tax-rates",
       "account-mappings",
     ].map((resource) =>

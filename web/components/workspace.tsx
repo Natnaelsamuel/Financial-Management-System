@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ArrowLeftRight,
   BookOpen,
   Building2,
   CalendarRange,
@@ -18,6 +19,7 @@ import {
   ClipboardList,
   FileInput,
   FileText,
+  Landmark,
   LayoutDashboard,
   Layers,
   Link2,
@@ -171,6 +173,14 @@ const payablesItems: NavItem[] = [
   { href: routes.debitNotes, label: text.nav.debitNotes, icon: NotebookPen },
   { href: routes.refunds, label: text.nav.refunds, icon: FileInput },
 ];
+const bankingItems: NavItem[] = [
+  { href: routes.bankAccounts, label: text.nav.bankAccounts, icon: Landmark },
+  {
+    href: routes.bankTransactions,
+    label: text.nav.bankTransactions,
+    icon: ArrowLeftRight,
+  },
+];
 const reportItems: NavItem[] = [
   { href: routes.trialBalance, label: text.nav.trialBalance, icon: Scale },
   {
@@ -226,6 +236,7 @@ const memberGroups: NavGroup[] = [
   { label: text.nav.groups.books, items: bookItems },
   { label: text.nav.groups.sales, items: salesItems },
   { label: text.nav.groups.payables, items: payablesItems },
+  { label: text.nav.groups.banking, items: bankingItems },
   { label: text.nav.groups.reports, items: reportItems },
 ];
 const adminGroups: NavGroup[] = [
