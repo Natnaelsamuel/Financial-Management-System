@@ -112,6 +112,18 @@ type CashPositionReport struct {
 }
 
 func (s *Service) GetBankRegister(ctx context.Context, identity auth.Identity, bankAccountID uuid.UUID, fromDate, toDate *time.Time, status string, page, size int32) (BankRegisterReport, error) {
+	var result BankRegisterReport
+	opts := identity.TxOptions()
+	opts.Isolation = pgx.RepeatableRead
+	err := s.db.WithTx(ctx, opts, func(tx pgx.Tx) error {
+		var err error
+		result, _, err = s.buildBankRegisterInTx(ctx, tx, identity.CompanyID, bankAccountID, fromDate, toDate, status, page, size, true)
+		return err
+	})
+	return result, err
+}
+
+func (s *Service) buildBankRegisterInTx(ctx context.Context, tx pgx.Tx, companyID, bankAccountID uuid.UUID, fromDate, toDate *time.Time, status string, page, size int32, paginate bool) (BankRegisterReport, BankAccount, error) {
 	if status == "" {
 		status = "all"
 	}
@@ -141,125 +153,124 @@ func (s *Service) GetBankRegister(ctx context.Context, identity auth.Identity, b
 		Items:          []BankRegisterItem{},
 	}
 
-	opts := identity.TxOptions()
-	opts.Isolation = pgx.RepeatableRead
-	err := s.db.WithTx(ctx, opts, func(tx pgx.Tx) error {
-		acct, err := getBankAccount(ctx, tx, identity.CompanyID, bankAccountID)
+	acct, err := getBankAccount(ctx, tx, companyID, bankAccountID)
+	if err != nil {
+		return BankRegisterReport{}, BankAccount{}, err
+	}
+
+	// Compute opening balance strictly before fromDate.
+	if fromDate != nil {
+		dayBefore := fromDate.AddDate(0, 0, -1)
+		bal, err := s.accounting.GetAccountBalanceInTx(ctx, tx, companyID, acct.AccountID, &dayBefore)
 		if err != nil {
-			return err
+			return BankRegisterReport{}, BankAccount{}, err
 		}
+		result.OpeningBalance = bal
+	}
+	// Compute closing balance through toDate (or all-time when omitted).
+	closing, err := s.accounting.GetAccountBalanceInTx(ctx, tx, companyID, acct.AccountID, toDate)
+	if err != nil {
+		return BankRegisterReport{}, BankAccount{}, err
+	}
+	result.ClosingBalance = closing
 
-		// Compute opening balance strictly before fromDate.
-		if fromDate != nil {
-			dayBefore := fromDate.AddDate(0, 0, -1)
-			bal, err := s.accounting.GetAccountBalanceInTx(ctx, tx, identity.CompanyID, acct.AccountID, &dayBefore)
-			if err != nil {
-				return err
-			}
-			result.OpeningBalance = bal
+	var startDatePg pgtype.Date
+	if acct.ReconcileActivatedAt != nil && acct.ReconcileStartDate != nil {
+		if parsed, err := time.Parse(time.DateOnly, *acct.ReconcileStartDate); err == nil {
+			startDatePg = pgtype.Date{Time: parsed, Valid: true}
 		}
-		// Compute closing balance through toDate (or all-time when omitted).
-		closing, err := s.accounting.GetAccountBalanceInTx(ctx, tx, identity.CompanyID, acct.AccountID, toDate)
-		if err != nil {
-			return err
-		}
-		result.ClosingBalance = closing
+	}
+	asOfTime, _ := time.Parse(time.DateOnly, asOfStr)
+	var fromPg, toPg pgtype.Date
+	if fromDate != nil {
+		fromPg = pgtype.Date{Time: *fromDate, Valid: true}
+	}
+	if toDate != nil {
+		toPg = pgtype.Date{Time: *toDate, Valid: true}
+	}
 
-		var startDatePg pgtype.Date
-		if acct.ReconcileActivatedAt != nil && acct.ReconcileStartDate != nil {
-			if parsed, err := time.Parse(time.DateOnly, *acct.ReconcileStartDate); err == nil {
-				startDatePg = pgtype.Date{Time: parsed, Valid: true}
-			}
-		}
-		asOfTime, _ := time.Parse(time.DateOnly, asOfStr)
-		var fromPg, toPg pgtype.Date
-		if fromDate != nil {
-			fromPg = pgtype.Date{Time: *fromDate, Valid: true}
-		}
-		if toDate != nil {
-			toPg = pgtype.Date{Time: *toDate, Valid: true}
-		}
+	// Fetch all lines in the requested date range in ledger order, computing true running balance
+	// before applying the status filter and pagination.
+	rows, err := tx.Query(ctx, `
+		SELECT jl.id, jl.entry_id, je.entry_date::text, COALESCE(je.entry_number, ''),
+			CASE WHEN jl.memo <> '' THEN jl.memo ELSE je.description END,
+			je.source_type, (jl.debit - jl.credit)::text,
+			(
+				($4::date IS NOT NULL AND je.entry_date <= $4::date)
+				OR rec.id IS NOT NULL
+			) AS cleared,
+			rec.id, rec.reconciliation_number
+		FROM accounting.journal_lines jl
+		JOIN accounting.journal_entries je ON je.company_id = jl.company_id AND je.id = jl.entry_id
+		LEFT JOIN LATERAL (
+			SELECT r.id, r.reconciliation_number
+			FROM banking.reconciliation_items ri
+			JOIN banking.reconciliations r
+			  ON r.company_id = ri.company_id AND r.id = ri.reconciliation_id
+			WHERE ri.company_id = jl.company_id
+			  AND ri.journal_line_id = jl.id
+			  AND r.status IN ('completed', 'undone')
+			  AND (r.completed_at AT TIME ZONE 'UTC')::date <= $5::date
+			  AND (r.undone_at IS NULL OR (r.undone_at AT TIME ZONE 'UTC')::date > $5::date)
+			ORDER BY r.completed_at DESC, r.number_seq DESC
+			LIMIT 1
+		) rec ON true
+		WHERE jl.company_id = $1
+		  AND jl.account_id = $2
+		  AND je.status = 'posted'
+		  AND ($3::date IS NULL OR je.entry_date >= $3::date)
+		  AND ($6::date IS NULL OR je.entry_date <= $6::date)
+		ORDER BY je.entry_date, je.number_seq, jl.line_number`,
+		companyID, acct.AccountID, fromPg, startDatePg, pgtype.Date{Time: asOfTime, Valid: true}, toPg,
+	)
+	if err != nil {
+		return BankRegisterReport{}, BankAccount{}, err
+	}
+	defer rows.Close()
 
-		// Fetch all lines in the requested date range in ledger order, computing true running balance
-		// before applying the status filter and pagination.
-		rows, err := tx.Query(ctx, `
-			SELECT jl.id, jl.entry_id, je.entry_date::text, COALESCE(je.entry_number, ''),
-				CASE WHEN jl.memo <> '' THEN jl.memo ELSE je.description END,
-				je.source_type, (jl.debit - jl.credit)::text,
-				(
-					($4::date IS NOT NULL AND je.entry_date <= $4::date)
-					OR rec.id IS NOT NULL
-				) AS cleared,
-				rec.id, rec.reconciliation_number
-			FROM accounting.journal_lines jl
-			JOIN accounting.journal_entries je ON je.company_id = jl.company_id AND je.id = jl.entry_id
-			LEFT JOIN LATERAL (
-				SELECT r.id, r.reconciliation_number
-				FROM banking.reconciliation_items ri
-				JOIN banking.reconciliations r
-				  ON r.company_id = ri.company_id AND r.id = ri.reconciliation_id
-				WHERE ri.company_id = jl.company_id
-				  AND ri.journal_line_id = jl.id
-				  AND r.status IN ('completed', 'undone')
-				  AND (r.completed_at AT TIME ZONE 'UTC')::date <= $5::date
-				  AND (r.undone_at IS NULL OR (r.undone_at AT TIME ZONE 'UTC')::date > $5::date)
-				ORDER BY r.completed_at DESC, r.number_seq DESC
-				LIMIT 1
-			) rec ON true
-			WHERE jl.company_id = $1
-			  AND jl.account_id = $2
-			  AND je.status = 'posted'
-			  AND ($3::date IS NULL OR je.entry_date >= $3::date)
-			  AND ($6::date IS NULL OR je.entry_date <= $6::date)
-			ORDER BY je.entry_date, je.number_seq, jl.line_number`,
-			identity.CompanyID, acct.AccountID, fromPg, startDatePg, pgtype.Date{Time: asOfTime, Valid: true}, toPg,
-		)
-		if err != nil {
-			return err
+	running, ok := new(big.Rat).SetString(result.OpeningBalance)
+	if !ok {
+		return BankRegisterReport{}, BankAccount{}, problem("internal_error", "Invalid opening balance")
+	}
+	filtered := []BankRegisterItem{}
+	for rows.Next() {
+		var item BankRegisterItem
+		if err := rows.Scan(
+			&item.JournalLineID, &item.EntryID, &item.Date, &item.Number,
+			&item.Description, &item.Source, &item.SignedAmount,
+			&item.Cleared, &item.ReconciliationID, &item.ReconciliationNumber,
+		); err != nil {
+			return BankRegisterReport{}, BankAccount{}, err
 		}
-		defer rows.Close()
-
-		running, ok := new(big.Rat).SetString(result.OpeningBalance)
+		amtRat, ok := new(big.Rat).SetString(item.SignedAmount)
 		if !ok {
-			return problem("internal_error", "Invalid opening balance")
+			return BankRegisterReport{}, BankAccount{}, problem("internal_error", "Invalid line amount")
 		}
-		filtered := []BankRegisterItem{}
-		for rows.Next() {
-			var item BankRegisterItem
-			if err := rows.Scan(
-				&item.JournalLineID, &item.EntryID, &item.Date, &item.Number,
-				&item.Description, &item.Source, &item.SignedAmount,
-				&item.Cleared, &item.ReconciliationID, &item.ReconciliationNumber,
-			); err != nil {
-				return err
-			}
-			amtRat, ok := new(big.Rat).SetString(item.SignedAmount)
-			if !ok {
-				return problem("internal_error", "Invalid line amount")
-			}
-			running.Add(running, amtRat)
-			item.RunningBalance = running.FloatString(2)
+		running.Add(running, amtRat)
+		item.RunningBalance = running.FloatString(2)
 
-			if status == "cleared" && !item.Cleared {
-				continue
-			}
-			if status == "uncleared" && item.Cleared {
-				continue
-			}
-			filtered = append(filtered, item)
+		if status == "cleared" && !item.Cleared {
+			continue
 		}
-		if err := rows.Err(); err != nil {
-			return err
+		if status == "uncleared" && item.Cleared {
+			continue
 		}
+		filtered = append(filtered, item)
+	}
+	if err := rows.Err(); err != nil {
+		return BankRegisterReport{}, BankAccount{}, err
+	}
 
+	if paginate {
 		offset := int(page-1) * int(size)
 		if offset < len(filtered) {
 			end := min(offset+int(size), len(filtered))
 			result.Items = filtered[offset:end]
 		}
-		return nil
-	})
-	return result, err
+	} else {
+		result.Items = filtered
+	}
+	return result, acct, nil
 }
 
 func (s *Service) GetOutstandingItemsReport(ctx context.Context, identity auth.Identity, bankAccountID uuid.UUID, asOf time.Time) (OutstandingItemsReport, error) {
@@ -286,123 +297,128 @@ func (s *Service) GetReconciliationReport(ctx context.Context, identity auth.Ide
 	opts := identity.TxOptions()
 	opts.Isolation = pgx.RepeatableRead
 	err := s.db.WithTx(ctx, opts, func(tx pgx.Tx) error {
-		rec, err := getReconciliation(ctx, tx, identity.CompanyID, reconciliationID)
-		if err != nil {
-			return err
-		}
-		acct, err := getBankAccount(ctx, tx, identity.CompanyID, rec.BankAccountID)
-		if err != nil {
-			return err
-		}
-
-		// Cleared items in this reconciliation.
-		rows, err := tx.Query(ctx, `
-			SELECT
-				CASE WHEN ri.journal_line_id IS NOT NULL THEN 'journal_line' ELSE 'opening_item' END,
-				COALESCE(ri.journal_line_id, ri.opening_item_id),
-				COALESCE(je.entry_date, oi.item_date)::text,
-				COALESCE(je.entry_number, oi.reference, ''),
-				CASE
-					WHEN ri.journal_line_id IS NOT NULL THEN CASE WHEN jl.memo <> '' THEN jl.memo ELSE je.description END
-					ELSE oi.description
-				END,
-				COALESCE(je.source_type, oi.kind, ''),
-				ri.signed_amount::text
-			FROM banking.reconciliation_items ri
-			LEFT JOIN accounting.journal_lines jl ON jl.company_id = ri.company_id AND jl.id = ri.journal_line_id
-			LEFT JOIN accounting.journal_entries je ON je.company_id = jl.company_id AND je.id = jl.entry_id
-			LEFT JOIN banking.opening_items oi ON oi.company_id = ri.company_id AND oi.id = ri.opening_item_id
-			WHERE ri.company_id = $1 AND ri.reconciliation_id = $2
-			ORDER BY COALESCE(je.entry_date, oi.item_date), COALESCE(je.number_seq, 0), ri.id`,
-			identity.CompanyID, rec.ID,
-		)
-		if err != nil {
-			return err
-		}
-		clearedDepsCount, clearedPaysCount := 0, 0
-		clearedDepsTotal, clearedPaysTotal := new(big.Rat), new(big.Rat)
-		for rows.Next() {
-			var it OutstandingItem
-			if err := rows.Scan(&it.Type, &it.ID, &it.Date, &it.Number, &it.Description, &it.Source, &it.SignedAmount); err != nil {
-				rows.Close()
-				return err
-			}
-			r, ok := new(big.Rat).SetString(it.SignedAmount)
-			if !ok {
-				rows.Close()
-				return problem("internal_error", "Invalid reconciliation item amount")
-			}
-			if r.Sign() >= 0 {
-				clearedDepsCount++
-				clearedDepsTotal.Add(clearedDepsTotal, r)
-			} else {
-				clearedPaysCount++
-				clearedPaysTotal.Add(clearedPaysTotal, r)
-			}
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		clearedTotal := new(big.Rat).Add(clearedDepsTotal, clearedPaysTotal)
-		begRat, _ := new(big.Rat).SetString(rec.BeginningBalance)
-		endRat, _ := new(big.Rat).SetString(rec.StatementEndingBalance)
-		clearedBalance := new(big.Rat).Add(begRat, clearedTotal)
-
-		// Outstanding items as of rec.StatementDate: exclude items cleared in this reconciliation
-		// or in any prior completed reconciliation for the same bank account.
-		var startDatePg pgtype.Date
-		if acct.ReconcileStartDate != nil {
-			if parsed, err := time.Parse(time.DateOnly, *acct.ReconcileStartDate); err == nil {
-				startDatePg = pgtype.Date{Time: parsed, Valid: true}
-			}
-		}
-		stmtDateTime, _ := time.Parse(time.DateOnly, rec.StatementDate)
-		outDeps, outPays, outDepsTotal, outPaysTotal, err := queryOutstandingForReconciliation(
-			ctx, tx, identity.CompanyID, acct, rec.ID, rec.StatementDate, startDatePg,
-		)
-		if err != nil {
-			return err
-		}
-		outTotal := new(big.Rat).Add(outDepsTotal, outPaysTotal)
-		adjustedLedger := new(big.Rat).Add(endRat, outTotal)
-
-		ledgerBalStr, err := s.accounting.GetAccountBalanceInTx(ctx, tx, identity.CompanyID, acct.AccountID, &stmtDateTime)
-		if err != nil {
-			return err
-		}
-		ledgerRat, _ := new(big.Rat).SetString(ledgerBalStr)
-		proofDiff := new(big.Rat).Sub(adjustedLedger, ledgerRat)
-
-		result = ReconciliationReport{
-			ReconciliationID:         rec.ID,
-			ReconciliationNumber:     rec.ReconciliationNumber,
-			Status:                   rec.Status,
-			BankAccountID:            acct.ID,
-			BankAccountName:          acct.Name,
-			StatementDate:            rec.StatementDate,
-			BeginningBalance:         rec.BeginningBalance,
-			StatementEndingBalance:   rec.StatementEndingBalance,
-			ClearedDepositsCount:     clearedDepsCount,
-			ClearedDepositsTotal:     clearedDepsTotal.FloatString(2),
-			ClearedPaymentsCount:     clearedPaysCount,
-			ClearedPaymentsTotal:     clearedPaysTotal.FloatString(2),
-			ClearedTotal:             clearedTotal.FloatString(2),
-			ClearedBalance:           clearedBalance.FloatString(2),
-			OutstandingDeposits:      outDeps,
-			OutstandingPayments:      outPays,
-			OutstandingDepositsCount: len(outDeps),
-			OutstandingDepositsTotal: outDepsTotal.FloatString(2),
-			OutstandingPaymentsCount: len(outPays),
-			OutstandingPaymentsTotal: outPaysTotal.FloatString(2),
-			OutstandingTotal:         outTotal.FloatString(2),
-			AdjustedLedgerBalance:    adjustedLedger.FloatString(2),
-			LedgerBalance:            ledgerBalStr,
-			ProofDifference:          proofDiff.FloatString(2),
-		}
-		return nil
+		var err error
+		result, err = s.buildReconciliationReportInTx(ctx, tx, identity.CompanyID, reconciliationID)
+		return err
 	})
 	return result, err
+}
+
+func (s *Service) buildReconciliationReportInTx(ctx context.Context, tx pgx.Tx, companyID, reconciliationID uuid.UUID) (ReconciliationReport, error) {
+	rec, err := getReconciliation(ctx, tx, companyID, reconciliationID)
+	if err != nil {
+		return ReconciliationReport{}, err
+	}
+	acct, err := getBankAccount(ctx, tx, companyID, rec.BankAccountID)
+	if err != nil {
+		return ReconciliationReport{}, err
+	}
+
+	// Cleared items in this reconciliation.
+	rows, err := tx.Query(ctx, `
+		SELECT
+			CASE WHEN ri.journal_line_id IS NOT NULL THEN 'journal_line' ELSE 'opening_item' END,
+			COALESCE(ri.journal_line_id, ri.opening_item_id),
+			COALESCE(je.entry_date, oi.item_date)::text,
+			COALESCE(je.entry_number, oi.reference, ''),
+			CASE
+				WHEN ri.journal_line_id IS NOT NULL THEN CASE WHEN jl.memo <> '' THEN jl.memo ELSE je.description END
+				ELSE oi.description
+			END,
+			COALESCE(je.source_type, oi.kind, ''),
+			ri.signed_amount::text
+		FROM banking.reconciliation_items ri
+		LEFT JOIN accounting.journal_lines jl ON jl.company_id = ri.company_id AND jl.id = ri.journal_line_id
+		LEFT JOIN accounting.journal_entries je ON je.company_id = jl.company_id AND je.id = jl.entry_id
+		LEFT JOIN banking.opening_items oi ON oi.company_id = ri.company_id AND oi.id = ri.opening_item_id
+		WHERE ri.company_id = $1 AND ri.reconciliation_id = $2
+		ORDER BY COALESCE(je.entry_date, oi.item_date), COALESCE(je.number_seq, 0), ri.id`,
+		companyID, rec.ID,
+	)
+	if err != nil {
+		return ReconciliationReport{}, err
+	}
+	clearedDepsCount, clearedPaysCount := 0, 0
+	clearedDepsTotal, clearedPaysTotal := new(big.Rat), new(big.Rat)
+	for rows.Next() {
+		var it OutstandingItem
+		if err := rows.Scan(&it.Type, &it.ID, &it.Date, &it.Number, &it.Description, &it.Source, &it.SignedAmount); err != nil {
+			rows.Close()
+			return ReconciliationReport{}, err
+		}
+		r, ok := new(big.Rat).SetString(it.SignedAmount)
+		if !ok {
+			rows.Close()
+			return ReconciliationReport{}, problem("internal_error", "Invalid reconciliation item amount")
+		}
+		if r.Sign() >= 0 {
+			clearedDepsCount++
+			clearedDepsTotal.Add(clearedDepsTotal, r)
+		} else {
+			clearedPaysCount++
+			clearedPaysTotal.Add(clearedPaysTotal, r)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return ReconciliationReport{}, err
+	}
+	clearedTotal := new(big.Rat).Add(clearedDepsTotal, clearedPaysTotal)
+	begRat, _ := new(big.Rat).SetString(rec.BeginningBalance)
+	endRat, _ := new(big.Rat).SetString(rec.StatementEndingBalance)
+	clearedBalance := new(big.Rat).Add(begRat, clearedTotal)
+
+	// Outstanding items as of rec.StatementDate: exclude items cleared in this reconciliation
+	// or in any prior completed reconciliation for the same bank account.
+	var startDatePg pgtype.Date
+	if acct.ReconcileStartDate != nil {
+		if parsed, err := time.Parse(time.DateOnly, *acct.ReconcileStartDate); err == nil {
+			startDatePg = pgtype.Date{Time: parsed, Valid: true}
+		}
+	}
+	stmtDateTime, _ := time.Parse(time.DateOnly, rec.StatementDate)
+	outDeps, outPays, outDepsTotal, outPaysTotal, err := queryOutstandingForReconciliation(
+		ctx, tx, companyID, acct, rec.ID, rec.StatementDate, startDatePg,
+	)
+	if err != nil {
+		return ReconciliationReport{}, err
+	}
+	outTotal := new(big.Rat).Add(outDepsTotal, outPaysTotal)
+	adjustedLedger := new(big.Rat).Add(endRat, outTotal)
+
+	ledgerBalStr, err := s.accounting.GetAccountBalanceInTx(ctx, tx, companyID, acct.AccountID, &stmtDateTime)
+	if err != nil {
+		return ReconciliationReport{}, err
+	}
+	ledgerRat, _ := new(big.Rat).SetString(ledgerBalStr)
+	proofDiff := new(big.Rat).Sub(adjustedLedger, ledgerRat)
+
+	return ReconciliationReport{
+		ReconciliationID:         rec.ID,
+		ReconciliationNumber:     rec.ReconciliationNumber,
+		Status:                   rec.Status,
+		BankAccountID:            acct.ID,
+		BankAccountName:          acct.Name,
+		StatementDate:            rec.StatementDate,
+		BeginningBalance:         rec.BeginningBalance,
+		StatementEndingBalance:   rec.StatementEndingBalance,
+		ClearedDepositsCount:     clearedDepsCount,
+		ClearedDepositsTotal:     clearedDepsTotal.FloatString(2),
+		ClearedPaymentsCount:     clearedPaysCount,
+		ClearedPaymentsTotal:     clearedPaysTotal.FloatString(2),
+		ClearedTotal:             clearedTotal.FloatString(2),
+		ClearedBalance:           clearedBalance.FloatString(2),
+		OutstandingDeposits:      outDeps,
+		OutstandingPayments:      outPays,
+		OutstandingDepositsCount: len(outDeps),
+		OutstandingDepositsTotal: outDepsTotal.FloatString(2),
+		OutstandingPaymentsCount: len(outPays),
+		OutstandingPaymentsTotal: outPaysTotal.FloatString(2),
+		OutstandingTotal:         outTotal.FloatString(2),
+		AdjustedLedgerBalance:    adjustedLedger.FloatString(2),
+		LedgerBalance:            ledgerBalStr,
+		ProofDifference:          proofDiff.FloatString(2),
+	}, nil
 }
 
 func (s *Service) GetCashPositionReport(ctx context.Context, identity auth.Identity, asOf time.Time) (CashPositionReport, error) {

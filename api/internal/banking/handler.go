@@ -84,8 +84,11 @@ func (h *Handler) Register(router chi.Router, authenticate func(http.Handler) ht
 	memberWrites.Post("/api/v1/bank-statement-lines/{id}/create-transaction", h.createTransactionFromStatementLine)
 
 	members.Get("/api/v1/bank-accounts/{id}/register", h.getBankRegister)
+	members.Get("/api/v1/bank-accounts/{id}/register/pdf", h.getBankRegisterPDF)
 	members.Get("/api/v1/reports/outstanding-items", h.getOutstandingItemsReport)
 	members.Get("/api/v1/reconciliations/{id}/report", h.getReconciliationReport)
+	members.Get("/api/v1/reconciliations/{id}/pdf", h.getReconciliationPDF)
+	members.Get("/api/v1/bank-transactions/{id}/pdf", h.getBankTransactionPDF)
 	members.Get("/api/v1/reports/cash-position", h.getCashPositionReport)
 }
 
@@ -763,6 +766,54 @@ func (h *Handler) getCashPositionReport(w http.ResponseWriter, r *http.Request) 
 	identity, _ := auth.IdentityFrom(r.Context())
 	result, err := h.service.GetCashPositionReport(r.Context(), identity, asOf)
 	h.respond(w, r, http.StatusOK, result, err)
+}
+
+func (h *Handler) getReconciliationPDF(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	data, filename, err := h.service.ReconciliationPDF(r.Context(), identity, id)
+	h.respondPDF(w, r, data, filename, err)
+}
+
+func (h *Handler) getBankTransactionPDF(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	data, filename, err := h.service.BankTransactionPDF(r.Context(), identity, id)
+	h.respondPDF(w, r, data, filename, err)
+}
+
+func (h *Handler) getBankRegisterPDF(w http.ResponseWriter, r *http.Request) {
+	id, ok := h.id(w, r)
+	if !ok {
+		return
+	}
+	q := r.URL.Query()
+	var fromDate, toDate *time.Time
+	if raw := strings.TrimSpace(q.Get("from")); raw != "" {
+		d, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			h.fail(w, r, fieldProblem("validation_failed", "from must be a valid YYYY-MM-DD date", "from"))
+			return
+		}
+		fromDate = &d
+	}
+	if raw := strings.TrimSpace(q.Get("to")); raw != "" {
+		d, err := time.Parse(time.DateOnly, raw)
+		if err != nil {
+			h.fail(w, r, fieldProblem("validation_failed", "to must be a valid YYYY-MM-DD date", "to"))
+			return
+		}
+		toDate = &d
+	}
+	identity, _ := auth.IdentityFrom(r.Context())
+	data, filename, err := h.service.BankRegisterPDF(r.Context(), identity, id, fromDate, toDate)
+	h.respondPDF(w, r, data, filename, err)
 }
 
 func (h *Handler) id(w http.ResponseWriter, r *http.Request) (uuid.UUID, bool) {
