@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import {
   AccountingBadge,
   accountingLink,
+  ClearedBankLinesNotice,
   customerKey,
   refreshJournal,
   Totals,
@@ -974,7 +975,10 @@ function ReceiptDetailBody({
               <Button
                 size="sm"
                 variant="outline"
-                onClick={() => setVoidOpen(true)}
+                onClick={() => {
+                  action.reset();
+                  setVoidOpen(true);
+                }}
               >
                 Void
               </Button>
@@ -1147,6 +1151,10 @@ function ReceiptDetailBody({
                 onChange={(e) => setVoidReason(e.target.value)}
               />
             </Field>
+            <ClearedBankLinesNotice
+              error={action.error}
+              glAccountId={rct.account_id}
+            />
             <div className="flex justify-end gap-2">
               <Button
                 type="button"

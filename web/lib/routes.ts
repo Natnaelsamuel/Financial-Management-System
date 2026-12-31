@@ -34,6 +34,8 @@ export const routes = {
   bankAccounts: "/bank-accounts",
   bankTransactions: "/bank-transactions",
   newBankTransaction: "/bank-transactions/new",
+  outstandingItems: "/reports/outstanding-items",
+  cashPosition: "/reports/cash-position",
   salesInvoices: "/sales-invoices",
   newSalesInvoice: "/sales-invoices/new",
   receipts: "/receipts",
@@ -92,6 +94,22 @@ export function reconciliationPath(id: string) {
   return `/reconciliations/${encodeURIComponent(id)}`;
 }
 
+export function bankAccountStatementsPath(id: string) {
+  return `${routes.bankAccounts}/${encodeURIComponent(id)}/statements`;
+}
+
+export function bankAccountReconciliationSetupPath(id: string) {
+  return `${routes.bankAccounts}/${encodeURIComponent(id)}/reconciliation-setup`;
+}
+
+export function bankAccountReconciliationsPath(id: string) {
+  return `${routes.bankAccounts}/${encodeURIComponent(id)}/reconciliations`;
+}
+
+export function bankAccountRegisterPath(id: string) {
+  return `${routes.bankAccounts}/${encodeURIComponent(id)}/register`;
+}
+
 export function salesInvoicePath(id: string) {
   return `${routes.salesInvoices}/${encodeURIComponent(id)}`;
 }
@@ -110,7 +128,7 @@ export function accountLedgerPath(id: string) {
 
 const idPattern = "[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
 const accountingDetailPath = new RegExp(
-  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger|${routes.customers}/${idPattern}(?:/edit)?|${routes.vendors}/${idPattern}(?:/edit)?|${routes.purchaseBills}/${idPattern}(?:/edit)?|${routes.vendorPayments}/${idPattern}(?:/edit)?|${routes.debitNotes}/${idPattern}(?:/edit)?|${routes.refunds}/${idPattern}(?:/edit)?|${routes.bankTransactions}/${idPattern}(?:/edit)?|/reconciliations/${idPattern}|${routes.salesInvoices}/${idPattern}(?:/edit)?|${routes.receipts}/${idPattern}(?:/edit)?|${routes.creditNotes}/${idPattern}(?:/edit)?)$`,
+  `^(?:${routes.journalEntries}/${idPattern}(?:/edit)?|${routes.journalBatches}/${idPattern}|${routes.accounts}/${idPattern}/ledger|${routes.customers}/${idPattern}(?:/edit)?|${routes.vendors}/${idPattern}(?:/edit)?|${routes.purchaseBills}/${idPattern}(?:/edit)?|${routes.vendorPayments}/${idPattern}(?:/edit)?|${routes.debitNotes}/${idPattern}(?:/edit)?|${routes.refunds}/${idPattern}(?:/edit)?|${routes.bankAccounts}/${idPattern}/(?:statements|reconciliation-setup|reconciliations|register)|${routes.bankTransactions}/${idPattern}(?:/edit)?|/reconciliations/${idPattern}|${routes.salesInvoices}/${idPattern}(?:/edit)?|${routes.receipts}/${idPattern}(?:/edit)?|${routes.creditNotes}/${idPattern}(?:/edit)?)$`,
   "i",
 );
 
@@ -149,6 +167,8 @@ export function returnPath(value: string | null) {
         routes.bankAccounts,
         routes.bankTransactions,
         routes.newBankTransaction,
+        routes.outstandingItems,
+        routes.cashPosition,
         routes.salesInvoices,
         routes.newSalesInvoice,
         routes.receipts,

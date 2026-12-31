@@ -345,6 +345,10 @@ function BankTransactionEditor({
   const [reference, setReference] = useState(existing?.reference ?? "");
   const [description, setDescription] = useState(existing?.description ?? "");
   const [batchId, setBatchId] = useState(existing?.batch_id ?? "");
+  const [savedDraft, setSavedDraft] = useState<{
+    id: string;
+    version: number;
+  } | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const bankQuery = useQuery({
@@ -437,18 +441,28 @@ function BankTransactionEditor({
         description: description.trim(),
       };
 
-      if (existing) {
-        const updated = await api.updateBankTransaction(existing.id, {
+      const target = existing ?? savedDraft;
+      if (target) {
+        const updated = await api.updateBankTransaction(target.id, {
           ...common,
-          version: existing.version,
+          version: target.version,
         });
-        return { mode, id: updated.id, batchId: "" };
+        setSavedDraft({ id: updated.id, version: updated.version });
+        if (!existing && mode === "post") {
+          await api.postBankTransaction(updated.id);
+        }
+        return {
+          mode,
+          id: updated.id,
+          batchId: mode === "batch" ? batchId : "",
+        };
       }
 
       const created = await api.createBankTransaction({
         ...common,
         batch_id: mode === "batch" ? batchId : null,
       });
+      setSavedDraft({ id: created.id, version: created.version });
       if (mode === "post") {
         await api.postBankTransaction(created.id);
       }
@@ -666,6 +680,20 @@ function BankTransactionEditor({
             </p>
           ) : (
             <ErrorNotice error={save.error} />
+          )}
+
+          {savedDraft && !existing && save.error && (
+            <p className="text-xs text-muted-foreground">
+              This transaction was saved as a draft. Retrying will update that
+              draft instead of creating a duplicate, or you can{" "}
+              <Link
+                href={bankTransactionPath(savedDraft.id)}
+                className={accountingLink}
+              >
+                open the draft
+              </Link>
+              .
+            </p>
           )}
 
           <div className="flex flex-wrap gap-2">

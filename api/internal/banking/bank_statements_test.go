@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -201,6 +202,12 @@ func TestBankStatements(t *testing.T) {
 		// Duplicate exact file refused with 409
 		dupRes := finance.uploadStatement(t, bankAccountsPath+"/"+cbe.String()+"/statements/import", "feb1-copy.csv", csv1, mapping, false, "", "")
 		require.Equal(t, 409, dupRes.Code, dupRes.Body.String())
+
+		// Re-saved copy with CRLF line endings (different file_hash, all lines already imported) refused with 409
+		csv1CRLF := strings.ReplaceAll(strings.TrimPrefix(csv1, "\xEF\xBB\xBF"), "\n", "\r\n")
+		dupLinesRes := finance.uploadStatement(t, bankAccountsPath+"/"+cbe.String()+"/statements/import", "feb1-crlf.csv", csv1CRLF, mapping, false, "", "")
+		require.Equal(t, 409, dupLinesRes.Code, dupLinesRes.Body.String())
+		require.Contains(t, dupLinesRes.Body.String(), "All statement lines in this file have already been imported")
 
 		// Overlapping file skips duplicate lines and imports only new line
 		csv2 := "Date,Description,Ref,Debit,Credit,Balance\n" +

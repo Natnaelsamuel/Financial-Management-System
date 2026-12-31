@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useId, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
@@ -31,6 +32,12 @@ import {
   type BankAccountFilters,
   type BankAccountKind,
 } from "@/lib/api";
+import {
+  bankAccountReconciliationSetupPath,
+  bankAccountReconciliationsPath,
+  bankAccountRegisterPath,
+  bankAccountStatementsPath,
+} from "@/lib/routes";
 import { text } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -178,7 +185,7 @@ function BankAccountsListBody({
                 "Bank / Account no.",
                 { label: "Balance", align: "right" },
                 "Status",
-                ...(isAdmin ? ["Actions"] : []),
+                "Actions",
               ]}
             >
               {listQuery.data.items.map((acct) => {
@@ -214,35 +221,69 @@ function BankAccountsListBody({
                         {acct.is_active ? "Active" : "Inactive"}
                       </span>
                     </td>
-                    {isAdmin && (
-                      <td>
-                        <div className="flex flex-wrap gap-2">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() =>
-                              setModal({ mode: "edit", account: acct })
-                            }
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              toggleMutation.reset();
-                              setModal({
-                                mode: "toggle",
-                                account: acct,
-                                active: !acct.is_active,
-                              });
-                            }}
-                          >
-                            {acct.is_active ? "Deactivate" : "Reactivate"}
-                          </Button>
-                        </div>
-                      </td>
-                    )}
+                    <td>
+                      <div className="flex flex-wrap gap-2">
+                        {acct.kind === "bank" && (
+                          <>
+                            <Button asChild size="sm" variant="outline">
+                              <Link href={bankAccountStatementsPath(acct.id)}>
+                                Statements
+                              </Link>
+                            </Button>
+                            {isAdmin && (
+                              <Button asChild size="sm" variant="outline">
+                                <Link
+                                  href={bankAccountReconciliationSetupPath(
+                                    acct.id,
+                                  )}
+                                >
+                                  Setup
+                                </Link>
+                              </Button>
+                            )}
+                            <Button asChild size="sm" variant="outline">
+                              <Link
+                                href={bankAccountReconciliationsPath(acct.id)}
+                              >
+                                Reconciliations
+                              </Link>
+                            </Button>
+                          </>
+                        )}
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={bankAccountRegisterPath(acct.id)}>
+                            Register
+                          </Link>
+                        </Button>
+                        {isAdmin && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setModal({ mode: "edit", account: acct })
+                              }
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                toggleMutation.reset();
+                                setModal({
+                                  mode: "toggle",
+                                  account: acct,
+                                  active: !acct.is_active,
+                                });
+                              }}
+                            >
+                              {acct.is_active ? "Deactivate" : "Reactivate"}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 );
               })}

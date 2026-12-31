@@ -121,25 +121,26 @@ func (o *OptionalUUID) UnmarshalJSON(data []byte) error {
 }
 
 type BankAccount struct {
-	ID                       uuid.UUID  `json:"id"`
-	CompanyID                uuid.UUID  `json:"company_id"`
-	Name                     string     `json:"name"`
-	Kind                     string     `json:"kind"`
-	AccountID                uuid.UUID  `json:"account_id"`
-	BankName                 string     `json:"bank_name"`
-	AccountNumber            string     `json:"account_number"`
-	DefaultFeeAccountID      *uuid.UUID `json:"default_fee_account_id"`
-	DefaultInterestAccountID *uuid.UUID `json:"default_interest_account_id"`
-	ReconcileStartDate       *string    `json:"reconcile_start_date"`
-	ReconcileStartBalance    *string    `json:"reconcile_start_balance"`
-	ReconcileActivatedBy     *uuid.UUID `json:"reconcile_activated_by"`
-	ReconcileActivatedAt     *time.Time `json:"reconcile_activated_at"`
-	IsActive                 bool       `json:"is_active"`
-	Notes                    string     `json:"notes"`
-	Version                  int32      `json:"version"`
-	CreatedBy                uuid.UUID  `json:"created_by"`
-	CreatedAt                time.Time  `json:"created_at"`
-	UpdatedAt                time.Time  `json:"updated_at"`
+	ID                       uuid.UUID         `json:"id"`
+	CompanyID                uuid.UUID         `json:"company_id"`
+	Name                     string            `json:"name"`
+	Kind                     string            `json:"kind"`
+	AccountID                uuid.UUID         `json:"account_id"`
+	BankName                 string            `json:"bank_name"`
+	AccountNumber            string            `json:"account_number"`
+	DefaultFeeAccountID      *uuid.UUID        `json:"default_fee_account_id"`
+	DefaultInterestAccountID *uuid.UUID        `json:"default_interest_account_id"`
+	ReconcileStartDate       *string           `json:"reconcile_start_date"`
+	ReconcileStartBalance    *string           `json:"reconcile_start_balance"`
+	ReconcileActivatedBy     *uuid.UUID        `json:"reconcile_activated_by"`
+	ReconcileActivatedAt     *time.Time        `json:"reconcile_activated_at"`
+	ImportProfile            *StatementMapping `json:"import_profile"`
+	IsActive                 bool              `json:"is_active"`
+	Notes                    string            `json:"notes"`
+	Version                  int32             `json:"version"`
+	CreatedBy                uuid.UUID         `json:"created_by"`
+	CreatedAt                time.Time         `json:"created_at"`
+	UpdatedAt                time.Time         `json:"updated_at"`
 }
 
 type NewBankAccount struct {
@@ -173,17 +174,24 @@ const bankAccountColumns = `
 	id, company_id, name, kind, account_id, bank_name, account_number,
 	default_fee_account_id, default_interest_account_id,
 	reconcile_start_date::text, reconcile_start_balance::text, reconcile_activated_by, reconcile_activated_at,
-	is_active, notes, version, created_by, created_at, updated_at
+	import_profile, is_active, notes, version, created_by, created_at, updated_at
 `
 
 func scanBankAccount(row pgx.Row) (BankAccount, error) {
 	var b BankAccount
+	var rawProfile []byte
 	err := row.Scan(
 		&b.ID, &b.CompanyID, &b.Name, &b.Kind, &b.AccountID, &b.BankName, &b.AccountNumber,
 		&b.DefaultFeeAccountID, &b.DefaultInterestAccountID,
 		&b.ReconcileStartDate, &b.ReconcileStartBalance, &b.ReconcileActivatedBy, &b.ReconcileActivatedAt,
-		&b.IsActive, &b.Notes, &b.Version, &b.CreatedBy, &b.CreatedAt, &b.UpdatedAt,
+		&rawProfile, &b.IsActive, &b.Notes, &b.Version, &b.CreatedBy, &b.CreatedAt, &b.UpdatedAt,
 	)
+	if err == nil && len(rawProfile) > 0 {
+		var mapping StatementMapping
+		if unmarshalErr := json.Unmarshal(rawProfile, &mapping); unmarshalErr == nil {
+			b.ImportProfile = &mapping
+		}
+	}
 	return b, err
 }
 

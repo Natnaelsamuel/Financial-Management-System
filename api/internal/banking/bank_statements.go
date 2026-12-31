@@ -367,6 +367,9 @@ func (s *Service) ImportBankStatement(ctx context.Context, identity auth.Identit
 		if dupFile {
 			return problem("conflict", "This bank statement file has already been imported")
 		}
+		if len(newLines) == 0 {
+			return problem("conflict", "All statement lines in this file have already been imported")
+		}
 
 		periodFrom, periodTo := parsed[0].txnDate, parsed[0].txnDate
 		for _, l := range parsed[1:] {

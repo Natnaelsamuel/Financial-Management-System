@@ -108,6 +108,7 @@ function workspaceRedirect(path: string, data: WorkspaceData) {
       path === routes.customerOpeningBalances ||
       path === routes.vendorOpeningBalances ||
       path.startsWith("/settings/") ||
+      path.endsWith("/reconciliation-setup") ||
       path === routes.setup) &&
     data.role !== "admin"
   )
@@ -202,6 +203,16 @@ const reportItems: NavItem[] = [
     href: routes.payablesReconciliation,
     label: text.nav.payablesReconciliation,
     icon: Scale,
+  },
+  {
+    href: routes.outstandingItems,
+    label: text.nav.outstandingItems,
+    icon: CalendarRange,
+  },
+  {
+    href: routes.cashPosition,
+    label: text.nav.cashPosition,
+    icon: Landmark,
   },
   { href: routes.audit, label: text.nav.audit, icon: ClipboardList },
 ];

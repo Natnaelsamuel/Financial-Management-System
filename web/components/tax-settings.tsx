@@ -504,7 +504,10 @@ function MappingRow({
               disabled={save.isPending}
               onChange={(event) => setSelected(event.target.value)}
             >
-              <option value="">Select a {expectedType} account</option>
+              <option value="">
+                Select {expectedType === "asset" ? "an" : "a"} {expectedType}{" "}
+                account
+              </option>
               {candidates.map((account) => (
                 <option key={account.id} value={account.id}>
                   {accountLabel(account)}

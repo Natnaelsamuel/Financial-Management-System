@@ -726,7 +726,8 @@ function BatchDetails({
                         size="sm"
                         variant="ghost"
                         aria-label={`Remove ${
-                          item.document_number ?? item.item_type
+                          item.document_number ??
+                          item.item_type.replace(/_/g, " ")
                         } from batch`}
                         disabled={busy}
                         onClick={() =>

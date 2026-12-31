@@ -80,6 +80,8 @@ export const text = {
     vendorOpeningBalances: "Vendor opening balances",
     bankAccounts: "Bank accounts",
     bankTransactions: "Bank transactions",
+    outstandingItems: "Outstanding items",
+    cashPosition: "Cash position",
     receivablesAging: "Receivables aging",
     receivablesReconciliation: "Receivables reconciliation",
     customerOpeningBalances: "Customer opening balances",

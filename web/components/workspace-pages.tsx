@@ -21,6 +21,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useWorkspace } from "@/components/workspace";
+import { CashPositionCard } from "@/components/banking-reports";
 import { Button } from "@/components/ui/button";
 import { fieldClass, Input, Label } from "@/components/ui/input";
 import { api, type CompanyStatus, type Registration } from "@/lib/api";
@@ -203,6 +204,7 @@ export function Dashboard() {
           </div>
         ))}
       </dl>
+      <CashPositionCard />
     </>
   );
 }

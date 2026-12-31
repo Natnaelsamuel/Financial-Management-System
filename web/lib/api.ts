@@ -1,14 +1,37 @@
 import type {
+  AcceptSuggestionPair,
   BankAccount,
   BankAccountBalance,
   BankAccountFilters,
+  BankRegisterReport,
+  BankRegisterStatus,
+  BankStatement,
+  BankStatementDetail,
+  BankStatementLine,
   BankTransaction,
   BankTxnFilters,
+  CashPositionReport,
+  CreateTransactionFromLineInput,
+  CreateTransactionFromLineResult,
+  ManualMatchInput,
+  MatchSuggestionsResponse,
   NewBankAccount,
   NewBankTransaction,
-  ReconciliationSummary,
+  NewOpeningItem,
+  NewReconciliationInput,
+  OpeningItem,
+  OutstandingItemsReport,
+  Reconciliation,
+  ReconciliationDetail,
+  ReconciliationReport,
+  ReconciliationSetup,
+  ReconciliationSetupInput,
+  StatementImportResult,
+  StatementMapping,
   UpdateBankAccountInput,
   UpdateBankTransactionInput,
+  UpdateReconciliationInput,
+  UpdateReconciliationItemsInput,
 } from "./banking";
 import type {
   FiscalPeriod,
@@ -91,19 +114,53 @@ import type {
 } from "./partners";
 
 export type {
+  AcceptSuggestionPair,
   BankAccount,
   BankAccountBalance,
   BankAccountFilters,
   BankAccountKind,
+  BankRegisterItem,
+  BankRegisterReport,
+  BankRegisterStatus,
+  BankStatement,
+  BankStatementDetail,
+  BankStatementLine,
+  BankStatementLineStatus,
   BankTransaction,
   BankTransactionKind,
   BankTransactionStatus,
   BankTxnFilters,
+  CashPositionAccount,
+  CashPositionReport,
+  CreateTransactionFromLineInput,
+  CreateTransactionFromLineResult,
+  ManualMatchInput,
+  MatchSuggestion,
+  MatchSuggestionScore,
+  MatchSuggestionsResponse,
   NewBankAccount,
   NewBankTransaction,
-  ReconciliationSummary,
+  NewOpeningItem,
+  NewReconciliationInput,
+  OpeningItem,
+  OpeningItemKind,
+  OutstandingItem,
+  OutstandingItemsReport,
+  Reconciliation,
+  ReconciliationCandidate,
+  ReconciliationDetail,
+  ReconciliationItemRef,
+  ReconciliationItemType,
+  ReconciliationReport,
+  ReconciliationSetup,
+  ReconciliationSetupInput,
+  StatementImportResult,
+  StatementMapping,
+  StatementRowError,
   UpdateBankAccountInput,
   UpdateBankTransactionInput,
+  UpdateReconciliationInput,
+  UpdateReconciliationItemsInput,
 } from "./banking";
 export type {
   AccountMapping,
@@ -1486,10 +1543,231 @@ export const api = {
       (response) => response.blob(),
     ),
   bankAccountReconciliations: (bankAccountId: string, signal?: AbortSignal) =>
-    allPaginated<ReconciliationSummary>(
+    allPaginated<Reconciliation>(
       `/bank-accounts/${encodeURIComponent(bankAccountId)}/reconciliations`,
       signal,
     ),
+  bankAccountReconciliationsPage: (
+    bankAccountId: string,
+    page: number,
+    signal?: AbortSignal,
+  ) =>
+    paginated<Reconciliation>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/reconciliations`,
+      page,
+      signal,
+    ),
+  saveImportProfile: (bankAccountId: string, mapping: StatementMapping) =>
+    authenticated<StatementMapping>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/import-profile`,
+      { method: "PUT", body: mapping },
+    ),
+  importBankStatement: (
+    bankAccountId: string,
+    file: File,
+    mapping: StatementMapping,
+    options: {
+      dryRun: boolean;
+      openingBalance?: string;
+      closingBalance?: string;
+    },
+  ) => {
+    const body = new FormData();
+    body.set("file", file);
+    body.set("mapping", JSON.stringify(mapping));
+    body.set("dry_run", String(options.dryRun));
+    if (options.openingBalance?.trim()) {
+      body.set("opening_balance", options.openingBalance.trim());
+    }
+    if (options.closingBalance?.trim()) {
+      body.set("closing_balance", options.closingBalance.trim());
+    }
+    return authenticated<StatementImportResult>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/statements/import`,
+      { method: "POST", body },
+    );
+  },
+  bankStatements: (bankAccountId: string, page: number, signal?: AbortSignal) =>
+    paginated<BankStatement>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/statements`,
+      page,
+      signal,
+    ),
+  allBankStatements: (bankAccountId: string, signal?: AbortSignal) =>
+    allPaginated<BankStatement>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/statements`,
+      signal,
+    ),
+  bankStatement: (
+    statementId: string,
+    page: number,
+    signal?: AbortSignal,
+    pageSize = 100,
+  ) =>
+    authenticated<BankStatementDetail>(
+      `/bank-statements/${encodeURIComponent(statementId)}?page=${page}&page_size=${pageSize}`,
+      { signal },
+    ),
+  updateStatementLineStatus: (
+    lineId: string,
+    status: "ignored" | "unmatched",
+  ) =>
+    authenticated<BankStatementLine>(
+      `/bank-statement-lines/${encodeURIComponent(lineId)}`,
+      { method: "PATCH", body: { status } },
+    ),
+  deleteBankStatement: (statementId: string) =>
+    authenticated<void>(`/bank-statements/${encodeURIComponent(statementId)}`, {
+      method: "DELETE",
+    }),
+  reconciliationSetup: (bankAccountId: string, signal?: AbortSignal) =>
+    authenticated<ReconciliationSetup>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/reconciliation-setup`,
+      { signal },
+    ),
+  setReconciliationSetup: (
+    bankAccountId: string,
+    body: ReconciliationSetupInput,
+  ) =>
+    authenticated<ReconciliationSetup>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/reconciliation-setup`,
+      { method: "PUT", body },
+    ),
+  createOpeningItem: (bankAccountId: string, body: NewOpeningItem) =>
+    authenticated<OpeningItem>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/opening-items`,
+      { method: "POST", body },
+    ),
+  deleteOpeningItem: (itemId: string) =>
+    authenticated<void>(`/opening-items/${encodeURIComponent(itemId)}`, {
+      method: "DELETE",
+    }),
+  activateReconciliationSetup: (bankAccountId: string) =>
+    authenticated<ReconciliationSetup>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/reconciliation-setup/activate`,
+      { method: "POST" },
+    ),
+  createReconciliation: (bankAccountId: string, body: NewReconciliationInput) =>
+    authenticated<ReconciliationDetail>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/reconciliations`,
+      { method: "POST", body },
+    ),
+  reconciliation: (id: string, signal?: AbortSignal) =>
+    authenticated<ReconciliationDetail>(
+      `/reconciliations/${encodeURIComponent(id)}`,
+      { signal },
+    ),
+  updateReconciliation: (id: string, body: UpdateReconciliationInput) =>
+    authenticated<ReconciliationDetail>(
+      `/reconciliations/${encodeURIComponent(id)}`,
+      { method: "PUT", body },
+    ),
+  updateReconciliationItems: (
+    id: string,
+    body: UpdateReconciliationItemsInput,
+  ) =>
+    authenticated<ReconciliationDetail>(
+      `/reconciliations/${encodeURIComponent(id)}/items`,
+      { method: "POST", body },
+    ),
+  completeReconciliation: (id: string) =>
+    authenticated<ReconciliationDetail>(
+      `/reconciliations/${encodeURIComponent(id)}/complete`,
+      { method: "POST" },
+    ),
+  deleteReconciliation: (id: string) =>
+    authenticated<void>(`/reconciliations/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    }),
+  undoReconciliation: (id: string, reason: string) =>
+    authenticated<ReconciliationDetail>(
+      `/reconciliations/${encodeURIComponent(id)}/undo`,
+      { method: "POST", body: { reason } },
+    ),
+  matchSuggestions: (id: string, signal?: AbortSignal) =>
+    authenticated<MatchSuggestionsResponse>(
+      `/reconciliations/${encodeURIComponent(id)}/suggestions`,
+      { signal },
+    ),
+  acceptMatchSuggestions: (id: string, pairs: AcceptSuggestionPair[]) =>
+    authenticated<ReconciliationDetail>(
+      `/reconciliations/${encodeURIComponent(id)}/suggestions/accept`,
+      { method: "POST", body: { pairs } },
+    ),
+  manualMatchStatementLine: (id: string, body: ManualMatchInput) =>
+    authenticated<ReconciliationDetail>(
+      `/reconciliations/${encodeURIComponent(id)}/match`,
+      { method: "POST", body },
+    ),
+  createTransactionFromStatementLine: (
+    lineId: string,
+    body: CreateTransactionFromLineInput,
+  ) =>
+    authenticated<CreateTransactionFromLineResult>(
+      `/bank-statement-lines/${encodeURIComponent(lineId)}/create-transaction`,
+      { method: "POST", body },
+    ),
+  bankRegister: (
+    bankAccountId: string,
+    page: number,
+    params: { from?: string; to?: string; status?: BankRegisterStatus },
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({
+      page: String(page),
+      page_size: "25",
+    });
+    if (params.from) query.set("from", params.from);
+    if (params.to) query.set("to", params.to);
+    if (params.status) query.set("status", params.status);
+    return authenticated<BankRegisterReport>(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/register?${query}`,
+      { signal },
+    );
+  },
+  bankRegisterPdf: (
+    bankAccountId: string,
+    params: { from?: string; to?: string },
+  ) => {
+    const query = new URLSearchParams();
+    if (params.from) query.set("from", params.from);
+    if (params.to) query.set("to", params.to);
+    const qs = query.toString();
+    return authenticated(
+      `/bank-accounts/${encodeURIComponent(bankAccountId)}/register/pdf${qs ? `?${qs}` : ""}`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    );
+  },
+  outstandingItemsReport: (
+    bankAccountId: string,
+    asOf?: string,
+    signal?: AbortSignal,
+  ) => {
+    const query = new URLSearchParams({ bank_account_id: bankAccountId });
+    if (asOf) query.set("as_of", asOf);
+    return authenticated<OutstandingItemsReport>(
+      `/reports/outstanding-items?${query}`,
+      { signal },
+    );
+  },
+  reconciliationReport: (id: string, signal?: AbortSignal) =>
+    authenticated<ReconciliationReport>(
+      `/reconciliations/${encodeURIComponent(id)}/report`,
+      { signal },
+    ),
+  reconciliationPdf: (id: string) =>
+    authenticated(
+      `/reconciliations/${encodeURIComponent(id)}/pdf`,
+      { accept: "application/pdf" },
+      (response) => response.blob(),
+    ),
+  cashPositionReport: (asOf?: string, signal?: AbortSignal) => {
+    const qs = asOf ? `?as_of=${encodeURIComponent(asOf)}` : "";
+    return authenticated<CashPositionReport>(`/reports/cash-position${qs}`, {
+      signal,
+    });
+  },
   team: (page: number, signal?: AbortSignal) =>
     paginated<TeamMember>("/company/users", page, signal),
   invitations: (page: number, signal?: AbortSignal) =>

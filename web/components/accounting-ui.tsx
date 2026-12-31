@@ -1,13 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import {
   matchQuery,
   useQuery,
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
+import { ErrorNotice } from "@/components/feature-ui";
 import type { JournalEntry } from "@/lib/accounting";
-import { api, type Account } from "@/lib/api";
+import { api, ApiError, type Account } from "@/lib/api";
+import { reconciliationPath } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 const statuses = {
@@ -141,6 +144,10 @@ export function bankTransactionKey(companyId: string, id: string) {
   return ["tenant", companyId, "bank-transactions", "detail", id] as const;
 }
 
+export function reconciliationKey(companyId: string, id: string) {
+  return ["tenant", companyId, "reconciliations", "detail", id] as const;
+}
+
 export function salesInvoiceKey(companyId: string, invoiceId: string) {
   return ["tenant", companyId, "sales-invoices", "detail", invoiceId] as const;
 }
@@ -172,6 +179,9 @@ export async function refreshJournal(
       "refunds",
       "bank-accounts",
       "bank-transactions",
+      "bank-statements",
+      "reconciliation-setup",
+      "reconciliations",
       "tax-rates",
       "account-mappings",
     ].map((resource) =>
@@ -185,3 +195,78 @@ export async function refreshJournal(
 
 export const accountingLink =
   "font-semibold text-primary hover:underline focus-visible:underline";
+
+export function ClearedBankLinesNotice({
+  error,
+  glAccountId,
+}: {
+  error: Error | null;
+  glAccountId?: string;
+}) {
+  const isCleared =
+    error instanceof ApiError && error.code === "has_cleared_bank_lines";
+  const numbers = isCleared
+    ? error.details.flatMap((d) => d.reconciliation_numbers ?? [])
+    : [];
+  const lookup = useQuery({
+    queryKey: ["cleared-bank-lines-lookup", glAccountId, numbers.join(",")],
+    enabled: isCleared && numbers.some((n) => !n.startsWith("draft:")),
+    queryFn: async () => {
+      const bankAccounts = await api.allBankAccounts();
+      const target = glAccountId
+        ? bankAccounts.find((b) => b.account_id === glAccountId)
+        : undefined;
+      const toCheck = target ? [target] : bankAccounts;
+      const entries: [string, string][] = [];
+      for (const acct of toCheck) {
+        if (acct.kind !== "bank") continue;
+        const recs = await api.bankAccountReconciliations(acct.id);
+        for (const r of recs) {
+          if (r.reconciliation_number) {
+            entries.push([r.reconciliation_number, r.id]);
+          }
+        }
+      }
+      return entries;
+    },
+  });
+
+  if (!error) return null;
+  if (!isCleared) return <ErrorNotice error={error} />;
+
+  const byNum = new Map(lookup.data ?? []);
+  return (
+    <div
+      role="alert"
+      className="space-y-2 rounded-md bg-danger px-3 py-2.5 text-sm text-destructive"
+    >
+      <p className="font-semibold">
+        {error.apiMessage ||
+          "Cannot reverse or void a journal entry with actively cleared bank lines."}
+      </p>
+      {numbers.length > 0 && (
+        <ul className="list-disc space-y-1 pl-5">
+          {numbers.map((label) => {
+            const recId = label.startsWith("draft:")
+              ? label.slice("draft:".length)
+              : (byNum.get(label) ?? null);
+            return (
+              <li key={label}>
+                {recId ? (
+                  <Link
+                    href={reconciliationPath(recId)}
+                    className="underline underline-offset-2"
+                  >
+                    {label}
+                  </Link>
+                ) : (
+                  <span>{label}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </div>
+  );
+}

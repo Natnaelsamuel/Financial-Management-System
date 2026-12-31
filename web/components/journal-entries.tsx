@@ -319,10 +319,14 @@ function JournalDetails({
     draft &&
     !entry.batch_id &&
     (company.posting_mode === "realtime" || entry.source_type !== "manual");
+  const isDocumentManaged = !["manual", "opening_balance", "reversal"].includes(
+    entry.source_type,
+  );
   const canReverse =
     isAdmin &&
     !draft &&
     !entry.reversed_by_entry_id &&
+    !isDocumentManaged &&
     entry.source_type !== "reversal";
   const accountNames = new Map(
     accounts.data?.map((account) => [account.id, accountLabel(account)]),
@@ -431,14 +435,16 @@ function JournalDetails({
                   <Link href={`${journalEntryPath(id)}/edit`}>Edit draft</Link>
                 </Button>
               )}
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={action.isPending}
-                onClick={() => action.mutate({ type: "copy" })}
-              >
-                Copy as draft
-              </Button>
+              {!isDocumentManaged && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={action.isPending}
+                  onClick={() => action.mutate({ type: "copy" })}
+                >
+                  Copy as draft
+                </Button>
+              )}
               {draft && (
                 <Button
                   size="sm"
@@ -455,6 +461,13 @@ function JournalDetails({
               )}
             </div>
           </div>
+          {isDocumentManaged && (
+            <p className="rounded-md bg-muted px-3 py-2 text-sm text-muted-foreground">
+              Managed by its source document (
+              {entry.source_type.replace(/_/g, " ")}). Void through that
+              document instead of reversing or copying this entry.
+            </p>
+          )}
           {draft && !canPost && !entry.batch_id && (
             <p className="text-sm text-muted-foreground">
               Add this draft to a{" "}

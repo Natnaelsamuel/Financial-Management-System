@@ -8149,6 +8149,7 @@ components:
         reconcile_start_balance: {type: string, nullable: true}
         reconcile_activated_by: {type: string, format: uuid, nullable: true}
         reconcile_activated_at: {type: string, format: date-time, nullable: true}
+        import_profile: {$ref: '#/components/schemas/StatementMapping', nullable: true}
         is_active: {type: boolean}
         notes: {type: string}
         version: {type: integer, minimum: 1}
